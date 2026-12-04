@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Domain-Driven Design with the Actor Model on .NET</title>
+  <meta name="description" content="A free book that builds one real system, an EV charging network, from EventStorming to a rolling upgrade of a running Akka.NET cluster. C# 15, .NET 11 and Akka.NET.">
+  <meta property="og:title" content="Domain-Driven Design with the Actor Model on .NET">
+  <meta property="og:description" content="One system, every pattern, in code that compiles at a tagged commit. Free to read under CC BY-NC-SA 4.0.">
+  <meta property="og:type" content="book">
+  <meta property="og:image" content="https://snow-jallen.github.io/ddd-actors-dotnet/img/social.jpg">
+  <meta property="og:url" content="https://snow-jallen.github.io/ddd-actors-dotnet/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#2141a8">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css?v=10">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+  <svg class="hero-grid" id="hero-grid" aria-hidden="true"></svg>
+  <div class="wrap hero-inner">
+    <div>
+      <h1>Domain&#8209;Driven Design with the Actor Model on .NET</h1>
+      <p class="sub">Functional core, actor shell with C#&nbsp;15, .NET&nbsp;11 and Akka.NET</p>
+      <p class="pitch">One realistic business, an EV charging network called Ohmline, built from its first EventStorming session to a rolling upgrade of a running cluster. Every pattern arrives when the system needs it, in code that builds and passes its tests at a tagged commit.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ddd-actor-model-dotnet.pdf">Download the PDF</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ddd-actor-model-dotnet.epub">EPUB</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet/tree/main/book">Read on GitHub</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet-sample">Sample code</a>
+      </div>
+      <p class="fine">Free to read and share under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. The sample code is MIT.</p>
+    </div>
+    <img class="cover" src="img/cover.jpg" width="720" height="1080" alt="Book cover: actors drawn as circles inside the Charging, Site Energy and Billing bounded contexts, joined by amber message paths.">
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="why">
+    <div class="wrap lede">
+      <p class="big">You have read a dozen good ideas in a dozen books. You have never seen them run in one system.</p>
+      <div>
+        <p>Most Domain-Driven Design books stop at the whiteboard. Most actor tutorials stop at ping-pong. Most .NET architecture guides stop at the database. This book takes one business all the way, and it has to keep three promises at once:</p>
+        <ul class="promises">
+          <li>Keep every site within the power its grid connection allows, even when the grid operator asks for some back.</li>
+          <li>Price every charging session from the tariff that applied when it started.</li>
+          <li>Hold money on the driver's card, then capture what was used and release the rest, through a payment provider that times out a lot.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="scenes" id="scenes" aria-labelledby="scenes-h">
+    <div class="wrap" id="scene-player">
+      <div class="section-head">
+        <h2 id="scenes-h">Watch the obvious design fail</h2>
+        <p>Six failures the book takes apart. Each plays twice, side by side: once in the architecture most teams start with, and once in the design the book builds. The inputs and timing are the same in both.</p>
+      </div>
+
+      <ul class="scene-picker" role="tablist" aria-label="Failure scenes"></ul>
+
+      <div class="scene-intro">
+        <h3 class="scene-title"></h3>
+        <span class="where"></span>
+        <p class="scene-text"></p>
+      </div>
+
+      <div class="lanes">
+        <article class="lane" data-lane="naive">
+          <header><span class="lane-label"></span><span class="verdict"></span></header>
+          <div class="lane-stage"></div>
+          <p class="caption"></p>
+        </article>
+        <article class="lane" data-lane="ddd">
+          <header><span class="lane-label"></span><span class="verdict"></span></header>
+          <div class="lane-stage"></div>
+          <p class="caption"></p>
+        </article>
+      </div>
+
+      <div class="player">
+        <button type="button" class="primary" data-act="play" aria-pressed="false">Play</button>
+        <button type="button" data-act="prev">Previous</button>
+        <button type="button" data-act="next">Next</button>
+        <button type="button" data-act="restart">Start over</button>
+        <div class="steps" aria-hidden="true"></div>
+        <span class="steps-label"></span>
+      </div>
+      <p class="sr-live" aria-live="polite" style="position:absolute;left:-9999px"></p>
+    </div>
+  </section>
+
+  <section class="contexts" id="contexts" aria-labelledby="contexts-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="contexts-h">One charge, seven points of view</h2>
+        <p>A driver plugs in at 07:52 and leaves at 09:05 with 27.6&nbsp;kWh. Each part of Ohmline understands that charge differently, and each is right. Select a part to see what it knows. Then merge them into one shared model and make one change.</p>
+      </div>
+      <div class="map-controls">
+        <div class="seg" role="group" aria-label="Model">
+          <button type="button" data-mode="split" aria-pressed="true">Bounded contexts</button>
+          <button type="button" data-mode="merged" aria-pressed="false">One shared model</button>
+        </div>
+        <button type="button" class="change-btn" aria-pressed="false">Rename "Faulted" to "Out of order"</button>
+      </div>
+      <div class="map-wrap">
+        <div class="map-stage"><svg class="map" id="map" viewBox="0 0 700 420" role="group" aria-label="Ohmline's bounded contexts"></svg></div>
+        <aside class="map-detail" id="map-detail" aria-live="polite"></aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="book-route" aria-labelledby="route-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="route-h">Model it, build it, run it</h2>
+        <p>Twenty-one chapters in eight parts. Each part hands its result to the next, so the patterns that usually live in separate books, talks and blog posts appear in the order a real system needs them.</p>
+      </div>
+      <ol class="route">
+        <li><span class="stop">I</span><h3>First principles<span class="stage-name">Chapters 1 to 3</span></h3><p>Why DDD and actors fit together. A mailbox in sixty lines, then Akka.NET. C# 15 unions, closed records and extension members, pinned down with learning tests.</p></li>
+        <li><span class="stop">II</span><h3>Strategic design<span class="stage-name">Chapters 4 and 5</span></h3><p>Domain storytelling and EventStorming with the people who run the chargers. Bounded contexts become projects, and architecture tests enforce the context map.</p></li>
+        <li><span class="stop">III</span><h3>The functional core<span class="stage-name">Chapters 6 to 9</span></h3><p>Value objects, aggregates and the Decider. Every decision is a pure function that returns a union, so an unhandled outcome fails the build. Given-When-Then and property-based tests run in microseconds.</p></li>
+        <li><span class="stop">IV</span><h3>The actor shell<span class="stage-name">Chapters 10 to 12</span></h3><p>Each aggregate becomes a persistent actor: commands in, events to the journal, state rebuilt on recovery. Cluster sharding makes the shard region your repository, with one writer per aggregate across the cluster.</p></li>
+        <li><span class="stop">V</span><h3>CQRS, processes and integration<span class="stage-name">Chapters 13 to 16</span></h3><p>Projections with offsets, read-your-writes, live push to screens. Process managers with timers and idempotency keys around a payment API that misbehaves. Anticorruption layers, an open host feed, and the journal as the outbox.</p></li>
+        <li><span class="stop">VI</span><h3>Instrumentation and telemetry<span class="stage-name">Chapters 17 and 18</span></h3><p>Traces that survive the trip through a mailbox. Metrics with a cardinality budget, logs that correlate, and health checks that tell the truth.</p></li>
+        <li><span class="stop">VII</span><h3>The mobile edge<span class="stage-name">Chapter 19</span></h3><p>An offline-first .NET MAUI driver app with a durable outbox and client-generated command ids, and the reasons the domain stays on the server.</p></li>
+        <li><span class="stop">VIII</span><h3>Operations and versioning<span class="stage-name">Chapters 20 and 21</span></h3><p>Events that still deserialize in five years: tolerant readers, upcasting and a golden corpus. Then semantic versions, CI, containers, Kubernetes and a rolling upgrade with no downtime.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="diffing" aria-labelledby="diffing-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="diffing-h">Learn by diffing: <span id="tag-count">174</span> tagged steps</h2>
+        <p>The companion repository has one annotated tag for every section that changes code. Each tag builds with zero warnings and passes its tests, and each step is a small diff you can read in a sitting.</p>
+      </div>
+      <div class="diffing-grid">
+        <pre class="terminal" aria-label="Commands for following the book with git"><span class="p">$ </span>git clone https://github.com/snow-jallen/ddd-actors-dotnet-sample.git
+<span class="p">$ </span>cd ddd-actors-dotnet-sample
+<span class="p">$ </span>git tag -n --sort=version:refname   <span class="c"># the whole book, one line per step</span>
+<span class="p">$ </span>git checkout ch10-s04
+<span class="p">$ </span>git diff ch10-s03 ch10-s04          <span class="c"># exactly what section 10.4 added</span>
+<span class="p">$ </span>dotnet test --solution Ohmline.slnx <span class="c"># and proof that it works</span></pre>
+        <div>
+          <h3 style="margin-bottom:.8rem">Ten branches that are wrong on purpose</h3>
+          <ul class="wrongs">
+            <li><code>wrong/ch10-s10-logic-in-receive</code><span>Business rules in the message handler, where no unit test can reach them.</span></li>
+            <li><code>wrong/ch12-s02-actorref-as-identity</code><span>An actor reference used as an identity, which dies with the actor.</span></li>
+            <li><code>wrong/ch13-s04-offset-before-handler</code><span>The projection's offset saved before its handler runs, so a crash skips an event.</span></li>
+            <li><code>wrong/ch16-s01-dual-write</code><span>Publishing outside the transaction, so a crash publishes twice or not at all.</span></li>
+            <li><code>wrong/ch18-s01-high-cardinality-tags</code><span>A session id on a metric, and a time-series database that runs out of memory.</span></li>
+            <li><code>wrong/ch10-s03-default-serializer</code><span>The default serializer on the journal, and events your next release cannot read.</span></li>
+          </ul>
+          <p style="margin-top:1rem;color:var(--ice);font-size:1rem">Each branch commits one classic mistake and shows the tests it breaks. Four more cover unions on the wire, async persistence, stopping sharded actors and versioning.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <div class="two-col">
+        <div>
+          <h2 id="who-h">Written for C# developers who ship</h2>
+          <p style="margin-top:1rem">You have built web APIs, perhaps read part of Evans, and never run an EventStorming workshop, written an actor or event-sourced anything. No prior DDD or actor experience is assumed.</p>
+          <p>If you already know one side, the book shows how it connects to the other. DDD practitioners get a runtime that fits aggregates. Akka.NET users get a modeling discipline that keeps actors from turning into distributed spaghetti.</p>
+        </div>
+        <div>
+          <h2>Checked, not just written</h2>
+          <p style="margin-top:1rem">Every one of the 400-plus code listings was checked against the sample at the tag the text names, and every quoted test count and diff was re-run. Every quotation and attributed claim, 640 of them, was confirmed against its source.</p>
+          <p>The book was produced with <a href="https://claude.com/claude-code">Claude Code</a>, which coordinated agents for research, coding, writing, editing and testing. The verification records are <a href="https://github.com/snow-jallen/ddd-actors-dotnet/tree/main/editorial">in the repository</a>.</p>
+        </div>
+      </div>
+      <dl class="facts" id="facts">
+        <div><dt>.NET 11 and C# 15</dt><dd>Unions and closed hierarchies for every decision, on the released SDK.</dd></div>
+        <div><dt>Akka.NET 1.5.76</dt><dd>Akka.Hosting, persistence, cluster sharding, singletons, and a branch that tries the 1.6 betas.</dd></div>
+        <div><dt>PostgreSQL 17</dt><dd>Real databases in tests through Testcontainers, and a local cluster from Aspire 17.</dd></div>
+        <div><dt>OpenTelemetry</dt><dd>Traces, metrics and logs from the phone to the journal.</dd></div>
+        <div><dt>.NET MAUI</dt><dd>An Android driver app that builds at every mobile tag.</dd></div>
+        <div><dt>2,600+ tests</dt><dd>xUnit v3 on Microsoft.Testing.Platform, run on every tag.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="final" aria-labelledby="final-h">
+    <div class="wrap">
+      <h2 id="final-h">Start with one charge</h2>
+      <p style="margin-top:1rem">More than 800 pages, free to read. Download the edition you prefer, clone the sample, and check out <code>ch01-s02</code>.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ddd-actor-model-dotnet.pdf">Download the PDF</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ddd-actor-model-dotnet.epub">EPUB</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ddd-actor-model-dotnet.html">Single-page HTML</a>
+        <a class="btn btn-ghost" href="https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest/download/ohmline-sample.zip">Sample code (zip)</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>© 2026 Jonathan Allen. The book is licensed under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>; the <a href="https://github.com/snow-jallen/ddd-actors-dotnet-sample">Ohmline sample</a> is MIT.</p>
+    <p>Ohmline, TallyPay, Northgate Grid and AssetTrack are fictional companies. Found a mistake? <a href="https://github.com/snow-jallen/ddd-actors-dotnet/issues">Open an issue</a>.</p>
+  </div>
+</footer>
+
+<script src="js/hero.js?v=10" defer></script>
+<script src="js/scenes.js?v=10" defer></script>
+<script src="js/map.js?v=10" defer></script>
+</body>
+</html>
