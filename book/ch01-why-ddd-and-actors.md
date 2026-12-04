@@ -360,17 +360,15 @@ Tag `ch01-s07` adds no code, only the files that make every build give the same 
 
 ### Install the SDK
 
-The sample was verified on SDK `11.0.100-rc.3.26522.148`, a ["go-live" release candidate](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) supported in production. On Linux or macOS, Microsoft's install script adds that exact version beside your other SDKs; on Windows, use `dotnet-install.ps1` or the installer.
+The sample was verified on SDK `11.0.100`, the [first release of .NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (2026-11-10). On Linux or macOS, Microsoft's install script adds that exact version beside your other SDKs; on Windows, use `dotnet-install.ps1` or the installer.
 
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
 chmod +x dotnet-install.sh
-./dotnet-install.sh --version 11.0.100-rc.3.26522.148 --install-dir "$HOME/.dotnet"
+./dotnet-install.sh --version 11.0.100 --install-dir "$HOME/.dotnet"
 export DOTNET_ROOT="$HOME/.dotnet"
 export PATH="$DOTNET_ROOT:$PATH"
 ```
-
-> **Version note:** at the time of writing (November 2026), .NET 11 GA is expected later this month. Appendix A lists what changes when the sample re-pins from RC3 to GA.
 
 ### `global.json`: the SDK and the test runner
 
@@ -379,9 +377,9 @@ export PATH="$DOTNET_ROOT:$PATH"
 ```json
 {
   "sdk": {
-    "version": "11.0.100-rc.3.26522.148",
+    "version": "11.0.100",
     "rollForward": "latestFeature",
-    "allowPrerelease": true
+    "allowPrerelease": false
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"
@@ -389,7 +387,7 @@ export PATH="$DOTNET_ROOT:$PATH"
 }
 ```
 
-`rollForward: latestFeature` accepts this SDK or a later 11.0 patch or feature band, never 12.0, and `allowPrerelease` is required while the pin is an RC. xUnit v3 4.x, used from Chapter 2, runs on Microsoft.Testing.Platform (MTP) v2 by default ([xUnit.net v3 4.0.0 release notes](https://xunit.net/releases/v3/4.0.0)), and MTP v2 [no longer runs through VSTest on .NET 10 and later SDKs](https://learn.microsoft.com/en-us/dotnet/core/testing/microsoft-testing-platform-migration-from-v1-to-v2#compatibility-with-vstest-based-dotnet-test). Without this section, `dotnet test` fails at build time with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later.](https://github.com/microsoft/testfx/blob/main/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets)" In MTP mode, `dotnet test` must be told what to run: `dotnet test --solution Ohmline.slnx`.
+`rollForward: latestFeature` accepts this SDK or a later 11.0 patch or feature band, never 12.0, and `allowPrerelease: false` keeps it from choosing a preview SDK you may have installed for something else. xUnit v3 4.x, used from Chapter 2, runs on Microsoft.Testing.Platform (MTP) v2 by default ([xUnit.net v3 4.0.0 release notes](https://xunit.net/releases/v3/4.0.0)), and MTP v2 [no longer runs through VSTest on .NET 10 and later SDKs](https://learn.microsoft.com/en-us/dotnet/core/testing/microsoft-testing-platform-migration-from-v1-to-v2#compatibility-with-vstest-based-dotnet-test). Without this section, `dotnet test` fails at build time with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later.](https://github.com/microsoft/testfx/blob/main/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets)" In MTP mode, `dotnet test` must be told what to run: `dotnet test --solution Ohmline.slnx`.
 
 ### Settings for every project
 
@@ -425,17 +423,18 @@ With Central Package Management, every version lives in `Directory.Packages.prop
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <AkkaVersion>1.5.73</AkkaVersion>
+    <AkkaVersion>1.5.76</AkkaVersion>
   </PropertyGroup>
   <!-- ... -->
-  <!-- Every Akka.* package uses Version="$(AkkaVersion)", so an upgrade is a one-line change. -->
+  <!-- Akka.NET's core packages share $(AkkaVersion). Akka.Persistence.Sql and Akka.Management
+       ship on their own schedules, so each has a property of its own (section 21.10). -->
   <ItemGroup Label="Akka.NET">
   </ItemGroup>
   <!-- ... -->
 </Project>
 ```
 
-All seven labelled item groups are empty. Each package arrives in the commit that first uses it, starting with `xunit.v3` and `Shouldly` in section 2.1. `NuGet.config` clears every other source and maps all packages to nuget.org, so a machine-wide feed cannot change what a tag restores. `Directory.Build.targets` stays empty until section 5.3 imports the domain purity check. `.editorconfig` sets LF, UTF-8 and a 100-character limit for C#, the width of this book's code blocks. `Ohmline.slnx`, the XML solution format, is an empty `<Solution>` element until section 2.1 adds projects.
+All seven labelled item groups are empty. Each package arrives in the commit that first uses it, starting with `xunit.v3` and `Shouldly` in section 2.1, and the two Akka.NET properties the comment promises arrive with their packages, in sections 10.7 and 21.6. `NuGet.config` clears every other source and maps all packages to nuget.org, so a machine-wide feed cannot change what a tag restores. `Directory.Build.targets` stays empty until section 5.3 imports the domain purity check. `.editorconfig` sets LF, UTF-8 and a 100-character limit for C#, the width of this book's code blocks. `Ohmline.slnx`, the XML solution format, is an empty `<Solution>` element until section 2.1 adds projects.
 
 ### Containers and the Aspire CLI
 
@@ -446,7 +445,7 @@ systemctl --user enable --now podman.socket
 export DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock
 ```
 
-The Aspire CLI 13.6 runs the local multi-node cluster from section 12.10. Install it with the instructions at [aspire.dev](https://aspire.dev/get-started/install-cli/).
+The Aspire CLI 17 runs the local multi-node cluster from section 12.10. Install it with the instructions at [aspire.dev](https://aspire.dev/get-started/install-cli/).
 
 ### Following along
 
@@ -489,7 +488,7 @@ A tag fails if the build fails, a test fails, or either leaves files behind in t
 > tools/verify-tags.sh 'ch01-*'
 > ```
 >
-> The diff ends with `9 files changed, 267 insertions(+)`. `dotnet --version` prints `11.0.100-rc.3.26522.148` (or a later 11.0 SDK you installed), because `global.json` selects it. The script prints `skipped (Ohmline.slnx has no projects yet)` for each of the five Chapter 1 tags and ends with `0 passed, 5 skipped, 0 failed`. Without the pattern it would build every tag in your clone.
+> The diff ends with `9 files changed, 268 insertions(+)`. `dotnet --version` prints `11.0.100` (or a later 11.0 SDK you installed), because `global.json` selects it. The script prints `skipped (Ohmline.slnx has no projects yet)` for each of the five Chapter 1 tags and ends with `0 passed, 5 skipped, 0 failed`. Without the pattern it would build every tag in your clone.
 
 ## Summary
 

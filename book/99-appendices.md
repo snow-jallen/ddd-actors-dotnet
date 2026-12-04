@@ -6,33 +6,32 @@ Every version below was read from the sample: `global.json` and `Directory.Packa
 
 | Item | Version | First tag | Notes |
 |---|---|---|---|
-| .NET SDK | 11.0.100-rc.3.26522.148 | `ch01-s07` | `global.json`: `rollForward: latestFeature`, `allowPrerelease: true` |
+| .NET SDK | 11.0.100 | `ch01-s07` | `global.json`: `rollForward: latestFeature`, `allowPrerelease: false` |
 | Target framework | `net11.0` | `ch01-s07` | Set once in `Directory.Build.props`; the MAUI head sets its own `TargetFrameworks` |
 | C# | 15 | `ch01-s07` | The default for `net11.0`; no project sets `LangVersion` |
 | Test platform | Microsoft.Testing.Platform | `ch01-s07` | `global.json` `test.runner`; `dotnet test` takes `--solution` or `--project` |
 | Solution format | `.slnx` | `ch01-s07` | `Ohmline.slnx` at the root; `mobile/Ohmline.Mobile.slnx` from `ch19-s04` |
 | Central Package Management | on | `ch01-s07` | No `PackageReference` carries a `Version` attribute |
 | Package lock files | on | `ch21-s04` | `RestorePackagesWithLockFile`; CI restores in locked mode |
-| MSBuild SDKs | `Microsoft.NET.Sdk`, `Microsoft.NET.Sdk.Web` | `ch02-s01` | Libraries and tests; web hosts |
-| Aspire AppHost SDK | `Aspire.AppHost.Sdk/13.6.4` | `ch12-s10` | Brings `Aspire.Hosting.AppHost` implicitly (see A.3) |
+| MSBuild SDKs | `Microsoft.NET.Sdk`, `Microsoft.NET.Sdk.Web` | `ch02-s01` | Libraries, tests and, from `ch12-s10`, the Aspire AppHost (see A.3); web hosts |
 
 ## A.2 NuGet packages
 
-All `Akka.*` packages share one property, `<AkkaVersion>1.5.73</AkkaVersion>`, so an Akka.NET upgrade is a one-line change (section 21.10).
+Akka.NET's versions are set by three properties at the top of `Directory.Packages.props`. The core packages share `<AkkaVersion>1.5.76</AkkaVersion>`. Akka.Persistence.Sql and Akka.Management ship on their own schedules and have no 1.5 release after 1.5.73, so `Akka.Persistence.Sql.Hosting` uses `<AkkaPersistenceSqlVersion>1.5.73</AkkaPersistenceSqlVersion>` (from `ch10-s07`) and the three Akka.Management packages use `<AkkaManagementVersion>1.5.73</AkkaManagementVersion>` (from `ch21-s06`). An Akka.NET upgrade changes those three lines (section 21.10).
 
 ### Akka.NET
 
 | Package | Version | First tag | Used for |
 |---|---|---|---|
-| `Akka` | 1.5.73 | `ch02-s05` | Actors, the core runtime |
-| `Akka.TestKit.Xunit` | 1.5.73 | `ch02-s05` | The TestKit for xUnit v3 |
-| `Akka.Hosting` | 1.5.73 | `ch02-s09` | Actor systems in the Generic Host, `IRequiredActor<T>` |
-| `Akka.Persistence.Hosting` | 1.5.73 | `ch10-s01` | Persistent actors, journal and snapshot configuration |
-| `Akka.Persistence.TestKit.Xunit` | 1.5.73 | `ch10-s04` | The scriptable test journal and snapshot store |
+| `Akka` | 1.5.76 | `ch02-s05` | Actors, the core runtime |
+| `Akka.TestKit.Xunit` | 1.5.76 | `ch02-s05` | The TestKit for xUnit v3 |
+| `Akka.Hosting` | 1.5.76 | `ch02-s09` | Actor systems in the Generic Host, `IRequiredActor<T>` |
+| `Akka.Persistence.Hosting` | 1.5.76 | `ch10-s01` | Persistent actors, journal and snapshot configuration |
+| `Akka.Persistence.TestKit.Xunit` | 1.5.76 | `ch10-s04` | The scriptable test journal and snapshot store |
 | `Akka.Persistence.Sql.Hosting` | 1.5.73 | `ch10-s07` | Journal, snapshots and read journal on SQLite and PostgreSQL |
-| `Akka.Cluster.Hosting` | 1.5.73 | `ch12-s01` | Cluster, sharding, singletons, DistributedPubSub |
-| `Akka.Hosting.TestKit` | 1.5.73 | `ch12-s09` | A real host with DI in actor tests |
-| `Akka.Persistence.Query.InMemory` | 1.5.73 | `ch14-s07` | Fast projection tests on the in-memory journal |
+| `Akka.Cluster.Hosting` | 1.5.76 | `ch12-s01` | Cluster, sharding, singletons, DistributedPubSub |
+| `Akka.Hosting.TestKit` | 1.5.76 | `ch12-s09` | A real host with DI in actor tests |
+| `Akka.Persistence.Query.InMemory` | 1.5.76 | `ch14-s07` | Fast projection tests on the in-memory journal |
 | `Akka.Management` | 1.5.73 | `ch21-s06` | Cluster bootstrap on Kubernetes |
 | `Akka.Discovery.KubernetesApi` | 1.5.73 | `ch21-s06` | Contact points from the Kubernetes API |
 | `Akka.Coordination.KubernetesApi` | 1.5.73 | `ch21-s06` | The lease behind the lease-majority split-brain resolver |
@@ -41,11 +40,13 @@ All `Akka.*` packages share one property, `<AkkaVersion>1.5.73</AkkaVersion>`, s
 
 | Package | Version | First tag | Used for |
 |---|---|---|---|
-| `Microsoft.Data.Sqlite` | 10.0.14 | `ch10-s07` | The local journal (server) and, from `ch19-s06`, the phone's outbox and cache |
-| `Aspire.Hosting.PostgreSQL` | 13.6.4 | `ch12-s10` | PostgreSQL 17 as an AppHost resource |
-| `Microsoft.Extensions.ServiceDiscovery` | 10.11.0 | `ch12-s10` | Service discovery in `Ohmline.ServiceDefaults` |
-| `Microsoft.Extensions.Http.Resilience` | 10.11.0 | `ch12-s10` | Resilience handlers; TallyPay client from `ch16-s04` |
-| `Npgsql` | 10.0.3 | `ch12-s10` | The PostgreSQL driver for the journal, read models and Billing |
+| `Microsoft.Data.Sqlite` | 11.0.0 | `ch10-s07` | The local journal (server) and, from `ch19-s06`, the phone's outbox and cache |
+| `Aspire.Hosting.AppHost` | 17.0.1 | `ch12-s10` | The AppHost: `DistributedApplication` and its resource model |
+| `Aspire.Hosting.Dotnet` | 17.0.1 | `ch12-s10` | `AddDotnetProject`, which adds each .NET project to the AppHost by path |
+| `Aspire.Hosting.PostgreSQL` | 17.0.1 | `ch12-s10` | PostgreSQL 19 as an AppHost resource |
+| `Microsoft.Extensions.ServiceDiscovery` | 11.0.1 | `ch12-s10` | Service discovery in `Ohmline.ServiceDefaults` |
+| `Microsoft.Extensions.Http.Resilience` | 11.0.1 | `ch12-s10` | Resilience handlers; TallyPay client from `ch16-s04` |
+| `Npgsql` | 11.0.0 | `ch12-s10` | The PostgreSQL driver for the journal, read models and Billing |
 | `dbup-postgresql` | 7.0.1 | `ch20-s08` | `Ohmline.Migrator`, which owns every schema |
 | `Microsoft.FeatureManagement.AspNetCore` | 4.8.0 | `ch21-s08` | Feature flags, read by the host and never by an actor |
 | `MinVer` | 8.0.0 | `ch21-s02` | Versions from `v`-prefixed git tags |
@@ -54,11 +55,11 @@ All `Akka.*` packages share one property, `<AkkaVersion>1.5.73</AkkaVersion>`, s
 
 | Package | Version | First tag | Used for |
 |---|---|---|---|
-| `OpenTelemetry.Extensions.Hosting` | 1.20.1 | `ch17-s02` | The OpenTelemetry SDK in `Ohmline.ServiceDefaults`; the MAUI head from `ch19-s08` |
-| `OpenTelemetry.Exporter.OpenTelemetryProtocol` | 1.20.1 | `ch17-s02` | OTLP export; the MAUI head from `ch19-s08` |
-| `OpenTelemetry.Instrumentation.AspNetCore` | 1.20.1 | `ch17-s02` | Server spans for HTTP |
-| `OpenTelemetry.Instrumentation.Http` | 1.20.1 | `ch17-s02` | Client spans for `HttpClient`; the MAUI head from `ch19-s08` |
-| `OpenTelemetry.Instrumentation.Runtime` | 1.20.1 | `ch17-s02` | Runtime metrics |
+| `OpenTelemetry.Extensions.Hosting` | 1.21.0 | `ch17-s02` | The OpenTelemetry SDK in `Ohmline.ServiceDefaults`; the MAUI head from `ch19-s08` |
+| `OpenTelemetry.Exporter.OpenTelemetryProtocol` | 1.21.0 | `ch17-s02` | OTLP export; the MAUI head from `ch19-s08` |
+| `OpenTelemetry.Instrumentation.AspNetCore` | 1.21.0 | `ch17-s02` | Server spans for HTTP |
+| `OpenTelemetry.Instrumentation.Http` | 1.21.0 | `ch17-s02` | Client spans for `HttpClient`; the MAUI head from `ch19-s08` |
+| `OpenTelemetry.Instrumentation.Runtime` | 1.21.0 | `ch17-s02` | Runtime metrics |
 | `Petabridge.Cmd.Host`, `.Cluster`, `.Cluster.Sharding` | 1.5.2 | `ch18-s08` | `pbm` commands for a running cluster, bound to loopback |
 
 ### Mobile
@@ -66,40 +67,40 @@ All `Akka.*` packages share one property, `<AkkaVersion>1.5.73</AkkaVersion>`, s
 | Package | Version | First tag | Used for |
 |---|---|---|---|
 | `CommunityToolkit.Mvvm` | 8.4.2 | `ch19-s04` | View-model source generators (partial properties, commands) |
-| `Microsoft.Maui.Controls` | 11.0.0-rc.2.26505.5 | `ch19-s04` | The MAUI head only; the workload's `$(MauiVersion)` |
-| `Microsoft.Extensions.Logging.Debug` | 11.0.0-rc.3.26522.148 | `ch19-s04` | The MAUI head only; the template floats `11.0.0-*`, pinned here |
-| `Microsoft.AspNetCore.SignalR.Client` | 11.0.0-rc.3.26522.148 | `ch14-s05` | Integration tests from `ch14-s05`; the phone from `ch19-s07` |
+| `Microsoft.Maui.Controls` | 11.0.0 | `ch19-s04` | The MAUI head only; the workload's `$(MauiVersion)` |
+| `Microsoft.Extensions.Logging.Debug` | 11.0.0 | `ch19-s04` | The MAUI head only; the template floats `11.0.0-*`, pinned here |
+| `Microsoft.AspNetCore.SignalR.Client` | 11.0.0 | `ch14-s05` | Integration tests from `ch14-s05`; the phone from `ch19-s07` |
 
 ### Testing
 
 | Package | Version | First tag | Used for |
 |---|---|---|---|
-| `xunit.v3` | 4.0.2 | `ch02-s01` | The test framework, on Microsoft.Testing.Platform |
+| `xunit.v3` | 4.0.3 | `ch02-s01` | The test framework, on Microsoft.Testing.Platform |
 | `Shouldly` | 4.3.0 | `ch02-s01` | Assertions |
-| `Microsoft.Extensions.TimeProvider.Testing` | 10.11.0 | `ch03-s01` | `FakeTimeProvider` |
-| `CsCheck` | 5.0.1 | `ch06-s08` | Property-based and model-based tests |
-| `Microsoft.AspNetCore.Mvc.Testing` | 11.0.0-rc.3.26522.148 | `ch12-s11` | `WebApplicationFactory` for the node |
-| `Testcontainers.PostgreSql` | 4.16.0 | `ch12-s11` | PostgreSQL 17 in a container |
-| `Testcontainers.XunitV3` | 4.16.0 | `ch12-s11` | Container fixtures for xUnit v3 |
-| `Aspire.Hosting.Testing` | 13.6.4 | `ch16-s09` | System tests that start the whole AppHost |
-| `OpenTelemetry.Exporter.InMemory` | 1.20.1 | `ch17-s08` | Assertions on whole traces |
-| `Microsoft.Extensions.Diagnostics.Testing` | 10.11.0 | `ch18-s03` | `MetricCollector<T>` for metric tests |
+| `Microsoft.Extensions.TimeProvider.Testing` | 11.0.1 | `ch03-s01` | `FakeTimeProvider` |
+| `CsCheck` | 5.0.2 | `ch06-s08` | Property-based and model-based tests |
+| `Microsoft.AspNetCore.Mvc.Testing` | 11.0.0 | `ch12-s11` | `WebApplicationFactory` for the node |
+| `Testcontainers.PostgreSql` | 4.17.0 | `ch12-s11` | PostgreSQL 19 in a container |
+| `Testcontainers.XunitV3` | 4.17.0 | `ch12-s11` | Container fixtures for xUnit v3 |
+| `Aspire.Hosting.Testing` | 17.0.1 | `ch16-s09` | System tests that start the whole AppHost |
+| `OpenTelemetry.Exporter.InMemory` | 1.21.0 | `ch17-s08` | Assertions on whole traces |
+| `Microsoft.Extensions.Diagnostics.Testing` | 11.0.1 | `ch18-s03` | `MetricCollector<T>` for metric tests |
 
-## A.3 Implicit and branch-only versions
+## A.3 The AppHost and branch-only versions
 
-- **`Aspire.Hosting.AppHost`** is not in `Directory.Packages.props`. `Aspire.AppHost.Sdk/13.6.4` references it implicitly at its own version, and NuGet's [NU1009](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1009) forbids a `PackageVersion` for an implicit reference.
-- **Branch `upgrade/akka-1.6`** (tag `ch21-s10`) changes `AkkaVersion` to 1.6.0-beta5 for every `Akka.*` package and adds `Akka.Serialization.V2` 1.6.0-beta5, used only in `learn/`.
+- **`Aspire.Hosting.AppHost`** is an ordinary `PackageVersion` in `Directory.Packages.props`, like every other package. Since Aspire 17 the AppHost is a plain `Microsoft.NET.Sdk` project with `PackageReference`s to `Aspire.Hosting.AppHost`, `Aspire.Hosting.Dotnet` and `Aspire.Hosting.PostgreSQL`, all at 17.0.1. Before the GA edition it used `Aspire.AppHost.Sdk/13.6.4`, which referenced `Aspire.Hosting.AppHost` implicitly at its own version, and NuGet's [NU1009](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu1009) forbids a `PackageVersion` for an implicit reference.
+- **Branch `upgrade/akka-1.6`** (tag `ch21-s10`) sets all three Akka.NET properties, `AkkaVersion`, `AkkaPersistenceSqlVersion` and `AkkaManagementVersion`, to 1.6.0-beta5, so every `Akka.*` package moves, and adds `Akka.Serialization.V2` 1.6.0-beta5, used only in `learn/`.
 
 ## A.4 Tools, images and services
 
 | Tool or image | Version | First tag | Notes |
 |---|---|---|---|
-| Aspire CLI | 13.6.x | `ch12-s10` | `aspire run --project src/Ohmline.AppHost` |
-| PostgreSQL | 17 | `ch12-s10` | Aspire `AddPostgres("postgres").WithImageTag("17")`; Testcontainers `postgres:17-alpine` from `ch12-s11` |
+| Aspire CLI | 17.x | `ch12-s10` | `aspire run --apphost src/Ohmline.AppHost`; update it with `aspire update --self` |
+| PostgreSQL | 19 | `ch12-s10` | Aspire `AddPostgres("postgres").WithImageTag("19")`; Testcontainers `postgres:19-alpine` from `ch12-s11` |
 | Container engine | Podman (rootless) or Docker | `ch12-s10` | Verified with rootless Podman and `DOCKER_HOST` set to its socket |
 | `otel/opentelemetry-collector-contrib` | 0.142.0 | `ch18-s07` | `deploy/observability/compose.yaml` |
 | `grafana/otel-lgtm` | 0.39.0 | `ch18-s07` | Grafana, Prometheus 3 with its OTLP receiver, Tempo and Loki in one image |
-| Container base image | `mcr.microsoft.com/dotnet/aspnet:11.0.0-rc.3` | `ch21-s05` | Chosen by SDK container publishing to match the runtime; no Dockerfile |
+| Container base image | `mcr.microsoft.com/dotnet/aspnet:11.0` | `ch21-s05` | Chosen by SDK container publishing to match the runtime, as the floating `11.0` tag; no Dockerfile |
 | `kubectl` (`kustomize`) | any recent | `ch21-s06` | Renders `deploy/k8s/overlays/{dev,prod}`; no cluster needed |
 | `actions/checkout` | v7 | `ch21-s04` | GitHub Actions |
 | `actions/setup-dotnet` | v6.1.0 | `ch21-s04` | Reads the SDK from `global.json` |
@@ -111,9 +112,9 @@ All `Akka.*` packages share one property, `<AkkaVersion>1.5.73</AkkaVersion>`, s
 | Item | Version | Notes |
 |---|---|---|
 | Workload | `maui-android` | Installed into the SDK; the only workload the sample needs |
-| Workload set | 11.0.100-rc.3.26524.4 | The workload set that matches the RC3 SDK |
-| .NET MAUI | 11.0.0-rc.2.26505.5 | There is no MAUI rc.3; the RC3 SDK ships MAUI rc.2 |
-| .NET for Android SDK pack | 37.2.0-rc.2.84 | Android API 37 bindings |
+| Workload set | 11.0.100.1 | The workload set of SDK 11.0.100 |
+| .NET MAUI | 11.0.0 | The workload set's `$(MauiVersion)`. MAUI 11.0.10 exists as a NuGet-only update; the sample follows the workload |
+| .NET for Android SDK pack | 37.2.31 | Android API 37 bindings |
 | Android SDK (verification machine) | platform `android-37.0`, build-tools 37.0.0 | Installed with `InstallAndroidDependencies` or Android Studio |
 | JDK (verification machine) | Microsoft Build of OpenJDK 21.0.8 | Any full JDK that .NET for Android supports |
 | Minimum Android version | `SupportedOSPlatformVersion` 24.0 | The .NET 11 minimum |
@@ -139,20 +140,41 @@ The MAUI head was built for `net11.0-android` with zero warnings at every tag fr
 | sqlite-net-pcl | Reflection-based and risky under full trimming; `Microsoft.Data.Sqlite` keeps the outbox SQL visible |
 | CommunityToolkit.Maui | Not needed for the sample's screens |
 
-## A.6 The GA re-pin checklist
+## A.6 The GA re-pin and the next one
 
-The sample is pinned to the .NET 11 RC3 go-live SDK. When .NET 11 reaches general availability, the re-pin is one commit on `main`, after `v1.0.0`. Section tags are never moved: they keep their RC pins so that every listing and Try it box in the book still matches its tag.
+The book was first written against the .NET 11 RC3 SDK. For this edition the sample's whole history was replayed with new pins: every commit on `main`, all 174 section tags, the `v1.0.0` tag and every side branch now build on the released .NET 11 (SDK 11.0.100). Tag names, commit messages, authors and dates did not change, so every listing and Try it box still matches its tag, and any tag you check out uses the GA toolchain.
 
-1. **Install the GA SDK and update `global.json`** to its exact version. Keep `rollForward: latestFeature`; `allowPrerelease` can become `false` once no pinned package is a prerelease.
-2. **Run the learning tests first**: `dotnet test --project learn/Ch03.LanguageLab.Tests`. They pin the C# 15 behaviour the book relies on (unions, closed hierarchies, exhaustiveness diagnostics, union serialization), and a change in the language shows up there before it shows up in production code (section 3.1).
-3. **Move the RC-versioned packages** in `Directory.Packages.props` to their GA versions: `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.AspNetCore.SignalR.Client` and `Microsoft.Extensions.Logging.Debug` (all 11.0.0-rc.3.26522.148 today).
-4. **Update the MAUI workload** to the GA workload set, then move `Microsoft.Maui.Controls` to the workload's `$(MauiVersion)`. Build `mobile/Ohmline.Mobile.slnx -warnaserror` without `MSBuildEnableWorkloadResolver=false`.
-5. **Review the 10.x pins** that have 11.0 counterparts: `Microsoft.Data.Sqlite` (10.0.14), `Microsoft.Extensions.ServiceDiscovery`, `Microsoft.Extensions.Http.Resilience`, `Microsoft.Extensions.TimeProvider.Testing` and `Microsoft.Extensions.Diagnostics.Testing` (10.11.0). Move them only if a GA release exists and the full test run stays green; `Microsoft.Data.Sqlite` must still build `Ohmline.Mobile.Core` with `IsAotCompatible` and zero warnings.
-6. **Regenerate the lock files** (`dotnet restore --force-evaluate` for both solutions), because CI restores in locked mode from `ch21-s04` on.
-7. **Re-run the version-sensitive tests**: `AddTracingTests` (section 18.6, the .NET 11 `AddTracing` and `ActivitySourceFactory` APIs), the SignalR client tests (sections 14.5 and 19.7) and the golden-file tests (`Ohmline.ContractTests`), which catch any change in System.Text.Json output.
-8. **Rebuild the container images.** The SDK picks the base image that matches the runtime, so `aspnet:11.0.0-rc.3` becomes `aspnet:11.0.x` without a file change (section 21.5). Check that `ContainerTests` still pass.
-9. **Run everything**: `dotnet build Ohmline.slnx -warnaserror`, `dotnet test --solution Ohmline.slnx` (including the Integration and System traits), and the mobile build. Commit with a Conventional Commit such as `build(deps): re-pin to .NET 11 GA` so that release-please records it.
-10. **Check the Akka.NET side separately.** The re-pin does not change `AkkaVersion`. If Akka.NET 1.6.0 ships as a stable release, branch `upgrade/akka-1.6` is where it is tried first (section 21.10).
+What moved, at every commit:
+
+- **The SDK.** `global.json` pins 11.0.100 with `allowPrerelease: false`; `rollForward: latestFeature` stays.
+- **The .NET 11 packages.** `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.AspNetCore.SignalR.Client` and `Microsoft.Extensions.Logging.Debug` went from 11.0.0-rc.3 to 11.0.0. The 10.x pins moved to their 11.0 releases: `Microsoft.Data.Sqlite` and `Npgsql` to 11.0.0, and the four `Microsoft.Extensions.*` packages that were at 10.11.0 to 11.0.1. `Ohmline.Mobile.Core` still builds with `IsAotCompatible` and zero warnings.
+- **The mobile toolchain.** Workload set 11.0.100.1, MAUI 11.0.0 and .NET for Android 37.2.31.
+- **Aspire, from 13.6.4 to 17.0.1.** Aspire 17 makes `Aspire.AppHost.Sdk` and `AddProject<T>` obsolete, and only its latest release is supported. The AppHost became a `Microsoft.NET.Sdk` project with no `ProjectReference`s, and each project is added by path with `AddDotnetProject` from `Aspire.Hosting.Dotnet` (A.3). The Aspire CLI moved to 17.
+- **Akka.NET.** The core packages moved to 1.5.76. Akka.Persistence.Sql and Akka.Management have no newer 1.5 release, so they stay at 1.5.73, and the single `AkkaVersion` property became three (A.2). The behaviour changes in 1.5.74 to 1.5.76 are described where they matter, in sections 11.6, 13.3 and 21.6.
+- **Everything else.** OpenTelemetry moved to 1.21.0, xunit.v3 to 4.0.3, Testcontainers to 4.17.0 and CsCheck to 5.0.2. SDK container publishing now picks `aspnet:11.0` without a file change, and the lock files were regenerated at every tag that has them (from `ch21-s04`).
+
+Each tag was rebuilt with `-warnaserror` and its tests were run, and the MAUI head was built at every tag from `ch19-s04` on. At the tip of `main`, both solutions build with zero warnings and `dotnet test --solution Ohmline.slnx` passes 2,664 of 2,664 tests, including the Integration and System traits on rootless Podman. The test counts in the book did not change.
+
+If you cloned the sample before the GA edition, your tags and branches still point at the RC3 commits, and a plain `git fetch` does not move a tag you already have. Fetch with force, then reset any branch you have checked out:
+
+```bash
+git fetch --force --tags origin
+git checkout main
+git reset --hard origin/main
+```
+
+`git reset --hard` discards uncommitted changes, so commit or stash your own work first. Side branches you checked out locally need the same reset. A fresh clone is the simplest way to be sure nothing old is left.
+
+The next update will be smaller: a servicing release of the SDK or new package versions. It goes in as a new commit on `main`.
+
+1. **Update `global.json`** to the new SDK's exact version. Keep `rollForward: latestFeature` and `allowPrerelease: false`.
+2. **Update the MAUI workload** to the workload set that matches the SDK, and move `Microsoft.Maui.Controls` to that workload's `$(MauiVersion)`.
+3. **Bump the packages** in `Directory.Packages.props`. Move the Aspire packages together, and the Aspire CLI with `aspire update --self`. Move the Akka.NET core with `AkkaVersion`, and `AkkaPersistenceSqlVersion` or `AkkaManagementVersion` only when that plugin ships a release of its own. Read the release notes: Akka.NET's patch releases 1.5.74 to 1.5.76 changed behaviour the book describes.
+4. **Run the learning tests first**: `dotnet test --project learn/Ch03.LanguageLab.Tests`. A change in C# or System.Text.Json shows up there before it shows up in production code (section 3.1).
+5. **Regenerate the lock files** with `dotnet restore Ohmline.slnx --force-evaluate` and `dotnet restore mobile/Ohmline.Mobile.slnx --force-evaluate`, because CI restores in locked mode.
+6. **Run everything**: `dotnet build Ohmline.slnx -warnaserror`, `dotnet test --solution Ohmline.slnx` with a container engine running for the Integration and System traits, and `dotnet build mobile/Ohmline.Mobile.slnx -warnaserror`. Watch the version-sensitive tests: `AddTracingTests` (section 18.6), the SignalR client tests (sections 14.5 and 19.7), the golden-file tests in `Ohmline.ContractTests`, and `ContainerTests` (section 21.5).
+7. **Commit** with a Conventional Commit such as `build(deps): update .NET SDK to 11.0.101`, so that release-please records it.
+8. **Try Akka.NET 1.6 on branch `upgrade/akka-1.6` first.** When 1.6.0 ships as a stable release, set the three properties there, follow `docs/upgrade-akka-1.6.md` and run the same checks before anything reaches `main` (section 21.10).
 
 # Appendix B. Glossary
 
@@ -381,7 +403,7 @@ These words belong to the charger protocol, a simplified subset in the style of 
 | Journal circuit breaker | Akka.Persistence's breaker that fails writes fast while the journal is unreachable | 11.3 |
 | Poison event | A stored event that cannot be read or applied, which stops recovery | 11.3 |
 | Passivation | Stopping an idle sharded entity safely through its shard, to be recovered on the next message | 11.5, 12.4 |
-| Durable State | The [JVM Akka feature](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) that stores only the latest state; Akka.NET 1.5.73 has no Durable State store | 11.7 |
+| Durable State | The [JVM Akka feature](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) that stores only the latest state; Akka.NET 1.5.76 has no Durable State store | 11.7 |
 | State sourcing | Ohmline's closest equivalent: a journal whose events are whole state revisions, used for the charge point listing | 11.7 |
 | Cluster, role, seed node | Nodes forming one actor system; roles (`charging`, `gateway`) select where actors run; seeds are the first contact points | 12.1 |
 | Split-brain resolver (SBR) | The strategy that downs one side of a network partition so that each entity keeps one writer | 12.1 |
@@ -454,7 +476,7 @@ No tag (prose only): 1.1 Essential versus accidental complexity; 1.5 Actors as t
 | `ch02-s02` | 2.2 A mailbox in sixty lines | `Mailbox<TMessage>` on a single-reader `Channel`, `ConnectorActor` |
 | `ch02-s03` | 2.3 Tell, don't ask: reply addresses and futures | `ReplyTo<TReply>`, `ICanTell<TMessage>`, `AskAsync` with a mandatory timeout |
 | `ch02-s04` | 2.4 Let it crash: supervision and addresses by hand | `Supervisor`, `ActorDirectory<TActor>` |
-| `ch02-s05` | 2.5 Hello, Akka.NET | Akka.NET 1.5.73, `Ch02.AkkaBasics.Tests`, `AkkaConnectorActor`, the TestKit |
+| `ch02-s05` | 2.5 Hello, Akka.NET | Akka.NET 1.5.76, `Ch02.AkkaBasics.Tests`, `AkkaConnectorActor`, the TestKit |
 | `ch02-s06` | 2.6 Behaviour as state: Become and Stash | `ChargerTwin` with `Become` and `IWithStash` |
 | `ch02-s07` | 2.7 Time inside actors | The `ChargerTwin` heartbeat watchdog on `IWithTimers` |
 | `ch02-s08` | 2.8 Supervision, backoff and the async question | `FirmwareLookupActor` (`PipeTo`), `ReceiveAsync` contrast, `BackoffSupervisor` |
@@ -518,7 +540,7 @@ No tag (prose only): 2.10 What actors do not give you: a model.
 | `ch06-s05` | 6.5 Meter readings: monotonic registers and time | `MeterReading`, `MeterError`, `MeterHistory`; `Ohmline.Charging.Domain.Tests` |
 | `ch06-s06` | 6.6 Entities inside an aggregate: a connector is a record, not an actor | `Connector` and `ConnectorComparer.ById` |
 | `ch06-s07` | 6.7 Value objects at the boundary: parsing a Big Ball of Mud | `SiteConfiguration`, the AssetTrack anticorruption layer and its tests |
-| `ch06-s08` | 6.8 Property-based tests for value objects | CsCheck 5.0.1, generators and property tests for units and money |
+| `ch06-s08` | 6.8 Property-based tests for value objects | CsCheck 5.0.2, generators and property tests for units and money |
 
 #### Chapter 7. Aggregates and the Decider
 
@@ -604,7 +626,7 @@ No tag (prose only): 11.5 Passivation and rehydration: an entity's life.
 | `ch12-s07` | 12.7 Uniqueness across aggregates: the IdToken aggregate | Driver Accounts: `IdToken`, `DriverAccountsSerializer` (9103), the `id-token` region, `/tokens` |
 | `ch12-s08` | 12.8 The Knowledge Level in the cluster: the tariff book singleton | `TariffBook`, `TariffsSerializer` (9104), the `tariff-book` singleton and its proxy, `/tariffs` |
 | `ch12-s09` | 12.9 Testing sharding locally with Akka.Hosting.TestKit | `Ohmline.Node.Tests`: the node's wiring on a cluster of one |
-| `ch12-s10` | 12.10 Postgres and a multi-node cluster on your laptop with Aspire | `Ohmline.AppHost` (PostgreSQL 17, three nodes), `Ohmline.ServiceDefaults`, ADR 0010 |
+| `ch12-s10` | 12.10 Postgres and a multi-node cluster on your laptop with Aspire | `Ohmline.AppHost` (PostgreSQL 19, three nodes), `Ohmline.ServiceDefaults`, ADR 0010 |
 | `ch12-s11` | 12.11 Integration tests against real Postgres | `Ohmline.IntegrationTests`: `WebApplicationFactory`, Testcontainers, state that survives a restart |
 
 ### Part V: CQRS, Processes and Integration
@@ -673,7 +695,7 @@ No tag (prose only): 15.8 Hot and huge aggregates.
 | Tag | Section | What it adds |
 |---|---|---|
 | `ch17-s01` | 17.1 Signals in .NET and observability as a port | `ChargingDiagnostics` and one diagnostics class per context (`Ohmline.{Context}` ActivitySource and meter name, `CreateMeter` over `IMeterFactory`), `ActorShellDiagnostics` |
-| `ch17-s02` | 17.2 Wiring OpenTelemetry into ServiceDefaults and the Aspire dashboard | OpenTelemetry 1.20.1 in `Ohmline.ServiceDefaults` only: `Ohmline.*` sources and meters, ASP.NET Core, HttpClient and runtime instrumentation, `service.version`, `deployment.environment.name`, `UseOtlpExporter` when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
+| `ch17-s02` | 17.2 Wiring OpenTelemetry into ServiceDefaults and the Aspire dashboard | OpenTelemetry 1.21.0 in `Ohmline.ServiceDefaults` only: `Ohmline.*` sources and meters, ASP.NET Core, HttpClient and runtime instrumentation, `service.version`, `deployment.environment.name`, `UseOtlpExporter` when `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
 | `ch17-s03` | 17.3 Why traces stop at the mailbox | `tests/Ohmline.Telemetry.Tests`, `SpanRecorder`, `MailboxLosesTraceTests` |
 | `ch17-s04` | 17.4 A W3C trace envelope | `TraceEnvelope`, `TraceEnvelopeSerializer` (9100, `ohmline.trace-envelope.v1`), `TellTraced`/`AskTraced`; the shard extractor looks through envelopes; the edge, the ports and the projections send traced |
 | `ch17-s05` | 17.5 Consumer spans in AroundReceive | `TracedPersistentActor` and `TracedReceiveActor`: `process {ActorType}` CONSUMER spans; `DeciderActor`, `ChargingJourneyActor` and `ChargerConnectionActor` adopt them |

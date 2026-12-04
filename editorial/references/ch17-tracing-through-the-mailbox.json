@@ -63,30 +63,31 @@
   "id": "ch17-tracing-through-the-mailbox-05",
   "section": "17.2",
   "kind": "claim",
-  "text": "The Aspire ServiceDefaults template (Extensions.cs in Aspire.ProjectTemplates 13.6.4) registers only AddSource(builder.Environment.ApplicationName), which would never match Ohmline.Charging.",
+  "text": "The Aspire ServiceDefaults template (Extensions.cs in Aspire.ProjectTemplates 17.0.1) registers only AddSource(builder.Environment.ApplicationName), which would never match Ohmline.Charging.",
   "author": "Microsoft / Aspire",
-  "title": "Aspire.ProjectTemplates 13.6.4 (aspire-servicedefaults/Extensions.cs)",
-  "edition_year": "13.6.4",
-  "url": "https://www.nuget.org/packages/Aspire.ProjectTemplates/13.6.4",
+  "title": "Aspire.ProjectTemplates 17.0.1 (aspire-servicedefaults/Extensions.cs)",
+  "edition_year": "17.0.1",
+  "url": "https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1",
   "locator": "content/templates/aspire-servicedefaults/Extensions.cs line 64",
-  "verification": "WebFetch of NuGet page (exists); unzipped the 13.6.4 .nupkg from ~/.templateengine/packages and read the template",
-  "evidence": "Extensions.cs:64 \"tracing.AddSource(builder.Environment.ApplicationName)\"; NuGet page title \"Aspire.ProjectTemplates 13.6.4\"",
+  "verification": "Downloaded aspire.projecttemplates.17.0.1.nupkg from the NuGet flat container (2026-12-03) and read the template; same line as in 13.6.4",
+  "evidence": "Extensions.cs:64 \"tracing.AddSource(builder.Environment.ApplicationName)\"",
   "action": "linked",
-  "notes": "2026-11-06: text field regenerated from the current book wording."
+  "notes": "2026-11-06: text field regenerated from the current book wording. 2026-12-03 (GA update): moved from 13.6.4 to 17.0.1."
  },
  {
   "id": "ch17-tracing-through-the-mailbox-06",
   "section": "17.2",
   "kind": "claim",
-  "text": "the aspire-servicedefaults template of Aspire 13.6.4 still generates a net10.0 project with OpenTelemetry 1.17.0",
+  "text": "the aspire-servicedefaults template of Aspire 17.0.1 still generates a net10.0 project with OpenTelemetry 1.18.0. If you start a host from it, ask for --framework net11.0 and raise the packages to 1.21.0.",
   "author": "Microsoft / Aspire",
-  "title": "Aspire.ProjectTemplates 13.6.4",
-  "edition_year": "13.6.4",
-  "url": "https://www.nuget.org/packages/Aspire.ProjectTemplates/13.6.4",
-  "locator": "aspire-servicedefaults/.template.config/template.json (Framework defaultValue); Aspire.ServiceDefaults1.csproj",
-  "verification": "Unzipped and read the 13.6.4 template package",
-  "evidence": "template.json: \"defaultValue\": \"net10.0\"; csproj: <PackageReference Include=\"OpenTelemetry.Extensions.Hosting\" Version=\"1.17.0\" />",
-  "action": "linked"
+  "title": "Aspire.ProjectTemplates 17.0.1",
+  "edition_year": "17.0.1",
+  "url": "https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1",
+  "locator": "aspire-servicedefaults/.template.config/template.json (Framework choices and defaultValue); dotnetcli.host.json (longName framework); Aspire.ServiceDefaults1.csproj",
+  "verification": "Downloaded and unzipped the 17.0.1 template package (2026-12-03)",
+  "evidence": "template.json: choices net10.0, net11.0; \"defaultValue\": \"net10.0\"; dotnetcli.host.json: \"Framework\": { \"longName\": \"framework\" }; csproj: <TargetFramework>net10.0</TargetFramework>, <PackageReference Include=\"OpenTelemetry.Extensions.Hosting\" Version=\"1.18.0\" />",
+  "action": "linked",
+  "notes": "2026-12-03 (GA update): moved from 13.6.4 (OpenTelemetry 1.17.0) to 17.0.1 (1.18.0)."
  },
  {
   "id": "ch17-tracing-through-the-mailbox-07",
@@ -136,15 +137,16 @@
   "id": "ch17-tracing-through-the-mailbox-10",
   "section": "17.3",
   "kind": "claim",
-  "text": "The XML documentation of AkkaTraceContextProcessor in Akka.Hosting 1.5.73 says the same: Activity.Current does not flow across actor mailbox boundaries because it uses AsyncLocal<T>.",
+  "text": "The XML documentation of AkkaTraceContextProcessor in Akka.Hosting 1.5.76 says the same: Activity.Current does not flow across actor mailbox boundaries because it uses AsyncLocal<T>.",
   "author": "Akka.NET project (Petabridge)",
   "title": "Akka.Hosting source: src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs",
-  "edition_year": "1.5.73 package XML docs; dev branch source",
+  "edition_year": "1.5.76 package XML docs; dev branch source",
   "url": "https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs#L20-L21",
   "locator": "class XML <remarks>, lines 20-21",
-  "verification": "gh api read of source on dev; grep of ~/.nuget/packages/akka.hosting/1.5.73/lib/net6.0/Akka.Hosting.xml (no 1.5.73 git tag exists, so dev branch linked)",
+  "verification": "gh api read of source on dev; grep of ~/.nuget/packages/akka.hosting/1.5.76/lib/{net6.0,netstandard2.0}/Akka.Hosting.xml on 2026-12-03 (same text as 1.5.73)",
   "evidence": "\"This processor solves the problem that Activity.Current doesn't flow across actor mailbox boundaries because it uses AsyncLocal{T}.\"",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03 (GA update): version moved from 1.5.73 to 1.5.76."
  },
  {
   "id": "ch17-tracing-through-the-mailbox-11",
@@ -436,5 +438,20 @@
   "verification": "WebFetch + curl",
   "evidence": "\"Phobos Release Notes - 2.12.1 August 27th 2026\"",
   "action": "linked"
+ },
+ {
+  "id": "ch17-tracing-through-the-mailbox-31",
+  "section": "17.2",
+  "kind": "claim",
+  "text": "In ASP.NET Core 11 the framework's own request Activity carries the HTTP semantic-convention tags by default, such as http.request.method, http.route and http.response.status_code, which before .NET 11 were left to the instrumentation package. The instrumentation package sees them and does not add them a second time",
+  "author": "Microsoft; OpenTelemetry .NET contrib",
+  "title": "Breaking change: ASP.NET Core hosting emits OpenTelemetry HTTP semantic-convention tags by default; OpenTelemetry.Instrumentation.AspNetCore CHANGELOG",
+  "edition": "Microsoft Learn, ms.date 2026-06-04; CHANGELOG 1.16.0 (2026-06-24) and 1.21.0 (2026-11-11)",
+  "url": "https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/http-activity-otel-semconv ; https://github.com/open-telemetry/opentelemetry-dotnet-contrib/blob/main/src/OpenTelemetry.Instrumentation.AspNetCore/CHANGELOG.md",
+  "locator": "\"New behavior\", \"Recommended action\"; CHANGELOG 1.16.0",
+  "verification": "WebFetch of the breaking-change page and curl of the CHANGELOG, 2026-12-03; the sample pins OpenTelemetry.Instrumentation.AspNetCore 1.21.0 (ch17-s02 Directory.Packages.props)",
+  "evidence": "\"Microsoft.AspNetCore.Hosting.SuppressActivityOpenTelemetryData defaults to false. The framework's HTTP server Activity now carries the OpenTelemetry HTTP server-span tags out of the box. The added tags include http.request.method, http.response.status_code, http.route, ...\"; \"upgrade the instrumentation package to the latest version, which detects the built-in tags and skips adding them.\"; CHANGELOG 1.16.0: \"Avoid duplicative work to add tags to traces when they are already natively supported by ASP.NET Core itself.\"",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
  }
 ]

@@ -173,7 +173,7 @@ The site is a key in memory, never a tag, so the gauge reports the fullest site 
 
 ### What the runtime was doing
 
-During the failover, passivated charge points recovered slowly, and replies to `Ask` calls that had already timed out went nowhere. Akka.NET 1.5.73 has no built-in meter for any of this. It does publish events on the actor system's event stream, and the sharding extension answers questions about its regions. Tag `ch18-s02` turns both into instruments in `Ohmline.ActorShell/Telemetry`, under the same budget as section 18.1: actor types, message types and shard type names.
+During the failover, passivated charge points recovered slowly, and replies to `Ask` calls that had already timed out went nowhere. Akka.NET 1.5.76 has no built-in meter for any of this. It does publish events on the actor system's event stream, and the sharding extension answers questions about its regions. Tag `ch18-s02` turns both into instruments in `Ohmline.ActorShell/Telemetry`, under the same budget as section 18.1: actor types, message types and shard type names.
 
 ### Mailbox depth, left out
 
@@ -255,7 +255,7 @@ private void PollRegions()
 
 ### Parallel tests, one process
 
-xUnit runs test classes in parallel in one process, and each one creates a meter named `Ohmline.Charging`. A plain `MeterListener` hears every meter in the process, so it would pick up the other tests' measurements too. Meters made by an `IMeterFactory` carry the factory as their `Scope`, and the hand-written `InstrumentRecorder` in `tests/Ohmline.Testing/Metrics`, which the tests of sections 18.1 and 18.2 use, relies on that to enable only its own factory's instruments. Tag `ch18-s03` adds the supported tool: `MetricCollector<T>` from `Microsoft.Extensions.Diagnostics.Testing` 10.11.0, which listens to one instrument of one factory's meters.
+xUnit runs test classes in parallel in one process, and each one creates a meter named `Ohmline.Charging`. A plain `MeterListener` hears every meter in the process, so it would pick up the other tests' measurements too. Meters made by an `IMeterFactory` carry the factory as their `Scope`, and the hand-written `InstrumentRecorder` in `tests/Ohmline.Testing/Metrics`, which the tests of sections 18.1 and 18.2 use, relies on that to enable only its own factory's instruments. Tag `ch18-s03` adds the supported tool: `MetricCollector<T>` from `Microsoft.Extensions.Diagnostics.Testing` 11.0.1, which listens to one instrument of one factory's meters.
 
 Each test builds a container that stands in for the host, as far as metrics go:
 
@@ -502,11 +502,11 @@ Ready goes from 200 to 503, and live stays 200. The node's log names `Akka.Persi
 
 ## 18.6 .NET 11 AddTracing and ActivitySourceFactory
 
-Ohmline's meters come from `IMeterFactory`, but its spans come from static sources. .NET 11 offers the same factory pattern for tracing. `services.AddTracing()` registers an `ActivitySourceFactory` that scopes sources to a container, and `ITracingBuilder` rules enable or disable sources, as logging filters do. `ActivitySource` is no longer sealed, so the factory can return a subclass. Tag `ch18-s06` checks how this works with the OpenTelemetry SDK, in ADR 0013 and five `AddTracingTests`, on SDK 11.0.100-rc.3 with OpenTelemetry 1.20.1.
+Ohmline's meters come from `IMeterFactory`, but its spans come from static sources. .NET 11 offers the same factory pattern for tracing. `services.AddTracing()` registers an `ActivitySourceFactory` that scopes sources to a container, and `ITracingBuilder` rules enable or disable sources, as logging filters do. `ActivitySource` is no longer sealed, so the factory can return a subclass. Tag `ch18-s06` checks how this works with the OpenTelemetry SDK, in ADR 0013 and five `AddTracingTests`, on SDK 11.0.100 with OpenTelemetry 1.21.0.
 
 [The documentation's sample](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries#activity-tracing-configuration) leaves out a `using`. `AddTracing` is in `Microsoft.Extensions.DependencyInjection`, but the rule methods are extensions in `Microsoft.Extensions.Diagnostics.Tracing`. Without that namespace the build fails with CS1061, `'ITracingBuilder' does not contain a definition for 'DisableTracing'`.
 
-Part of the news is good. The SDK exports a factory-made source, because `AddSource` matches by name, and the factory returns the same source for the same name, with itself as `Scope`. Two tests show the problems. The first is that rules do not reach the SDK:
+Part of the news is good. The SDK exports a factory-made source, because `AddSource` matches by name, and the factory returns the same source for the same name, with itself as `Scope`. Two tests show the problems. The first is that a rule that disables a source does not reach the SDK:
 
 ```csharp
 // File: tests/Ohmline.Telemetry.Tests/AddTracingTests.cs @ ch18-s06
@@ -526,11 +526,11 @@ public void Given_a_rule_that_disables_a_source_then_the_SDK_still_exports_its_s
 }
 ```
 
-The SDK registers its own `ActivityListener`, which `DisableTracing` does not govern, so the rules, the main reason to adopt the API, do nothing for export. The second is that a factory's source dies with its container: once the container is disposed, `StartActivity` returns `null`. Ohmline starts spans in places the container does not create, such as the shell's base classes, the projection runner inside an Akka.NET stream and the gateway's socket loop. A further test shows that no host registers the factory unless asked.
+The SDK registers its own `ActivityListener`, which `DisableTracing` does not govern. OpenTelemetry 1.21.0 closed half of that gap: [its release notes](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/RELEASENOTES.md) say the SDK now processes activities from sources enabled from configuration through these APIs, as in `services.AddTracing(b => b.AddConfiguration(section))`. The sample has no test of that half. A rule that disables a source still stops nothing, and this test passes unchanged on 1.21.0, so the rules, the main reason to adopt the API, can add a source to what is exported but cannot take one away. The second problem is that a factory's source dies with its container: once the container is disposed, `StartActivity` returns `null`. Ohmline starts spans in places the container does not create, such as the shell's base classes, the projection runner inside an Akka.NET stream and the gateway's socket loop. A further test shows that no host registers the factory unless asked.
 
-ADR 0013 keeps the static sources and names three conditions for adopting the factory: .NET 11 is released, the SDK honours the rules, and a test-isolation problem appears that trace ids cannot solve. Until then, a noisy source is turned off in the SDK's own configuration, by leaving it out of `AddSource` or by filtering in the Collector (section 18.7), not with `DisableTracing`. Meters are different, because measurements carry no trace id, so their tests need the factory (section 18.3).
+ADR 0013 keeps the static sources and names three conditions for adopting the factory: .NET 11 is released, the SDK honours the rules, and a test-isolation problem appears that trace ids cannot solve. The first now holds and the second only half, since the SDK follows rules that enable a source from configuration but not rules that disable one; the third has not appeared. Until all three hold, a noisy source is turned off in the SDK's own configuration, by leaving it out of `AddSource` or by filtering in the Collector (section 18.7), not with `DisableTracing`. Meters are different, because measurements carry no trace id, so their tests need the factory (section 18.3).
 
-> **Version note:** these APIs are in .NET 11 RC3. Re-run `AddTracingTests` on the GA SDK and on newer OpenTelemetry releases; the test that disables a source is the one most likely to change.
+> **Version note:** all five `AddTracingTests` pass unchanged on SDK 11.0.100 with OpenTelemetry 1.21.0. Re-run them on newer OpenTelemetry releases; the test that disables a source is the one that will change once the SDK honours the rules in full. OpenTelemetry 1.22.0-rc.1 also changes `ExportProcessorType.Simple` to export on a thread of the processor, so a test that reads an in-memory exporter right after a span ends would have to call `ForceFlush()` first; the sample stays on 1.21.0.
 
 > **Try it**
 >

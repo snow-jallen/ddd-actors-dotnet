@@ -436,13 +436,13 @@ public static long ToMinorUnits(decimal amount) =>
 
 ### One retry loop, not two
 
-`TallyPayClient` sends `X-Idempotency-Key` on every call: the hold id for the pre-authorization, `{holdId}-capture` and `{holdId}-void` for the others. It turns `HttpRequestException`, `JsonException`, and an `OperationCanceledException` or `TimeoutException` the caller did not cause into `ProviderUnavailable`. Retries come from `Microsoft.Extensions.Http.Resilience` 10.11.0, already in `Directory.Packages.props` since `ch12-s10` for ServiceDefaults; Billing adds only a `PackageReference`:
+`TallyPayClient` sends `X-Idempotency-Key` on every call: the hold id for the pre-authorization, `{holdId}-capture` and `{holdId}-void` for the others. It turns `HttpRequestException`, `JsonException`, and an `OperationCanceledException` or `TimeoutException` the caller did not cause into `ProviderUnavailable`. Retries come from `Microsoft.Extensions.Http.Resilience` 11.0.1, already in `Directory.Packages.props` since `ch12-s10` for ServiceDefaults; Billing adds only a `PackageReference`:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/TallyPay/TallyPayExtensions.cs @ ch16-s04
             // The host's default handler (AddServiceDefaults) would wrap this one: two retry
             // loops, up to 16 calls for one. RemoveAllResilienceHandlers is still experimental
-            // in Microsoft.Extensions.Http.Resilience 10.11 (EXTEXP0001); section 16.4.
+            // in Microsoft.Extensions.Http.Resilience 11.0 (EXTEXP0001); section 16.4.
 #pragma warning disable EXTEXP0001
             services
                 .AddHttpClient<TallyPayClient>((provider, http) =>
@@ -455,7 +455,7 @@ public static long ToMinorUnits(decimal amount) =>
 
 The handler's `Configure` sets 3 s per attempt, three retries from 250 ms and 15 s in all; retrying a `POST` is safe only because of the key. `RemoveAllResilienceHandlers()` is there because `AddServiceDefaults` (section 12.10) already puts a standard handler on every `HttpClient`, and a second would nest inside it: one call could become 16. `Given_TallyPay_down_then_one_retry_loop_tries_four_times_and_gives_up` wires the client as the host does and counts four requests, all under `019a-hold-capture`.
 
-> **Version note:** In Microsoft.Extensions.Http.Resilience 10.11.0, `RemoveAllResilienceHandlers` is experimental and fails a warnings-as-errors build with `EXTEXP0001`; the sample suppresses it with a `#pragma` and a comment naming this section.
+> **Version note:** In Microsoft.Extensions.Http.Resilience 11.0.1, as in 10.11, `RemoveAllResilienceHandlers` is still experimental and fails a warnings-as-errors build with `EXTEXP0001`; the sample suppresses it with a `#pragma` and a comment naming this section.
 
 ### The endpoints in front of TallyPay
 
@@ -553,7 +553,7 @@ The journey never sees the 503: the retry happens two layers down, under a key t
 > dotnet run --project src/Ohmline.AppHost
 > ```
 >
-> The diff shows `12 files changed, 301 insertions(+), 23 deletions(-)`. The run reports `total: 1991`, `failed: 0`, among them the 11 cases of `BillingPaymentPortTests`, such as `Given_no_answer_from_Billing_then_the_task_fails_and_the_journey_asks_again`. With the AppHost running, register a tariff, a charge point, a site and a token on `http://localhost:5180` and post to `/journeys`: `GET /journeys/{id}` reports `"step":"awaiting-energy-flow"` at version 4, the hold placed through Billing and the TallyPay stand-in. Finishing the session takes the journey to `"completed"` at version 7, Billing's `GET /receipts/{sessionId}` returns the receipt, and the feed shows the session:
+> The diff shows `12 files changed, 303 insertions(+), 23 deletions(-)`. The run reports `total: 1991`, `failed: 0`, among them the 11 cases of `BillingPaymentPortTests`, such as `Given_no_answer_from_Billing_then_the_task_fails_and_the_journey_asks_again`. With the AppHost running, register a tariff, a charge point, a site and a token on `http://localhost:5180` and post to `/journeys`: `GET /journeys/{id}` reports `"step":"awaiting-energy-flow"` at version 4, the hold placed through Billing and the TallyPay stand-in. Finishing the session takes the journey to `"completed"` at version 7, Billing's `GET /receipts/{sessionId}` returns the receipt, and the feed shows the session:
 >
 > ```text
 > $ curl "http://localhost:5180/feeds/charging?after=0&limit=5"
@@ -768,7 +768,7 @@ The started session returns from the charger as an ordinary `StartTransaction`, 
 > dotnet run --project tools/Ohmline.Simulator -- --chargers 3 --scenario plug-in-and-charge
 > ```
 >
-> The diff shows `53 files changed, 2055 insertions(+), 226 deletions(-)`. The run reports `total: 2070`, `failed: 0`, among them `Given_the_same_start_asked_again_then_the_charger_is_asked_once`. With the AppHost running, the simulator prints (session ids differ):
+> The diff shows `53 files changed, 2054 insertions(+), 226 deletions(-)`. The run reports `total: 2070`, `failed: 0`, among them `Given_the_same_start_asked_again_then_the_charger_is_asked_once`. With the AppHost running, the simulator prints (session ids differ):
 >
 > ```text
 > $ dotnet run --project tools/Ohmline.Simulator -- --chargers 3 --scenario plug-in-and-charge
@@ -877,7 +877,7 @@ The policy is `RecordAndSkip(MaxRetries: 3)`: a charger that cannot be told keep
 > dotnet run --project src/Ohmline.AppHost
 > ```
 >
-> The diff shows `31 files changed, 1082 insertions(+), 5 deletions(-)`. The run reports `total: 2090`, `failed: 0`, among them `Given_two_events_in_force_then_the_deepest_cut_wins` and `Given_a_revision_that_cancels_the_event_then_the_site_is_restored`. With the AppHost running and `slc-depot` configured, post an event for `NG-VEN-0042` with a 60 kW reduction to the fake grid's `/signals` (its port is assigned at start; the dashboard shows it). About 8 s later `GET /sites/slc-depot/budget` shows `"version":2,"effectiveCapacityKw":130,"curtailmentKw":60`; post the same event as `cancelled` and it shows `"version":3,"effectiveCapacityKw":190,"curtailmentKw":0`.
+> The diff shows `31 files changed, 1081 insertions(+), 5 deletions(-)`. The run reports `total: 2090`, `failed: 0`, among them `Given_two_events_in_force_then_the_deepest_cut_wins` and `Given_a_revision_that_cancels_the_event_then_the_site_is_restored`. With the AppHost running and `slc-depot` configured, post an event for `NG-VEN-0042` with a 60 kW reduction to the fake grid's `/signals` (its port is assigned at start; the dashboard shows it). About 8 s later `GET /sites/slc-depot/budget` shows `"version":2,"effectiveCapacityKw":130,"curtailmentKw":60`; post the same event as `cancelled` and it shows `"version":3,"effectiveCapacityKw":190,"curtailmentKw":0`.
 
 ## 16.9 System tests with Aspire
 
@@ -885,7 +885,7 @@ The policy is `RecordAndSkip(MaxRetries: 3)`: a charger that cannot be told keep
 
 Every test so far stops at a process boundary: probes play the regions, a stand-in serves Billing the feed, an in-memory port plays Billing. Each is right for its layer (section 9.1), and together they leave the joints untested: the gateway joining the cluster, a topic gossiped between processes, a real WebSocket, Billing reading the seed's feed, TallyPay failing one call in ten. A **system test** starts the system and drives it from outside, in the domain's words: plug in, charge, get a receipt.
 
-`Aspire.Hosting.Testing` 13.6.4 starts the AppHost of section 12.10 inside a test, with the PostgreSQL container and every project as a process (except the simulator, which waits for an explicit start), configured by the same AppHost code that `dotnet run` uses. Tag `ch16-s09` adds the package and `tests/Ohmline.SystemTests`, which references the AppHost, the simulator and `Ohmline.Billing.Contracts`:
+`Aspire.Hosting.Testing` 17.0.1 starts the AppHost of section 12.10 inside a test, with the PostgreSQL container and every project as a process (except the simulator, which waits for an explicit start), configured by the same AppHost code that `dotnet run` uses. Tag `ch16-s09` adds the package and `tests/Ohmline.SystemTests`, which references the AppHost, the simulator and `Ohmline.Billing.Contracts`. The AppHost names its projects by path (`AddDotnetProject`, section 12.10), but a test still names the AppHost by a generated type, `Projects.Ohmline_AppHost`, as [Aspire's testing guide](https://aspire.dev/testing/write-your-first-test/) does:
 
 ```csharp
 // File: tests/Ohmline.SystemTests/ChargeToReceiptTests.cs @ ch16-s09
@@ -924,7 +924,7 @@ The test runs the simulator's own `PlugInAndChargeAsync` against the gateway and
 
 ### The launch-profile gotcha
 
-`app.CreateHttpClient("billing")` and `app.GetEndpoint("gateway", "http")` need an endpoint by that name. [Aspire derives a project's endpoints from its launch profile](https://aspire.dev/integrations/dotnet/launch-profiles/), naming each after its scheme, so a project started with `launchProfileName: null` and no `WithHttpEndpoint` has none. The nodes cannot share a profile, which would give all three one address. So Billing and the gateway gain launch profiles (`http://localhost:5185`, `http://localhost:5190`) and drop their explicit endpoints, while each node keeps `launchProfileName: null` and declares `WithHttpEndpoint(port: 5180 + index, name: "http")`. Fixed ports break section 12.9's rule that tests take any free port; a system test owns its machine, which is its honest price.
+`app.CreateHttpClient("billing")` and `app.GetEndpoint("gateway", "http")` need an endpoint by that name. [Aspire derives a project's endpoints from its launch profile](https://aspire.dev/integrations/dotnet/launch-profiles/), naming each after its scheme, so a project started with `ExcludeLaunchProfile = true` and no `WithHttpEndpoint` has none. The nodes cannot share a profile, which would give all three one address. So Billing and the gateway gain launch profiles (`http://localhost:5185`, `http://localhost:5190`) and drop their explicit endpoints, while each node keeps `ExcludeLaunchProfile = true` and declares `WithHttpEndpoint(port: 5180 + index, name: "http")`. Fixed ports break section 12.9's rule that tests take any free port; a system test owns its machine, which is its honest price.
 
 ### WaitFor, and what the first run found
 
@@ -955,7 +955,7 @@ A few SQLite-backed actor tests have been seen to time out while the system test
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `10 files changed, 191 insertions(+), 13 deletions(-)`. The system test project reports one test, `Given_a_charger_and_a_driver_then_a_charge_ends_with_a_receipt`, passed after 35 to 40 s. The whole solution reports `total: 2092`, `failed: 0`.
+> The diff shows `10 files changed, 191 insertions(+), 15 deletions(-)`. The system test project reports one test, `Given_a_charger_and_a_driver_then_a_charge_ends_with_a_receipt`, passed after 35 to 40 s. The whole solution reports `total: 2092`, `failed: 0`.
 
 ## 16.10 Contract tests for the Published Language
 

@@ -251,5 +251,35 @@
   "evidence": "Title: \"What's new in .NET libraries for .NET 11\"; \"The same release adds `ActivitySourceFactory` and unseals `ActivitySource`\"",
   "action": "wording-corrected",
   "notes": "2026-11-06: text field regenerated from the current book wording."
+ },
+ {
+  "id": "ch18-metrics-logs-health-18",
+  "section": "18.6 .NET 11 AddTracing and ActivitySourceFactory",
+  "kind": "claim",
+  "text": "OpenTelemetry 1.21.0 closed half of that gap: its release notes say the SDK now processes activities from sources enabled from configuration through these APIs, as in services.AddTracing(b => b.AddConfiguration(section)).",
+  "author": "OpenTelemetry .NET",
+  "title": "Release Notes (RELEASENOTES.md), 1.21.0",
+  "edition": "core-1.21.0, released 2026-11-11",
+  "url": "https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/RELEASENOTES.md",
+  "locator": "## 1.21.0",
+  "verification": "curl of the raw RELEASENOTES.md, 2026-12-03. The disabling half is the sample's own result: AddTracingTests at ch18-s06 (Given_a_rule_that_disables_a_source_then_the_SDK_still_exports_its_spans) unchanged on 1.21.0, per the GA update brief; not re-run here.",
+  "evidence": "\"Added support for .NET 11.0, including enabling ActivitySources from configuration using the Microsoft.Extensions.Diagnostics tracing APIs (for example, services.AddTracing(b => b.AddConfiguration(section))). Activities from sources enabled this way are processed by the OpenTelemetry TracerProvider registered through AddOpenTelemetry().WithTracing(). This is not supported when targeting net10.0.\"",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
+ },
+ {
+  "id": "ch18-metrics-logs-health-19",
+  "section": "18.6 .NET 11 AddTracing and ActivitySourceFactory",
+  "kind": "claim",
+  "text": "OpenTelemetry 1.22.0-rc.1 also changes ExportProcessorType.Simple to export on a thread of the processor, so a test that reads an in-memory exporter right after a span ends would have to call ForceFlush() first",
+  "author": "OpenTelemetry .NET",
+  "title": "core-1.22.0-rc.1 release",
+  "edition": "GitHub release, 2026-12-02",
+  "url": "https://github.com/open-telemetry/opentelemetry-dotnet/releases/tag/core-1.22.0-rc.1",
+  "locator": "OpenTelemetry section, PR #8134",
+  "verification": "gh api read of the release body, 2026-12-03",
+  "evidence": "\"**Breaking:** ExportProcessorType.Simple no longer exports each span or log record on the thread which ended it ... but by a thread of the processor, so it may not have been exported when the call that ended it returns ... Call ForceFlush() and check its result to wait for pending exports.\"",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
  }
 ]

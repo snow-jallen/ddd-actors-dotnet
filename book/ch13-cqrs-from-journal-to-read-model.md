@@ -139,7 +139,7 @@ return akka.WithSqlPersistence(
     journalBuilder: journal => journal.AddChargingTagger().AddSiteEnergyTagger());
 ```
 
-> **Version note:** registering the adapter inside `AddChargingContext()` would need `WithJournal(string journalId, ...)`, which Akka.Persistence.Hosting 1.5.73 marks obsolete, so `-warnaserror` fails with `error CS0618: ... is obsolete: 'Use WithJournal(journalOptions, configureBuilder) instead to combine options configuration with event adapters and health checks. This method will be removed in v1.6.'`
+> **Version note:** registering the adapter inside `AddChargingContext()` would need `WithJournal(string journalId, ...)`, which Akka.Persistence.Hosting 1.5.76 marks obsolete, so `-warnaserror` fails with `error CS0618: ... is obsolete: 'Use WithJournal(journalOptions, configureBuilder) instead to combine options configuration with event adapters and health checks. This method will be removed in v1.6.'`
 
 ### The tags table
 
@@ -225,7 +225,7 @@ That live test is the slowest of the four, because a live query is not notified 
 
 A second poller sits behind it. Two writes can commit out of order: ordering 41 may become visible before ordering 40, whose transaction is still open. A query that read up to 41 and stored that offset would never come back for 40. So the plugin's `JournalSequenceActor` polls the highest ordering below which it has found no gap, every `journal-sequence-retrieval.query-delay` (also one second), and the event queries read only up to it. The plugin's [reference configuration](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L390-L403) bounds that wait with `max-tries` (10): a gap still open after that many polls is taken to be a write that rolled back, and the reader moves past it. No test in the sample provokes such a gap. The plugin's README puts the resulting latency at 500 to 1,200 ms with the defaults and warns that tuning `refresh-interval` alone changes nothing ([Akka.Persistence.Sql README, "Tuning Akka.Persistence.Query for Low-Latency Projections"](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/README.md#tuning-akkapersistencequery-for-low-latency-projections)). Section 14.3 tunes both and measures the effect.
 
-> **Version note:** a finite query runs on the system's shared materializer, `system.Materializer()`. In Akka.NET 1.5 that materializer must never be disposed: `using var materializer = system.Materializer()` looks tidy and breaks every later stream of the system, the projections included. Akka.NET 1.6 makes its `Dispose` a no-op. The sample's test helper carries the warning in its summary.
+> **Version note:** a finite query runs on the system's shared materializer, `system.Materializer()`. Up to Akka.NET 1.5.73 that materializer must never be disposed: `using var materializer = system.Materializer()` looks tidy and breaks every later stream of the system, the projections included. Since [1.5.74](https://github.com/akkadotnet/akka.net/releases/tag/1.5.74), and in 1.6, `Dispose` on the shared materializer is ignored, and the system still shuts it down when it terminates. The sample never disposes it either way; its test helper's summary still carries the warning written for 1.5.73.
 
 > **Try it**
 >
@@ -329,7 +329,7 @@ If the projection throws, its transaction is disposed without a commit and its r
 
 ### A crash in the worst place
 
-`ProjectionRunnerTests` (trait `Integration`) runs the runner over a SQLite journal holding three `charging` events at offsets 1, 2 and 3, with the read side in a PostgreSQL 17 container, one database per test. The projection, `DeliveryLog`, inserts one row per delivery into an identity-keyed table, so duplicates and gaps show. `CrashingOffsetStore` throws `IOException("Crashed before storing offset 2.")` once instead of saving offset 2. The diagram follows that test:
+`ProjectionRunnerTests` (trait `Integration`) runs the runner over a SQLite journal holding three `charging` events at offsets 1, 2 and 3, with the read side in a PostgreSQL 19 container, one database per test. The projection, `DeliveryLog`, inserts one row per delivery into an identity-keyed table, so duplicates and gaps show. `CrashingOffsetStore` throws `IOException("Crashed before storing offset 2.")` once instead of saving offset 2. The diagram follows that test:
 
 ```mermaid
 sequenceDiagram
@@ -568,7 +568,7 @@ public AkkaConfigurationBuilder AddChargingReadModels() =>
 
 Each instance is a small `ProjectionDaemon` actor. In `PreStart` it pipes `ReadModelSchema.EnsureAsync` to itself, retrying every 5 s while PostgreSQL is unreachable, then starts its `ProjectionRunner`. The hand-off message `Stop` makes it stop itself, and `PostStop` shuts the kill switch. Everything a successor needs is the stored offset.
 
-The node adds the read side only when `ConnectionStrings:ohmline` is set (`AddOhmlineReadModels` registers the `NpgsqlDataSource`, `WithOhmlineReadModels` the daemons), so the SQLite development node of section 10.7 has none; Aspire and the integration tests do. A node at `ch13-s08` against PostgreSQL 17 logs one line per stream:
+The node adds the read side only when `ConnectionStrings:ohmline` is set (`AddOhmlineReadModels` registers the `NpgsqlDataSource`, `WithOhmlineReadModels` the daemons), so the SQLite development node of section 10.7 has none; Aspire and the integration tests do. A node at `ch13-s08` against PostgreSQL 19 logs one line per stream:
 
 ```text
 [INFO][...][akka.tcp://ohmline@localhost:4053/system/sharding/sharded-daemon-process-projections/0/0] session-history-v1/charging-session started on this node
@@ -578,7 +578,7 @@ The node adds the read side only when `ConnectionStrings:ohmline` is set (`AddOh
 
 `ProjectionDaemonTests` starts a session on a one-node cluster and waits for its row; nothing in the test creates a table or starts a runner.
 
-> **Version note:** in Akka.Cluster.Hosting 1.5.73, `WithShardedDaemonProcess<TKey>` has exactly one overload: a name, the number of instances, a props factory `Func<ActorSystem, IActorRegistry, IDependencyResolver, Func<int, Props>>`, and `ClusterDaemonOptions` (`KeepAliveInterval`, `ShardingSettings`, `Role`, `HandoffStopMessage`).
+> **Version note:** in Akka.Cluster.Hosting 1.5.76, `WithShardedDaemonProcess<TKey>` has exactly one overload: a name, the number of instances, a props factory `Func<ActorSystem, IActorRegistry, IDependencyResolver, Func<int, Props>>`, and `ClusterDaemonOptions` (`KeepAliveInterval`, `ShardingSettings`, `Role`, `HandoffStopMessage`).
 
 ### What "exactly one" means while a node fails
 
@@ -771,7 +771,7 @@ Each row of `read_models.site_live_board` is one connector, fed by two journals:
 
 ### The end of the pipeline
 
-The query endpoints are where the pipeline ends, and they are deliberately dull. `GET /sites/{id}/live-board` is one `SELECT ... WHERE site_id = @site_id ORDER BY connector_id`; `GET /tokens/{uid}/sessions` reads the session history, newest 50 first, through an index on `(token_uid, started_at DESC)`. Neither sends a message to an actor. They answer in the time a read takes however many charge points a site has, and they may be behind the aggregates by the projection's lag. A node at `ch13-s08` against PostgreSQL 17 answered like this after a charge point was registered at `slc-depot`, a car plugged in, and a session started, metered and stopped:
+The query endpoints are where the pipeline ends, and they are deliberately dull. `GET /sites/{id}/live-board` is one `SELECT ... WHERE site_id = @site_id ORDER BY connector_id`; `GET /tokens/{uid}/sessions` reads the session history, newest 50 first, through an index on `(token_uid, started_at DESC)`. Neither sends a message to an actor. They answer in the time a read takes however many charge points a site has, and they may be behind the aggregates by the projection's lag. A node at `ch13-s08` against PostgreSQL 19 answered like this after a charge point was registered at `slc-depot`, a car plugged in, and a session started, metered and stopped:
 
 ```text
 $ curl localhost:5180/sites/slc-depot/live-board

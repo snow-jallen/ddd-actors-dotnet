@@ -86,7 +86,7 @@ return seedNodes is []
 
 The split-brain resolver is named although keep-majority is the default, because a default you did not write down is one an upgrade can change behind your back; Chapter 21 replaces it with a lease.
 
-> **Version note:** `KeepMajorityOption` in Akka.Cluster.Hosting 1.5.73 has no `StableAfter` property, so the window is set with one line of HOCON. `NodeClusterTests` (section 12.9) reads the effective configuration back and asserts `keep-majority` and 20 s.
+> **Version note:** `KeepMajorityOption` in Akka.Cluster.Hosting 1.5.76 has no `StableAfter` property, so the window is set with one line of HOCON. `NodeClusterTests` (section 12.9) reads the effective configuration back and asserts `keep-majority` and 20 s.
 
 `Program.cs` gains one line, `.WithOhmlineCluster(builder.Configuration, builder.Environment)`, and the node's log tells the story of a cluster of one:
 
@@ -928,7 +928,7 @@ The test runs the node's own `WithOhmlineCluster`, so it exercises the real self
 
 > **Tip:** keep each attempt inside a retry loop shorter than the loop. That fifth test asks with a 10 s timeout inside a 10 s `AwaitAssertAsync`, so one question lost to the dying entity uses the whole window. At the Chapter 12 tags it fails now and then for that reason; a rerun passes.
 
-> **Version note:** `Akka.Hosting.TestKit` must match the other Akka packages (1.5.73); [1.5.68 or later](https://github.com/akkadotnet/Akka.Hosting/releases/tag/1.5.68) is needed for parallel xUnit v3 runs.
+> **Version note:** `Akka.Hosting.TestKit` must match the other Akka packages (1.5.76); [1.5.68 or later](https://github.com/akkadotnet/Akka.Hosting/releases/tag/1.5.68) is needed for parallel xUnit v3 runs.
 
 > **Try it**
 >
@@ -947,14 +947,17 @@ Some mistakes appear only with several nodes on PostgreSQL: a shard on another n
 
 ### The AppHost
 
-Aspire's **AppHost** declares resources (containers, projects, databases) and starts them behind a dashboard. Tag `ch12-s10` adds `src/Ohmline.AppHost` on `Aspire.AppHost.Sdk/13.6.4`:
+Aspire's **AppHost** declares resources (containers, projects, databases) and starts them behind a dashboard. Tag `ch12-s10` adds `src/Ohmline.AppHost`, a plain `Microsoft.NET.Sdk` project that references the `Aspire.Hosting.AppHost`, `Aspire.Hosting.Dotnet` and `Aspire.Hosting.PostgreSQL` packages at 17.0.1:
 
 ```csharp
 // File: src/Ohmline.AppHost/AppHost.cs @ ch12-s10
-// Ohmline on a laptop: PostgreSQL 17 and a cluster of three nodes (section 12.10).
+using System.Globalization;
+using Aspire.Hosting.Dotnet;
+
+// Ohmline on a laptop: PostgreSQL 19 and a cluster of three nodes (section 12.10).
 var builder = DistributedApplication.CreateBuilder(args);
 
-var postgres = builder.AddPostgres("postgres").WithImageTag("17");
+var postgres = builder.AddPostgres("postgres").WithImageTag("19");
 var ohmline = postgres.AddDatabase("ohmline");
 
 // The first node is the seed: it listens for Akka.Remote on a port fixed here, and every node,
@@ -968,8 +971,10 @@ Node("node-3", 2).WaitFor(seed);
 
 builder.Build().Run();
 
-IResourceBuilder<ProjectResource> Node(string name, int index) =>
-    builder.AddProject<Projects.Ohmline_Node>(name, launchProfileName: null)
+IResourceBuilder<DotnetProjectResource> Node(string name, int index) =>
+    builder.AddDotnetProject(
+            name, "../Ohmline.Node/Ohmline.Node.csproj",
+            o => o.ExcludeLaunchProfile = true)
         .WithHttpEndpoint(port: 5180 + index, name: "http")
         .WithHttpHealthCheck("/health")
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
@@ -980,11 +985,13 @@ IResourceBuilder<ProjectResource> Node(string name, int index) =>
 static string Port(int port) => port.ToString(CultureInfo.InvariantCulture);
 ```
 
+Each node is added by path: `AddDotnetProject` takes the node's project file relative to the AppHost, so the AppHost needs no `ProjectReference` to the node and no generated `Projects.Ohmline_Node` class. `ExcludeLaunchProfile = true` keeps the node's launch profile, with its fixed `http://localhost:5180`, out of all three; each node's HTTP port comes from `WithHttpEndpoint`.
+
 The topology it starts:
 
 ```mermaid
 flowchart LR
-    postgres[(postgres 17: ohmline)]
+    postgres[(postgres 19: ohmline)]
     node[node: HTTP 5180, remoting 4053, seed]
     node2[node-2: HTTP 5181, remoting 4054]
     node3[node-3: HTTP 5182, remoting 4055]
@@ -996,6 +1003,8 @@ flowchart LR
 ```
 
 The nodes join through a **static seed**. `WithReplicas(3)` cannot do this, because each replica gets its port only when it starts (25725, 25727 and 25729 in one run), and [Akka.Aspire's bootstrap](https://www.nuget.org/packages/Akka.Aspire.Hosting) needs a discovery backend (Redis or Azure Table Storage, short of Kubernetes), outside Ohmline's approved packages; `docs/adr/0010-local-cluster-formation.md` records the choice. Chapter 21 replaces static seeds with Kubernetes discovery.
+
+Fixed ports mean that a node that restarts comes back on the same host and port as the incarnation it replaces. Before Akka.NET 1.5.76 its peers could drop the new incarnation: the cluster announced the new member before removing the old one at the same address, and the Distributed Data replicator, which holds the sharding coordinator's state here (section 12.2), tracked members by address alone. [1.5.76 fixes both](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76), one reason the sample pins it.
 
 `node-2` and `node-3` wait for `node` to be healthy for a reason: three nodes starting at once on an empty database all run `autoInitialize`, and PostgreSQL refuses all but one: `23505: duplicate key value violates unique constraint "pg_class_relname_nsp_index"`, then `Failed to initialize SQL Journal.` Chapter 20's migrator removes the cause.
 
@@ -1015,11 +1024,11 @@ var (connectionString, provider) = configuration.GetConnectionString("ohmline") 
         ProviderName.SQLiteMS);
 ```
 
-`ProviderName.PostgreSQL15` selects Linq2Db's PostgreSQL 15 dialect, which PostgreSQL 17 accepts. Both providers keep section 10.7's `autoInitialize: true` and `TagMode.TagTable`, and the node references `Npgsql` 10.0.3 itself, because the plugin does not bring the driver. `src/Ohmline.ServiceDefaults` (on `net11.0`) adds health checks, service discovery and HTTP resilience, with OpenTelemetry left for Chapter 17. Its `/alive` runs only the process's own check; `/health` runs every check, including the one `WithOhmlineCluster` now adds with `WithAkkaClusterReadinessCheck()`, healthy once the node is an `Up` member. That is what `WaitFor(seed)` waits for.
+`ProviderName.PostgreSQL15` selects Linq2Db's PostgreSQL 15 dialect, which PostgreSQL 19 accepts. Both providers keep section 10.7's `autoInitialize: true` and `TagMode.TagTable`, and the node references `Npgsql` 11.0.0 itself, because the plugin does not bring the driver. `src/Ohmline.ServiceDefaults` (on `net11.0`) adds health checks, service discovery and HTTP resilience, with OpenTelemetry left for Chapter 17. Its `/alive` runs only the process's own check; `/health` runs every check, including the one `WithOhmlineCluster` now adds with `WithAkkaClusterReadinessCheck()`, healthy once the node is an `Up` member. That is what `WaitFor(seed)` waits for.
 
-> **Version note:** with Aspire 13.6.4, pinning `Aspire.Hosting.AppHost` in `Directory.Packages.props` fails with NU1009, because the SDK references it implicitly, and the AppHost needs `<AspireUseCliBundle>true</AspireUseCliBundle>` to avoid warning ASPIRE010.
+> **Version note:** up to Aspire 13.6 an AppHost was built on the `Aspire.AppHost.Sdk` MSBuild SDK, which referenced `Aspire.Hosting.AppHost` implicitly (pinning it in `Directory.Packages.props` failed with NU1009), and each project resource was a `ProjectReference` that generated a class for `AddProject<T>`. [Aspire 17](https://aspire.dev/whats-new/aspire-17/) makes that SDK obsolete (warning ASPIRE012) and `AddProject<T>` obsolete in favour of `AddDotnetProject` from `Aspire.Hosting.Dotnet`, and [only the latest Aspire release is supported](https://aspire.dev/support/): 13.6's support ended on 2026-11-18. The AppHost keeps `<AspireUseCliBundle>true</AspireUseCliBundle>`, because a C# AppHost requires the Aspire CLI bundle and [any other value is error ASPIRE013](https://aspire.dev/diagnostics/aspire013/). An older Aspire CLI moves to 17 with `aspire update --self`.
 
-With the cluster up, a charge point registered through `node-3`, reserved through `node-2` and read through `node` answers version 2 with connector 1 reserved, wherever its shard lives, and a tariff published through one node reads back through another. The rows land in PostgreSQL 17.11:
+With the cluster up, a charge point registered through `node-3`, reserved through `node-2` and read through `node` answers version 2 with connector 1 reserved, wherever its shard lives, and a tariff published through one node reads back through another. The rows land in PostgreSQL 19:
 
 ```text
       persistence_id       | sequence_number |              manifest               | identifier
@@ -1039,13 +1048,13 @@ With the cluster up, a charge point registered through `node-3`, reserved throug
 > curl localhost:5182/health
 > ```
 >
-> The diff shows `12 files changed, 244 insertions(+), 14 deletions(-)`. All three nodes answer `Healthy` on `/health` and `/alive`. `dotnet test --solution Ohmline.slnx` still reports `total: 1476`; the AppHost gets system tests in section 16.9.
+> The diff shows `12 files changed, 247 insertions(+), 14 deletions(-)`. All three nodes answer `Healthy` on `/health` and `/alive`. `dotnet test --solution Ohmline.slnx` still reports `total: 1476`; the AppHost gets system tests in section 16.9.
 
 ## 12.11 Integration tests against real Postgres
 
 The claim that matters most to an event-sourced system is that a new process on the same database brings every aggregate back. It deserves a test with real PostgreSQL, real serializers and the real HTTP edge.
 
-`Testcontainers.PostgreSql` 4.16.0 starts a container from a test, and `Testcontainers.XunitV3` makes it an xUnit v3 assembly fixture, one container for every test in `tests/Ohmline.IntegrationTests`:
+`Testcontainers.PostgreSql` 4.17.0 starts a container from a test, and `Testcontainers.XunitV3` makes it an xUnit v3 assembly fixture, one container for every test in `tests/Ohmline.IntegrationTests`:
 
 ```csharp
 // File: tests/Ohmline.IntegrationTests/PostgresFixture.cs @ ch12-s11
@@ -1055,7 +1064,7 @@ public sealed class PostgresFixture(IMessageSink sink)
     : ContainerFixture<PostgreSqlBuilder, PostgreSqlContainer>(sink)
 {
     protected override PostgreSqlBuilder Configure() =>
-        new PostgreSqlBuilder("postgres:17-alpine").WithDatabase("ohmline");
+        new PostgreSqlBuilder("postgres:19-alpine").WithDatabase("ohmline");
 // ...
 ```
 
@@ -1103,7 +1112,7 @@ public async Task Given_a_reservation_when_the_node_restarts_then_it_is_still_th
 
 A second test sends a reservation with an `Idempotency-Key` before the restart and again after it, and gets the same version both times, because the new incarnation rebuilt its window from PostgreSQL. `ChargePointApiTests` covers a reservation read back, a retried reservation and a 422.
 
-Every class joins one xUnit collection, `PostgresFixture.OneNodeAtATime`, so no two nodes race in `autoInitialize` on the empty database; `DisableTestParallelization` is obsolete as an error in xUnit v3 4.0.2 (CS0619). The classes carry `[Trait("Category", "Integration")]`, which the fast loop of section 9.1 filters out.
+Every class joins one xUnit collection, `PostgresFixture.OneNodeAtATime`, so no two nodes race in `autoInitialize` on the empty database; `DisableTestParallelization` is obsolete as an error in xUnit v3 4.0.3 (CS0619). The classes carry `[Trait("Category", "Integration")]`, which the fast loop of section 9.1 filters out.
 
 > **Note:** with Podman, set `DOCKER_HOST` to its socket and run `systemctl --user enable --now podman.socket`. Ryuk, Testcontainers' reaper, worked rootless where the sample was verified; the [Testcontainers for .NET documentation](https://dotnet.testcontainers.org/) does not cover Podman, so if Ryuk fails, its [configuration page](https://dotnet.testcontainers.org/custom_configuration/) lists the settings to try (`TESTCONTAINERS_RYUK_DISABLED`, `TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED` and others).
 
@@ -1151,4 +1160,5 @@ Repositories; Factories; Application Services; Idempotency and delivery semantic
 - Akka.NET, [*Cluster Sharding*](https://getakka.net/articles/clustering/cluster-sharding.html) (2026). Regions, shards, the coordinator, passivation, remember-entities and state store modes.
 - Akka.NET, [*Split Brain Resolver*](https://getakka.net/articles/clustering/split-brain-resolver.html) (2026). The strategies, `stable-after`, `down-all-when-unstable` and failover timing.
 - Akka.NET, [*Akka.Hosting*](https://github.com/akkadotnet/Akka.Hosting) (2026). `WithShardRegion`, `WithSingleton`, `IRequiredActor<T>`, dependency injection into actors and the hosting test kit; the singleton methods are documented in the [Akka.Cluster.Hosting README](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Cluster.Hosting/README.md).
+- Aaron Stannard (Petabridge), [*Improving Messaging Safety with Time-to-Live Values (TTLs) and Expiring Messages*](https://petabridge.com/blog/akkadotnet-expiring-messages/) (2026). Why a request whose `Ask` timed out is still waiting in the recipient's mailbox, and a deadline on the message that lets the recipient skip work nobody waits for: the other side of section 12.5's 504.
 - [Testcontainers for .NET](https://dotnet.testcontainers.org/) (2026). Containers as test fixtures, and [the settings for Ryuk](https://dotnet.testcontainers.org/custom_configuration/).

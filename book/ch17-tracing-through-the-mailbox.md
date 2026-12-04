@@ -91,7 +91,7 @@ The third signal, `ILogger`, needs no class; section 18.4 routes Akka.NET's logg
 
 ### One adapter for every host
 
-The sources exist, and nothing listens to them, so nothing is recorded. Three hosts run Ohmline's code: `Ohmline.Node`, `Ohmline.DeviceGateway` and `Ohmline.Billing`. Each already calls `AddServiceDefaults()` from `Ohmline.ServiceDefaults` (section 12.10 and Chapter 16), so that library is the one place the adapter goes. Tag `ch17-s02` pins five OpenTelemetry 1.20.1 packages in `Directory.Packages.props`: the hosting extensions, the OTLP exporter, and the ASP.NET Core, HttpClient and runtime instrumentation. Only `Ohmline.ServiceDefaults` references them, and the architecture test `Only_the_service_defaults_reference_an_OpenTelemetry_package` keeps it so. It checks direct references only, because Akka.Hosting 1.5.73 already brings OpenTelemetry 1.12.0 transitively.
+The sources exist, and nothing listens to them, so nothing is recorded. Three hosts run Ohmline's code: `Ohmline.Node`, `Ohmline.DeviceGateway` and `Ohmline.Billing`. Each already calls `AddServiceDefaults()` from `Ohmline.ServiceDefaults` (section 12.10 and Chapter 16), so that library is the one place the adapter goes. Tag `ch17-s02` pins five OpenTelemetry 1.21.0 packages in `Directory.Packages.props`: the hosting extensions, the OTLP exporter, and the ASP.NET Core, HttpClient and runtime instrumentation. Only `Ohmline.ServiceDefaults` references them, and the architecture test `Only_the_service_defaults_reference_an_OpenTelemetry_package` keeps it so. It checks direct references only, because Akka.Hosting 1.5.76 already brings OpenTelemetry 1.12.0 transitively.
 
 ### The pipeline
 
@@ -141,11 +141,13 @@ public TBuilder ConfigureOpenTelemetry()
 
 Logs go through the OpenTelemetry logging provider. The **resource** describes the process that produced the telemetry: `service.name` is the name Aspire gives the project (`node`, `gateway`, `billing`) in `OTEL_SERVICE_NAME`; `service.version` is the informational version, which MinVer sets in Chapter 21 so a canary can be told from the stable release; and `deployment.environment.name` is the current semantic-convention name, replacing `deployment.environment`, which [semantic conventions 1.28.0 deprecated](https://github.com/open-telemetry/semantic-conventions/blob/main/CHANGELOG.md#v1280).
 
-Tracing and metrics listen to `OhmlineTelemetry`, the constant `"Ohmline.*"`. The SDK [accepts the wildcard](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source), so it covers all seven sources from section 17.1 and any added later. Its doc comment names the most common tracing bug in .NET: a source that is not listened to records nothing, and nothing warns you. The Aspire ServiceDefaults template (`Extensions.cs` in [Aspire.ProjectTemplates 13.6.4](https://www.nuget.org/packages/Aspire.ProjectTemplates/13.6.4)) registers only `AddSource(builder.Environment.ApplicationName)`, which would never match `Ohmline.Charging`. `ServiceDefaultsTelemetryTests` pins the rule from both sides: a fresh `Ohmline.Probe…` source has listeners after `AddServiceDefaults`, and an `Elsewhere.Probe…` source has none.
+Tracing and metrics listen to `OhmlineTelemetry`, the constant `"Ohmline.*"`. The SDK [accepts the wildcard](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source), so it covers all seven sources from section 17.1 and any added later. Its doc comment names the most common tracing bug in .NET: a source that is not listened to records nothing, and nothing warns you. The Aspire ServiceDefaults template (`Extensions.cs` in [Aspire.ProjectTemplates 17.0.1](https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1)) registers only `AddSource(builder.Environment.ApplicationName)`, which would never match `Ohmline.Charging`. `ServiceDefaultsTelemetryTests` pins the rule from both sides: a fresh `Ohmline.Probe…` source has listeners after `AddServiceDefaults`, and an `Elsewhere.Probe…` source has none.
 
-> **Version note:** the `aspire-servicedefaults` template of [Aspire 13.6.4](https://www.nuget.org/packages/Aspire.ProjectTemplates/13.6.4) still generates a `net10.0` project with OpenTelemetry 1.17.0. If you start a host from it, raise both to `net11.0` and 1.20.1.
+> **Version note:** the `aspire-servicedefaults` template of [Aspire 17.0.1](https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1) still generates a `net10.0` project with OpenTelemetry 1.18.0. If you start a host from it, ask for `--framework net11.0` and raise the packages to 1.21.0.
 
 The ASP.NET Core instrumentation skips `/health` and `/alive`, whose probes would bury real requests. `UseOtlpExporter()` exports all three signals in one call, configured by the standard `OTEL_EXPORTER_OTLP_*` variables, and [cannot be combined with the per-signal `AddOtlpExporter()`](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md#enable-otlp-exporter-for-all-signals) (OTLP exporter README, "Enable OTLP Exporter for all signals"). It is added only when an endpoint is configured, so a test or a laptop without a collector runs the same code.
+
+> **Note:** In ASP.NET Core 11 the framework's own request `Activity` [carries the HTTP semantic-convention tags](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/http-activity-otel-semconv) by default, such as `http.request.method`, `http.route` and `http.response.status_code`, which before .NET 11 were left to the instrumentation package. The instrumentation package sees them and does not add them a second time, so the sample keeps it as it is; it is still what applies the probe filter.
 
 ### Metrics need a reader; traces do not
 
@@ -172,7 +174,7 @@ The AppHost from section 12.10 needs no change. For every project resource, Aspi
 
 With the SDK listening at `ch17-s02`, a journey started over HTTP leaves a trace that holds `POST /journeys` and nothing under it. The edge asked the charge point's shard region with `GetChargePointStatus`, then the journey's region with `StartCharging`; actors decided, events were written, and none of it joined the request's trace. The cause is not a missing registration.
 
-`Activity.Current` is stored in an `AsyncLocal<Activity>`, which lives in the **execution context**. .NET copies that context wherever asynchronous work continues: across an `await`, into `Task.Run`, into a thread-pool work item. A `Tell` copies nothing. It puts a message object into a mailbox and returns. Later, the dispatcher runs the mailbox on one of its threads, and that one run processes messages from many senders in turn. There is no single execution context it could restore, so it restores none. The [XML documentation of `AkkaTraceContextProcessor`](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs#L20-L21) in Akka.Hosting 1.5.73 says the same: `Activity.Current` does not flow across actor mailbox boundaries because it uses `AsyncLocal<T>`.
+`Activity.Current` is stored in an `AsyncLocal<Activity>`, which lives in the **execution context**. .NET copies that context wherever asynchronous work continues: across an `await`, into `Task.Run`, into a thread-pool work item. A `Tell` copies nothing. It puts a message object into a mailbox and returns. Later, the dispatcher runs the mailbox on one of its threads, and that one run processes messages from many senders in turn. There is no single execution context it could restore, so it restores none. The [XML documentation of `AkkaTraceContextProcessor`](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs#L20-L21) in Akka.Hosting 1.5.76 says the same: `Activity.Current` does not flow across actor mailbox boundaries because it uses `AsyncLocal<T>`.
 
 The edge's status query, step by step:
 
@@ -235,7 +237,7 @@ public sealed class MailboxLosesTraceTests(ITestOutputHelper output)
 
 ### What this means
 
-Nothing here is wrong in Akka.NET. A message is data, and location transparency means it may be bound for another node, where no execution context could follow it anyway. If the trace is to cross, the trace context must become data too, travelling with the message. Akka.NET 1.5.73 has no `ActivitySource` or `Meter` of its own for messaging, so the shell must do this itself, or a product such as Phobos must do it (section 17.9).
+Nothing here is wrong in Akka.NET. A message is data, and location transparency means it may be bound for another node, where no execution context could follow it anyway. If the trace is to cross, the trace context must become data too, travelling with the message. Akka.NET 1.5.76 has no `ActivitySource` or `Meter` of its own for messaging, so the shell must do this itself, or a product such as Phobos must do it (section 17.9).
 
 > **Try it**
 >
@@ -601,11 +603,11 @@ private Unit StartTimer(JourneyEffect.StartTimer timer)
 
 `messaging.message.conversation_id` carries the journey's id on every span the journey processes a message in. It is the [**Correlation Identifier**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html) of Hohpe and Woolf (*Enterprise Integration Patterns*, ch. 5 "Message Construction"); the [conventions](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#process-span) say of the attribute that it is "Sometimes called “Correlation ID”". Because a session's id is its journey's id (section 15.2), the session subscribers set the same value, and one search for a journey id finds every trace of that charge.
 
-Traced timers exposed a bug: Akka.NET 1.5.73 hands `AroundReceive` a timer's message still inside its internal `TimerScheduler+TimerMsg` wrapper and takes it out only on the way to the handler. A traced timer message reached the handlers unopened and went unhandled. `LinkTests` caught it, and the shell now also opens an envelope inside the wrapped `receive` delegate (`TracedPersistentActor.Invoke`), where the timer's message finally appears.
+Traced timers exposed a bug: Akka.NET 1.5.76 hands `AroundReceive` a timer's message still inside its internal `TimerScheduler+TimerMsg` wrapper and takes it out only on the way to the handler. A traced timer message reached the handlers unopened and went unhandled. `LinkTests` caught it, and the shell now also opens an envelope inside the wrapped `receive` delegate (`TracedPersistentActor.Invoke`), where the timer's message finally appears.
 
 ### Storing the deciding span with the event
 
-A projection reads from the journal, so the trace must be stored there. Akka.NET 1.5.73 has no event metadata, and a write adapter runs in the journal actor, where no span is current. So `PersistAllTraced` now persists `TraceEnvelope.Wrap(event)`, the event with the `process` span that decided it, written by serializer 9100 around the event's own bytes. Recovery opens the envelopes with `Recover<TraceEnvelope>`; untraced writes are stored as before.
+A projection reads from the journal, so the trace must be stored there. Akka.NET 1.5.76 has no event metadata, and a write adapter runs in the journal actor, where no span is current. So `PersistAllTraced` now persists `TraceEnvelope.Wrap(event)`, the event with the `process` span that decided it, written by serializer 9100 around the event's own bytes. Recovery opens the envelopes with `Recover<TraceEnvelope>`; untraced writes are stored as before.
 
 That broke tagging. The journal picks one write adapter by the type of what was persisted, so `ChargingTagger` never saw an envelope, and traced events reached the journal without tags, invisible to every projection. The shell adds an abstract composite, and the node binds one subclass to `TraceEnvelope`, listing every context's tagger:
 
@@ -691,7 +693,7 @@ The relay projection reads the stored `SessionEnded` and starts trace 2 with a l
 
 ### The real pipeline, observed
 
-The tests so far prove each mechanism with test actors and a BCL listener. An operator's question is different: does a real node, wired by `AddServiceDefaults`, export one trace from an HTTP request to a journal row? Tag `ch17-s08` adds OpenTelemetry's in-memory exporter, 1.20.1, and hosts the node in memory:
+The tests so far prove each mechanism with test actors and a BCL listener. An operator's question is different: does a real node, wired by `AddServiceDefaults`, export one trace from an HTTP request to a journal row? Tag `ch17-s08` adds OpenTelemetry's in-memory exporter, 1.21.0, and hosts the node in memory:
 
 ```csharp
 // File: tests/Ohmline.Telemetry.Tests/TracedNode.cs @ ch17-s08

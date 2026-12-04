@@ -292,5 +292,20 @@
   "method": "gh api repos/AnthonyLloyd/CsCheck and readme",
   "evidence": "\"Random testing library for C#\"; \"Shrunk cases have a seed value. Simpler examples can easily be reproduced.\"",
   "action": "linked"
+ },
+ {
+  "id": "ch09-unit-testing-the-domain-21",
+  "section": "9.1",
+  "kind": "claim",
+  "text": "Its new `--xunit-version v3` option creates an xUnit v3 project on MTP, but with `xunit.v3.mtp-v2` 3.2.2, older than the sample's 4.x. ... The released SDK adds a `DOTNET_TEST_RUNNER` environment variable, which overrides `global.json` for one session, and two options that apply to the whole run, `--timeout` and `--maximum-failed-tests`.",
+  "author": "Microsoft",
+  "title": "What's new in the SDK and tooling for .NET 11",
+  "edition": "MS Learn, ms.date 2026-11-10, \"last updated for the general availability (GA) release\"; accessed 2026-12-03",
+  "url": "https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk",
+  "locator": "sections \"dotnet test improvements\", \"Run policy options\", \"Test templates support xUnit v3 and NUnit on Microsoft.Testing.Platform\"",
+  "verification": "Fetched the page with curl and extracted its text. Template default and package version checked in the GA SDK's template package microsoft.dotnet.common.projecttemplates.11.0.11.0.100.nupkg (content/XUnit-CSharp/.template.config/template.json and Company.TestProject1.csproj).",
+  "evidence": "\"DOTNET_TEST_RUNNER environment variable : Selects the test runner without requiring a global.json change. Set it to VSTest or Microsoft.Testing.Platform to override global.json for the current session.\" / \"The Microsoft Testing Platform path for dotnet test adds options that apply to the complete run ... dotnet test --timeout 90s ... dotnet test --maximum-failed-tests 5\" / \"The built-in xunit template adds a --xunit-version option.\" Template: XUnitVersion defaultValue \"v2\"; v3 + MTP generates <PackageReference Include=\"xunit.v3.mtp-v2\" Version=\"3.2.2\" />",
+  "action": "added",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
  }
 ]

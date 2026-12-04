@@ -295,10 +295,10 @@
   "text": "sets the in-memory read journal's refresh-interval to 50 ms instead of its default 3 s",
   "author": "Akka.NET project",
   "title": "Akka.Persistence.Query.InMemory reference.conf",
-  "edition": "akka.net tag 1.5.73",
-  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.73/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11",
+  "edition": "akka.net tag 1.5.76",
+  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11",
   "locator": "reference.conf line 11",
-  "verification": "Listed the repo tree at tag 1.5.73 with gh api and fetched the raw file.",
+  "verification": "Listed the repo tree at tag 1.5.73 with gh api and fetched the raw file.; 2026-12-03: raw file at tag 1.5.76 diffed against 1.5.73, identical, so the link moved to 1.5.76 with the same lines",
   "evidence": "refresh-interval = 3s",
   "action": "linked"
  },

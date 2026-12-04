@@ -105,7 +105,7 @@ public static StoredPayload Read(int? serializerId, string? manifest, byte[] byt
 }
 ```
 
-The integration test `JournalInspectTests` registers a charge point and reserves a connector through a node on PostgreSQL 17, reads the rows with `JournalReader`, and writes each one with `RowFormat.Line`, exactly as the tool prints it. Wrapped and trimmed:
+The integration test `JournalInspectTests` registers a charge point and reserves a connector through a node on PostgreSQL 19, reads the rows with `JournalReader`, and writes each one with `RowFormat.Line`, exactly as the tool prints it. Wrapped and trimmed:
 
 ```text
 $ dotnet test --project tests/Ohmline.IntegrationTests -- \
@@ -357,7 +357,7 @@ Before the model settled, a pilot at the bus depot stored two event types that t
 
 ### The idea: a read event adapter
 
-Akka.Persistence has a second interception point. After the journal has deserialized a row, and before the actor sees it, it passes the object through any **read event adapter** bound to its type. An `IReadEventAdapter` returns an `IEventSequence` of zero or more events: `EventSequence.Single` for one event, `EventSequence.Create` for several, and `EventSequence.Empty` for none (Akka.NET documentation, ["Event Adapters"](https://getakka.net/articles/persistence/event-adapters.html), which shows `FromJournal` on `IEventAdapter`; `IReadEventAdapter` is in [`EventAdapters.cs`](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Journal/EventAdapters.cs#L75) and `Create` in the [`EventSequence` source](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Journal/EventSequences.cs#L176-L212)). Tag `ch20-s04` gives the pilot's shapes a closed hierarchy of their own, `LegacyChargingEvent`, in `Charging.Actors/Persistence/Legacy`, and an adapter that translates them:
+Akka.Persistence has a second interception point. After the journal has deserialized a row, and before the actor sees it, it passes the object through any **read event adapter** bound to its type. An `IReadEventAdapter` returns an `IEventSequence` of zero or more events: `EventSequence.Single` for one event, `EventSequence.Create` for several, and `EventSequence.Empty` for none (Akka.NET documentation, ["Event Adapters"](https://getakka.net/articles/persistence/event-adapters.html), which shows `FromJournal` on `IEventAdapter`; `IReadEventAdapter` is in [`EventAdapters.cs`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Journal/EventAdapters.cs#L75) and `Create` in the [`EventSequence` source](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Journal/EventSequences.cs#L176-L212)). Tag `ch20-s04` gives the pilot's shapes a closed hierarchy of their own, `LegacyChargingEvent`, in `Charging.Actors/Persistence/Legacy`, and an adapter that translates them:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Persistence/LegacyEventsReadAdapter.cs @ ch20-s04
@@ -531,7 +531,7 @@ Operators reading a snapshot in an incident want to see how long each reservatio
 
 ### The idea: a cache can be thrown away
 
-Section 11.2 called a snapshot a cache, after [Helland's line](https://www.cidrdb.org/cidr2015/Papers/CIDR15_Paper16.pdf) that the truth is the log (*Immutability Changes Everything*, CIDR 2015, section 2.1). An unreadable cache entry is a miss: skip it and replay the events. Akka.NET's [`snapshot-is-optional`](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L194-L200) does that, and section 11.2 told you to keep it off, because it is unsafe once events are deleted (its own comment: "Don't set to true if events are deleted"), as section 11.7's listing deletes its own. Turning it on takes the setting and a check that the history is whole.
+Section 11.2 called a snapshot a cache, after [Helland's line](https://www.cidrdb.org/cidr2015/Papers/CIDR15_Paper16.pdf) that the truth is the log (*Immutability Changes Everything*, CIDR 2015, section 2.1). An unreadable cache entry is a miss: skip it and replay the events. Akka.NET's [`snapshot-is-optional`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L194-L200) does that, and section 11.2 told you to keep it off, because it is unsafe once events are deleted (its own comment: "Don't set to true if events are deleted"), as section 11.7's listing deletes its own. Turning it on takes the setting and a check that the history is whole.
 
 The setting goes through the plugins' common fallback, so it applies to every snapshot store:
 
@@ -596,7 +596,7 @@ $ dotnet test --project tests/Ohmline.Charging.Actors.Tests -- \
 
 The charge point answers at version 100 and a readable `.v2` snapshot at 100 is back in the table. The listing refuses to start empty, which is the right failure: its runbook entry, `docs/runbooks/poison-event.md`, now covers both cases.
 
-> **Version note:** Akka.NET 1.5.73 [logs the skipped snapshot at INFO](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Eventsourced.Recovery.cs#L133), not WARNING, so a warnings dashboard will not show it; watch the shell's "no snapshot, N events replayed" line instead. Akka.Hosting 1.5.73 has no option for `snapshot-is-optional`; it is set in HOCON only.
+> **Version note:** Akka.NET 1.5.76 [logs the skipped snapshot at INFO](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Eventsourced.Recovery.cs#L133), not WARNING, so a warnings dashboard will not show it; watch the shell's "no snapshot, N events replayed" line instead. Neither Akka.Persistence.Hosting 1.5.76 nor Akka.Persistence.Sql.Hosting 1.5.73 has an option for `snapshot-is-optional`; it is set in HOCON only.
 
 > **Try it**
 >
@@ -723,11 +723,11 @@ private static DbUp.Builder.UpgradeEngineBuilder Upgrader(
 
 Each script runs once, in its own database transaction, and is recorded in `schemaversions`. The grants script runs after every migration and keeps two roles, `ohmline_app` and `billing_app`, able to read and write rows and nothing else. The `$BLOCK$` comment records a real failure: the first run stopped with "Variable BLOCK has no value defined".
 
-The node now passes `autoInitialize: provider == ProviderName.SQLiteMS`: only the single development node's SQLite file is still made by the journal itself. `ReadModelSchema` and `BillingSchema` are deleted. The AppHost runs the migrator first:
+The node now passes `autoInitialize: provider == ProviderName.SQLiteMS`: only the single development node's SQLite file is still made by the journal itself. `ReadModelSchema` and `BillingSchema` are deleted. The AppHost runs the migrator first, adding it by its project path with Aspire 17's `AddDotnetProject`, like every other project, so the AppHost needs no project reference to it:
 
 ```csharp
 // File: src/Ohmline.AppHost/AppHost.cs @ ch20-s08
-var migrator = builder.AddProject<Projects.Ohmline_Migrator>("migrator")
+var migrator = builder.AddDotnetProject("migrator", "../Ohmline.Migrator/Ohmline.Migrator.csproj")
     .WithReference(ohmline)
     .WithReference(billingDb, connectionName: "billing")
     .WaitFor(ohmline)
@@ -765,7 +765,7 @@ The published DDL uses `CREATE TABLE IF NOT EXISTS`, so the first migration adop
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff ends `48 files changed, 903 insertions(+), 310 deletions(-)`. With `DOCKER_HOST` set, the migrator's tests report `total: 7, failed: 0`, and the full run 2,569 tests passing.
+> The diff ends `47 files changed, 902 insertions(+), 310 deletions(-)`. With `DOCKER_HOST` set, the migrator's tests report `total: 7, failed: 0`, and the full run 2,569 tests passing.
 
 ## 20.9 Rebuilding read models and versioning the Published Language
 

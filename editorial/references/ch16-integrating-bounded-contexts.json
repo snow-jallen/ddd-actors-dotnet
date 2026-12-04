@@ -210,9 +210,10 @@
   "edition": "aspire.dev, n.d.",
   "url": "https://aspire.dev/integrations/dotnet/launch-profiles/",
   "locator": "Page (whole)",
-  "verification": "WebFetch. The docs confirm derivation from applicationUrl and launchProfileName null; the naming of endpoints after the scheme is the sample's observed behaviour, not stated on the page.",
-  "evidence": "\"automatically generates endpoints in the application model based on the URLs in the applicationUrl field\"",
-  "action": "linked"
+  "verification": "WebFetch 2026-12-03 (page now shows the Aspire 17.0.0 banner). The docs confirm derivation from applicationUrl and document the exclude-launch-profile option (ExcludeLaunchProfile in C#, with AddDotnetProject); the naming of endpoints after the scheme is the sample's observed behaviour, not stated on the page.",
+  "evidence": "\"automatically generates endpoints in the application model based on the URLs in the applicationUrl field\"; \"To force a service project to launch without a launch profile, set the exclude launch profile option\" to true",
+  "action": "linked",
+  "notes": "2026-12-03 (GA update): surrounding text now says ExcludeLaunchProfile = true instead of launchProfileName: null; re-fetched."
  },
  {
   "id": "ch16-integrating-bounded-contexts-15",
@@ -358,5 +359,20 @@
   "evidence": "\"DistributedApplicationTestingBuilder class—your gateway to creating a test host for distributed applications.\"; \"await app.ResourceNotifications.WaitForResourceHealthyAsync(\"",
   "action": "wording-corrected",
   "notes": "2026-11-06: text field regenerated from the current book wording."
+ },
+ {
+  "id": "ch16-integrating-bounded-contexts-26",
+  "section": "16.9",
+  "kind": "claim",
+  "text": "The AppHost names its projects by path (AddDotnetProject, section 12.10), but a test still names the AppHost by a generated type, Projects.Ohmline_AppHost, as Aspire's testing guide does",
+  "author": "Aspire documentation",
+  "title": "Write your first test",
+  "edition": "aspire.dev, undated (Aspire 17.0.0 banner)",
+  "url": "https://aspire.dev/testing/write-your-first-test/",
+  "locator": "xUnit.net, MSTest and NUnit examples",
+  "verification": "WebFetch 2026-12-03; sample checked with git show ch16-s09:tests/Ohmline.SystemTests/ChargeToReceiptTests.cs and ch16-s09:src/Ohmline.AppHost/AppHost.cs",
+  "evidence": "\".CreateAsync<Projects.AspireApp_AppHost>(cancellationToken);\"; \"The Aspire test project takes a project reference dependency on the target AppHost.\" Sample AppHost: builder.AddDotnetProject(name, \"../Ohmline.Node/Ohmline.Node.csproj\", o => o.ExcludeLaunchProfile = true)",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
  }
 ]

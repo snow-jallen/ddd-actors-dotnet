@@ -62,7 +62,7 @@ sequenceDiagram
 
 The actor waits for a permit (section 11.3 says why), then asks the snapshot store for the latest snapshot. With none, no `SnapshotOffer` arrives, and the journal replays every event from sequence number 1, in order, each to a `Recover<T>` handler. After the last one, `RecoveryCompleted` arrives through `Recover` too, and only then does the actor handle commands. The `ReserveConnector` that arrived meanwhile is section 10.5's story again: Akka.Persistence [parks it in the internal stash](https://getakka.net/articles/persistence/event-sourcing.html#internal-stash) and unstashes it in arrival order once recovery is over, so it is decided against all 21 events and accepted as version 22. No command is ever decided against half a history.
 
-Three properties expose the actor's position. `IsRecovering` is true while the replay is under way. `LastSequenceNr` is the sequence number of the last event applied, which is why the shell uses it as the aggregate's version. `SnapshotSequenceNr` needs care: Akka.NET 1.5.73 [documents it as returning `LastSequenceNr`](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Eventsourced.cs#L257-L260), the number a snapshot taken now would carry, not the number of the snapshot the actor recovered from. During recovery, [`Sender` is the dead-letters reference](https://getakka.net/articles/persistence/event-sourcing.html#recovery), one more reason replay never replies.
+Three properties expose the actor's position. `IsRecovering` is true while the replay is under way. `LastSequenceNr` is the sequence number of the last event applied, which is why the shell uses it as the aggregate's version. `SnapshotSequenceNr` needs care: Akka.NET 1.5.76 [documents it as returning `LastSequenceNr`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Eventsourced.cs#L259-L262), the number a snapshot taken now would carry, not the number of the snapshot the actor recovered from. During recovery, [`Sender` is the dead-letters reference](https://getakka.net/articles/persistence/event-sourcing.html#recovery), one more reason replay never replies.
 
 Two settings, read from the running node, bound recovery. If the journal delivers nothing for `recovery-event-timeout`, 30 s, recovery fails (section 11.3). And Akka.Persistence.Sql reads events in batches of `replay-batch-size`, 1,000, so a long history costs a round trip per thousand events plus deserializing and applying each.
 
@@ -238,7 +238,7 @@ When to snapshot is the subclass's choice; how is the base class's:
 
 `SaveSnapshot` is asynchronous: the next command does not wait, and the result arrives later as a message. The check sits one line before the `OnEventApplied` hook rather than inside it, so a subclass that overrides the hook for timers (section 11.4) cannot switch snapshots off by forgetting `base`.
 
-> **Warning:** keep `snapshot-is-optional` off, [its default](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L193-L200). Turned on, recovery skips a snapshot it cannot read and replays from event 1, which is harmless only while every event still exists. Section 11.7 builds an aggregate for which that is false.
+> **Warning:** keep `snapshot-is-optional` off, [its default](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L193-L200). Turned on, recovery skips a snapshot it cannot read and replays from event 1, which is harmless only while every event still exists. Section 11.7 builds an aggregate for which that is false.
 
 `RecoveryTests` gains the test that matters: 105 events, a snapshot at 100, and a recovery that logs `: snapshot at 100, 5 events replayed` and reaches exactly the status of `ChargePoint.Fold` over all 105 events, read back by `JournalProbe`, which ignores snapshots. The journal tour of section 10.8 gains its missing row: after 200 commands on SQLite, `Given_200_events_then_one_snapshot_row_remains_and_every_event_stays` finds one row in the `snapshot` table:
 
@@ -286,7 +286,7 @@ A **recovery storm** is the burst of replays after a restart, a failover or a sh
 
 ### When the journal itself is sick
 
-A database that is down does not fail fast on its own: each call waits for its timeout while stashes grow. Akka.Persistence [wraps each journal and snapshot store in a **circuit breaker**](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L136-L140), Michael Nygard's stability pattern from [*Release It!*](https://pragprog.com/titles/mnee2/release-it-second-edition/) (2nd ed., ch. 5 "Stability Patterns", "Circuit Breaker"): after a run of failures or timeouts it opens and fails calls at once, and after a pause it lets one call through to test the water. The defaults read from the node are `max-failures = 10`, `call-timeout = 10s` and `reset-timeout = 30s` for the journal (Akka.Persistence.Sql sets no breaker of its own, so these fallbacks apply), and 5, 20 s and 60 s for the snapshot store. An open breaker turns an outage into fast, uniform failures of recoveries and writes.
+A database that is down does not fail fast on its own: each call waits for its timeout while stashes grow. Akka.Persistence [wraps each journal and snapshot store in a **circuit breaker**](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L136-L140), Michael Nygard's stability pattern from [*Release It!*](https://pragprog.com/titles/mnee2/release-it-second-edition/) (2nd ed., ch. 5 "Stability Patterns", "Circuit Breaker"): after a run of failures or timeouts it opens and fails calls at once, and after a pause it lets one call through to test the water. The defaults read from the node are `max-failures = 10`, `call-timeout = 10s` and `reset-timeout = 30s` for the journal (Akka.Persistence.Sql sets no breaker of its own, so these fallbacks apply), and 5, 20 s and 60 s for the snapshot store. An open breaker turns an outage into fast, uniform failures of recoveries and writes.
 
 ### When recovery fails
 
@@ -474,7 +474,7 @@ stateDiagram-v2
     Absent --> Recovering: next message, snapshot plus tail
 ```
 
-An entity is **created by its first message**: nobody constructs charge point `OHM-SLC-0042`; a message addressed to it makes the shard start it. It **recovers**, then **serves**. When no message has arrived for a while ([120 s by default](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf#L31-L34) in Akka.NET's sharding), it is **idle**, and the shard **passivates** it: it buffers new messages for the entity and asks it to stop with its **hand-off stop message**. [Akka.NET's default for that message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#shard-re-balancing); section 12.4 replaces it with an ordinary message that queues behind anything in the mailbox or the internal stash, so a write in flight finishes and its sender is answered first. Then the entity is **absent**: nothing of it in memory, all of it in the journal. The next message **rehydrates** it from its snapshot plus the tail. A failed write or recovery reaches the same absent state by a ruder path (section 11.6).
+An entity is **created by its first message**: nobody constructs charge point `OHM-SLC-0042`; a message addressed to it makes the shard start it. It **recovers**, then **serves**. When no message has arrived for a while ([120 s by default](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf#L31-L34) in Akka.NET's sharding), it is **idle**, and the shard **passivates** it: it buffers new messages for the entity and asks it to stop with its **hand-off stop message**. [Akka.NET's default for that message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#shard-re-balancing); section 12.4 replaces it with an ordinary message that queues behind anything in the mailbox or the internal stash, so a write in flight finishes and its sender is answered first. Then the entity is **absent**: nothing of it in memory, all of it in the journal. The next message **rehydrates** it from its snapshot plus the tail. A failed write or recovery reaches the same absent state by a ruder path (section 11.6).
 
 Three consequences follow. **Memory** holds only active entities, so a node's footprint follows traffic, not the catalog. **Timers** survive passivation although the actor does not: when any message rehydrates a charge point after 07:55, section 11.4's `OnRecovered` finds the lapsed reservation and expires it at once, which is the test `Given_a_reservation_that_lapsed_while_stopped_when_recovered_then_it_expires` with a plain stop standing in for passivation. Only a message wakes it, though; a process that must act on time with nobody asking needs to stay alive, which is why Chapter 15's journey actor uses remember-entities. And **recovery storms** (section 11.3) shrink, because a restart rehydrates the entities that receive messages, not all of them.
 
@@ -524,7 +524,7 @@ Nobody is told anything, and the stashed commands become dead letters. Every cal
 
 ### A rejected write
 
-A rejection keeps the actor alive, but Akka.NET 1.5.73 has a surprise, which this section's tests exposed in Chapter 10's shell:
+A rejection keeps the actor alive. Akka.NET calls `OnPersistRejected` once per rejected event, runs no event handler, and, on 1.5.76, which the sample pins, does not run `PersistAll`'s completion callback either:
 
 ```mermaid
 sequenceDiagram
@@ -536,18 +536,18 @@ sequenceDiagram
     Journal-->>ChargePointActor: rejected
     ChargePointActor->>ChargePointActor: OnPersistRejected: ERROR, no Evolve
     ChargePointActor-->>TestActor: CommandRejected("persistence-rejected")
-    ChargePointActor->>ChargePointActor: onComplete still runs: nobody left to tell
+    Note over ChargePointActor: no onComplete: nothing was stored
     TestActor->>ChargePointActor: GetChargePointStatus
     ChargePointActor-->>TestActor: version 2, connector 1 available
     TestActor->>ChargePointActor: ReserveConnector(1)
     ChargePointActor-->>TestActor: CommandAccepted(3)
 ```
 
-Akka.NET calls `OnPersistRejected` once per rejected event and then still runs `PersistAll`'s completion callback, so Chapter 10's shell, which replied from that callback, answered `CommandAccepted` for a write that was never stored. And the rejected event used up its sequence number: the journal holds one event, `LastSequenceNr` is 2, and the next accepted command is version 3. Versions are monotonic, not contiguous; callers compare them and never count them.
+So the shell must answer a rejection itself. Chapter 10's shell replied only from the completion callback, and on 1.5.76 it leaves the caller waiting for a reply that never comes. On Akka.NET 1.5.57 to 1.5.74 it was worse: those versions still ran the completion callback after a rejection, a defect [fixed in 1.5.75](https://github.com/akkadotnet/akka.net/pull/8950), so Chapter 10's shell answered `CommandAccepted` for a write that was never stored. This section's tests exposed that while the sample was on 1.5.73. And the rejected event used up its sequence number: the journal holds one event, `LastSequenceNr` is 2, and the next accepted command is version 3. Versions are monotonic, not contiguous; callers compare them and never count them.
 
 ### The code
 
-Tag `ch11-s06` remembers who waits for the write and answers once, from whichever callback comes first:
+Tag `ch11-s06` remembers who waits for the write and answers once, from whichever callback comes first. On 1.5.76 a stored write reaches only the completion callback and a rejected one only `OnPersistRejected`, but answering once still matters, because `OnPersistRejected` runs once per event of the batch. The same rule kept the shell right on the versions with the defect, where the completion callback found nobody left to tell:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s06
@@ -620,7 +620,7 @@ Drivers arriving at the depot need a name they recognize, how to find the charge
 
 Vlad Khononov's catalog of business-logic patterns runs from transaction script and active record to the event-sourced domain model, which persists the domain events describing each change, rather than the state, as the source of truth ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/), ch. 5 "Implementing Simple Business Logic" to ch. 7 "Modeling the Dimension of Time"). That pattern earns its cost where history is part of the business. So the question for each aggregate is not whether event sourcing is convenient but **whether anyone will ever ask what happened**. A charging session's events are its invoice, its dispute record and every read model's input: yes. The listing: no.
 
-JVM Akka has a feature for the second answer. [**Durable State**](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) is a persistent actor that keeps only its latest state: each write replaces the stored state, tagged with a revision number, in a durable state store. **Akka.NET 1.5.73 has no Durable State store, and neither has 1.6.0-beta5.** NuGet lists no such plugin, and a search of the `Akka.Persistence`, `Akka.Persistence.Query` and `Akka.Persistence.Sql` assemblies of both versions (2026-11-04, repeated 2026-11-05) finds no `DurableState` type. What follows is the closest honest equivalent, built from parts Ohmline already has, and not an Akka.NET feature. `docs/persistence-choices.md` compares the four options:
+JVM Akka has a feature for the second answer. [**Durable State**](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) is a persistent actor that keeps only its latest state: each write replaces the stored state, tagged with a revision number, in a durable state store. **Akka.NET 1.5.76 has no Durable State store, and neither has 1.6.0-beta5.** NuGet lists no such plugin, and a search of the `Akka.Persistence`, `Akka.Persistence.Query` and `Akka.Persistence.Sql` assemblies finds no `DurableState` type (1.5.73 and 1.6.0-beta5 on 2026-11-04, repeated 2026-11-05; 1.5.76 on 2026-12-03). What follows is the closest honest equivalent, built from parts Ohmline already has, and not an Akka.NET feature. `docs/persistence-choices.md` compares the four options:
 
 | | Event sourcing | State sourcing on the journal | State-stored repository behind an actor | No actor at all |
 |---|---|---|---|---|
@@ -737,7 +737,7 @@ Chapter 10's actor tests built their history by sending commands and advancing c
 
 ### A scriptable journal and snapshot store
 
-Akka.Persistence.TestKit replaces the journal and snapshot store with in-memory versions whose behaviour a test scripts for the duration of a block ([built-in journal behaviors](https://getakka.net/articles/persistence/persistence-testing.html#built-in-journal-behaviors)). `WithJournalWrite` offers `Pass`, `Fail` and `Reject`, the last two also with a delay, a predicate or an event type, plus `SetInterceptorAsync` for anything else, such as section 10.5's held write. `WithJournalRecovery` has the `Pass` and `Fail` families and an interceptor, but no `Reject`. `WithSnapshotSave`, `WithSnapshotLoad` and `WithSnapshotDelete` do the same for snapshots. For xUnit v3 the packages are `Akka.TestKit.Xunit` and `Akka.Persistence.TestKit.Xunit`, both 1.5.73; the [Akka.NET documentation page on persistence testing](https://getakka.net/articles/persistence/persistence-testing.html) still names the legacy `Akka.Persistence.TestKit.Xunit2`.
+Akka.Persistence.TestKit replaces the journal and snapshot store with in-memory versions whose behaviour a test scripts for the duration of a block ([built-in journal behaviors](https://getakka.net/articles/persistence/persistence-testing.html#built-in-journal-behaviors)). `WithJournalWrite` offers `Pass`, `Fail` and `Reject`, the last two also with a delay, a predicate or an event type, plus `SetInterceptorAsync` for anything else, such as section 10.5's held write. `WithJournalRecovery` has the `Pass` and `Fail` families and an interceptor, but no `Reject`. `WithSnapshotSave`, `WithSnapshotLoad` and `WithSnapshotDelete` do the same for snapshots. For xUnit v3 the packages are `Akka.TestKit.Xunit` and `Akka.Persistence.TestKit.Xunit`, both 1.5.76; the [Akka.NET documentation page on persistence testing](https://getakka.net/articles/persistence/persistence-testing.html) still names the legacy `Akka.Persistence.TestKit.Xunit2`.
 
 > **Anti-pattern: using the in-memory journal, which hides serialization bugs.** The test journal stores objects, not bytes. An event the serializer cannot write passes every in-memory test and fails on the first real write. Every actor test in this book therefore runs with `akka.actor.serialize-messages = on` through `ActorTestConfig` (section 10.4), and `ChargePointActorTests` opens with a test asserting it; the SQLite tests of sections 11.2 and 11.7 add real rows.
 
@@ -770,7 +770,7 @@ Chapter 9's `DeciderSpec` states a decider's behaviour as given events, when a c
         }
 ```
 
-Reading back is `JournalProbe` again, skipping the given events. A direct query of the test journal would be neater, but reflection over `Akka.Persistence.TestKit` 1.5.73 shows that its test journal exposes write, recovery and connect behaviours and no query of its contents, so recovering a probe is the portable way, and it works on SQLite too. Scripted behaviours apply only while the message is handled, never to seeding or reading back.
+Reading back is `JournalProbe` again, skipping the given events. A direct query of the test journal would be neater, but reflection over `Akka.Persistence.TestKit` 1.5.73, whose test journal 1.5.76 leaves unchanged, shows that it exposes write, recovery and connect behaviours and no query of its contents, so recovering a probe is the portable way, and it works on SQLite too. Scripted behaviours apply only while the message is handled, never to seeding or reading back.
 
 ### Tests that read like the decision they check
 
@@ -838,7 +838,7 @@ The spec is not a second home for business rules. Whether a lapsed reservation c
 - A row the serializer cannot read fails its aggregate on every start. That poison event is fixed in the code, with a serializer that knows the manifest or an upcaster, never by editing history.
 - Timers are derived from state, never stored, and re-armed after each recovery, so promises about time survive restarts and passivation; the decider still decides.
 - Domain errors and rejected writes are replies; a failed write stops the actor and dead-letters its stash, and callers recover by retrying with the same command id. Versions are monotonic, not contiguous.
-- Akka.NET 1.5.73 ships no Durable State store. When nobody will ask what happened, state sourcing on the journal gives the same result with the same shell, at the price of a snapshot that is the only copy.
+- Akka.NET 1.5.76 ships no Durable State store. When nobody will ask what happened, state sourcing on the journal gives the same result with the same shell, at the price of a snapshot that is the only copy.
 - Shell tests state the journal before and after one message and script the journal's failures; business rules stay in the decider tests.
 
 ## DDD canon covered
@@ -852,7 +852,7 @@ Event Sourcing (snapshots, upcasting); Business-logic pattern choice ([Khononov]
 3. **Extend.** Starting from `ch11-s08`, add a listing scenario on `PersistenceShellSpec`: given one `ChargePointListingRevised`, when the same text is revised again, then `CommandAccepted(1)` and nothing persisted. Start from `SnapshotFailureTests`, which already builds a listing scenario. It works when the test passes, and fails as soon as you list an expected event.
 4. **Extend.** Starting from `ch11-s02`, override `SnapshotEvery` in `SitePowerBudgetActor` to return 10, and write a recovery test in `Ohmline.SiteEnergy.Actors.Tests` modeled on `Given_a_snapshot_and_a_tail_when_recovering_then_it_equals_a_full_replay`. It works when the INFO line says `snapshot at 10` and the recovered budget equals the fold of all its events.
 5. **Break it.** At `ch11-s04`, delete the `OnRecovered` override in `ChargePointActor` and run `ReservationExpiryTests`. Expect the three tests without a restart to pass and the two restart tests to fail with the version still 2: the reservation now outlives its fifteen minutes until another driver happens to try the connector.
-6. **Break it.** At `ch11-s06`, make `Handle` reply from the completion callback again, `() => replyTo.Tell(Accepted(LastSequenceNr))`, and remove `_writeFor = replyTo;`. Run `PersistenceFailureTests`. Expect the rejected-write test to fail because a `CommandAccepted` arrives for a write the journal never stored, and explain from section 11.6 why.
+6. **Break it.** At `ch11-s06`, make `Handle` reply from the completion callback again, `() => replyTo.Tell(Accepted(LastSequenceNr))`, and remove `_writeFor = replyTo;`. Run `PersistenceFailureTests`. Expect the rejected-write test to fail while it waits for `CommandRejected`: on Akka.NET 1.5.76 no reply arrives at all, so `ExpectMsgAsync` times out. Explain from section 11.6 why, and what the same change answered on 1.5.73.
 
 ## Further reading
 

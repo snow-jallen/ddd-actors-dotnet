@@ -275,9 +275,9 @@
  },
  {
   "id": "ch21-releasing-and-running-the-cluster-20",
-  "section": "21.10 One line, and what it must not change",
+  "section": "21.10 Three lines, and what they must not change",
   "kind": "claim",
-  "text": "Version note: 1.6.0-beta5 shipped on 2026-11-04.",
+  "text": "Version note: 1.6.0-beta5 shipped on 2026-11-04, and the branch stays on it.",
   "author": "Akka.NET project",
   "title": "Akka package on NuGet",
   "edition": "1.6.0-beta5",
@@ -285,7 +285,8 @@
   "locator": "NuGet version 1.6.0-beta5",
   "verification": "NuGet registration API (api.nuget.org) and package page (HTTP 200)",
   "evidence": "\"1.6.0-beta5 2026-11-04T23:40:13.143+00:00\" (published, UTC)",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03: GA update (sample moved to Akka.NET 1.5.76). Heading and wording changed."
  },
  {
   "id": "ch21-releasing-and-running-the-cluster-21",
@@ -449,5 +450,75 @@
   "evidence": "\"# Akka.NET v1.6 Breaking Changes This file lists the breaking changes on the dev branch during the Akka.NET v1.6 development cycle\"",
   "action": "linked",
   "notes": "2026-11-06: text field regenerated from the current book wording."
+ },
+ {
+  "id": "ch21-releasing-and-running-the-cluster-32",
+  "section": "21.5 Publishing on release",
+  "kind": "claim",
+  "text": "The same SDK can build multi-architecture images with Podman, and setting SOURCE_DATE_EPOCH, for example to the commit's time, makes publishes of the same inputs produce the same digest (What's new in the SDK for .NET 11).",
+  "author": "Microsoft",
+  "title": "What's new in the SDK and tooling for .NET 11",
+  "edition": "Microsoft Learn, .NET 11 (SDK 11.0.100)",
+  "url": "https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk",
+  "locator": "sections \"Multi-arch container builds with Podman\" and \"Reproducible container publishing\"",
+  "verification": "curl of the page, text extracted (2026-12-03)",
+  "evidence": "\"The SDK's built-in container publishing now supports building multi-architecture container images when using Podman as the container engine. Previously, multi-arch builds required Docker.\" \"Set SOURCE_DATE_EPOCH to a stable Unix timestamp so independent publishes of the same inputs produce the same digest: ... -p:SOURCE_DATE_EPOCH=\\\"$(git log -1 --pretty=%ct)\\\"\"",
+  "action": "linked"
+ },
+ {
+  "id": "ch21-releasing-and-running-the-cluster-33",
+  "section": "21.6 Downing with a lease",
+  "kind": "claim",
+  "text": "the guarantee needs Akka.NET 1.5.76 or later. Before it, a node that froze or paused while the rest of the cluster downed and removed it never learned it was down, and with lease-majority it could take the released lease and run on as a cluster of one that new nodes could join. 1.5.76 downs such a node as soon as a cluster member quarantines it, under a new setting, akka.cluster.split-brain-resolver.down-self-when-quarantined-by-member, on by default (#9003).",
+  "author": "Akka.NET project",
+  "title": "Akka.NET v1.5.76 release notes; PR #9003 \"SBR downs this node when a cluster member quarantines it\"",
+  "edition": "1.5.76, released 2026-11-30",
+  "url": "https://github.com/akkadotnet/akka.net/pull/9003 ; https://github.com/akkadotnet/akka.net/releases/tag/1.5.76",
+  "locator": "release notes, entry for #9003",
+  "verification": "gh release view 1.5.76 -R akkadotnet/akka.net (2026-12-03)",
+  "evidence": "\"A node that the rest of the cluster downed and removed while it was frozen or paused never learned it was removed ... With lease-majority it could even take the released lease, down everyone else, and run on as a cluster of one that new nodes could join. The split-brain resolver now downs this node as soon as a current cluster member quarantines it ... Controlled by the new setting `akka.cluster.split-brain-resolver.down-self-when-quarantined-by-member`, on by default.\"",
+  "action": "linked"
+ },
+ {
+  "id": "ch21-releasing-and-running-the-cluster-34",
+  "section": "21.7 Draining the chargers without a storm",
+  "kind": "claim",
+  "text": "before it, a peer could drop the restarted node's new incarnation, because cluster events announced the new member before removing the old one (#8995) and the DistributedData replicator, which holds the sample's sharding state and remembered entities, tracked members by address alone (#8997).",
+  "author": "Akka.NET project",
+  "title": "Akka.NET v1.5.76 release notes; PRs #8995 and #8997",
+  "edition": "1.5.76, released 2026-11-30",
+  "url": "https://github.com/akkadotnet/akka.net/pull/8995 ; https://github.com/akkadotnet/akka.net/pull/8997 ; https://github.com/akkadotnet/akka.net/releases/tag/1.5.76",
+  "locator": "release notes, entries for #8995 and #8997",
+  "verification": "gh release view 1.5.76 -R akkadotnet/akka.net (2026-12-03); sample: StateStoreMode.DData in EntityShardOptions.cs and RememberEntitiesStore.DData in ChargingAkkaExtensions.cs at ch21-s10; gateway's Akka.Remote port fixed at localhost:4060 in appsettings.json at ch21-s07.",
+  "evidence": "#8995: \"When one gossip diff replaced an incarnation at the same host:port, the new member's event was emitted before `MemberRemoved` for the old one. Subscribers that track members by `Address` — the DistributedData replicator, ... — added the new address and then removed it, dropping the live incarnation.\" #8997: \"The replicator kept its member sets and unreachable set keyed by `Address`, so it could not tell two incarnations of one host:port apart.\"",
+  "action": "linked"
+ },
+ {
+  "id": "ch21-releasing-and-running-the-cluster-35",
+  "section": "21.10 Three lines, and what they must not change",
+  "kind": "claim",
+  "text": "1.6.0-beta6 already did: sharding's state-store-mode now defaults to ddata, and with remember-entities on, the store follows remember-entities-store (#8905).",
+  "author": "Akka.NET project",
+  "title": "Akka.NET v1.6.0-beta6 release notes; PR #8905",
+  "edition": "1.6.0-beta6, released 2026-11-07",
+  "url": "https://github.com/akkadotnet/akka.net/releases/tag/1.6.0-beta6 ; https://github.com/akkadotnet/akka.net/pull/8905",
+  "locator": "release notes, sharding entries citing #8905",
+  "verification": "gh release view 1.6.0-beta6 -R akkadotnet/akka.net (2026-12-03); sample sets StateStoreMode.DData (EntityShardOptions.cs) and RememberEntitiesStore.DData (ChargingAkkaExtensions.cs) at ch21-s10.",
+  "evidence": "\"`akka.cluster.sharding.state-store-mode` now defaults to `ddata` instead of `persistence`.\" \"With `remember-entities = on`, the new default follows `remember-entities-store`, which defaults to `ddata`, rather than forcing the event-sourced store.\"",
+  "action": "linked"
+ },
+ {
+  "id": "ch21-releasing-and-running-the-cluster-36",
+  "section": "21.10 Three lines, and what they must not change",
+  "kind": "claim",
+  "text": "At the time of writing (December 2026), Akka.NET 1.6 is in beta: 1.6.0 has not shipped, and the newest prerelease is 1.6.0-beta8.",
+  "author": "Akka.NET project",
+  "title": "akkadotnet/akka.net releases",
+  "edition": "as of 2026-12-03",
+  "url": "https://github.com/akkadotnet/akka.net/releases",
+  "locator": "release list",
+  "verification": "gh release list -R akkadotnet/akka.net (2026-12-03)",
+  "evidence": "\"Akka.NET v1.5.76 Latest 1.5.76 2026-11-30\"; \"Akka.NET v1.6.0-beta8 Pre-release 1.6.0-beta8 2026-11-18\"; no 1.6.0 release listed.",
+  "action": "added"
  }
 ]

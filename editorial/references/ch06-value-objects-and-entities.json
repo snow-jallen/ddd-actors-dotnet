@@ -270,15 +270,16 @@
   "id": "ch06-value-objects-and-entities-19",
   "section": "6.8",
   "kind": "claim",
-  "text": "The book uses CsCheck 5.0.1, a generator-first C# library",
+  "text": "The book uses CsCheck 5.0.2, a generator-first C# library",
   "author": "Anthony Lloyd",
   "title": "CsCheck",
-  "edition": "5.0.1 (NuGet)",
-  "url": "https://www.nuget.org/packages/CsCheck/5.0.1",
+  "edition": "5.0.2 (NuGet, published 2026-11-29)",
+  "url": "https://www.nuget.org/packages/CsCheck/5.0.2",
   "locator": "package page / README",
   "method": "Fetched NuGet package page and GitHub README",
   "evidence": "\"CsCheck is a C# random testing library inspired by QuickCheck.\"; \"Use Gen and its Linq methods to compose generators for any type.\"",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages). Fetched https://www.nuget.org/packages/CsCheck/5.0.2 (HTTP 200, title \"CsCheck 5.0.2\"); NuGet registration: published 2026-11-29T12:52:07Z; pinned in Directory.Packages.props @ ch06-s08."
  },
  {
   "id": "ch06-value-objects-and-entities-20",

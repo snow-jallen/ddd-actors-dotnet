@@ -46,14 +46,45 @@
   "id": "00-front-matter-04",
   "section": "Setting up your machine / Aspire (from Chapter 12)",
   "kind": "claim",
-  "text": "Install it with the instructions at https://aspire.dev.",
+  "text": "Install it with the instructions at https://aspire.dev; an older CLI upgrades itself with `aspire update --self`.",
   "author": "Microsoft (Aspire team)",
   "title": "Aspire",
-  "edition": "website, accessed 2026-11-06",
+  "edition": "website, accessed 2026-12-03",
   "url": "https://aspire.dev",
   "locator": "Home page",
   "verification": "Fetched the page, which is the official Aspire site (credits Microsoft and links github.com/microsoft/aspire).",
   "evidence": "Install the Aspire CLI, start with an existing repository or a new one.",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
+ },
+ {
+  "id": "00-front-matter-05",
+  "section": "Setting up your machine / Aspire (from Chapter 12)",
+  "kind": "claim",
+  "text": "an older CLI upgrades itself with `aspire update --self`. The AppHost is an ordinary `Microsoft.NET.Sdk` project whose Aspire packages, 17.0.1, restore like any other package.",
+  "author": "Microsoft (Aspire team)",
+  "title": "What's new in Aspire 17.0",
+  "edition": "aspire.dev, accessed 2026-12-03",
+  "url": "https://aspire.dev/whats-new/aspire-17/",
+  "locator": "Upgrade section; \"Aspire.AppHost.Sdk is deprecated\"",
+  "verification": "Fetched the page with curl and extracted its text; checked src/Ohmline.AppHost/Ohmline.AppHost.csproj on sample main (Sdk=\"Microsoft.NET.Sdk\", PackageReferences to Aspire.Hosting.AppHost, .Dotnet, .PostgreSQL; 17.0.1 in Directory.Packages.props per the GA brief).",
+  "evidence": "\"Update the Aspire CLI itself: ... aspire update --self\" / \"New C# AppHosts use Microsoft.NET.Sdk with explicit package references\"",
+  "action": "added",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
+ },
+ {
+  "id": "00-front-matter-06",
+  "section": "Setting up your machine / The .NET 11 SDK; Versions used",
+  "kind": "claim",
+  "text": "The sample's `global.json` names SDK `11.0.100`, the first release of .NET 11 ... | .NET SDK | 11.0.100 (released 2026-11-10) |",
+  "author": "Microsoft",
+  "title": ".NET 11.0 releases.json; Download .NET 11.0",
+  "edition": "accessed 2026-12-03",
+  "url": "https://dotnet.microsoft.com/en-us/download/dotnet/11.0 ; https://raw.githubusercontent.com/dotnet/core/main/release-notes/11.0/releases.json",
+  "locator": "releases.json, first release entries; download page SDK 11.0.100 header",
+  "verification": "Fetched both with curl; parsed releases.json.",
+  "evidence": "releases.json: \"2026-11-10 11.0.0 sdk 11.0.100\" (preceded by 11.0.0-rc.3 on 2026-10-25); download page: \"Downloads for .NET 11.0 SDK (v11.0.100)\"",
+  "action": "added",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
  }
 ]

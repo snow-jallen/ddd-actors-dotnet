@@ -377,7 +377,7 @@ Every project now has a committed `packages.lock.json`, 73 of them in this tag's
       - run: dotnet build Ohmline.slnx -warnaserror --no-restore
 ```
 
-`fetch-depth: 0` clones the history with its tags; a shallow clone would give MinVer no tag. `global-json-file` installs the exact pre-release SDK the repository pins. `cache: true` keys the NuGet cache by the lock files, which it requires. The `unit` job runs the fast loop of section 9.1; the `integration` job runs `--filter-trait "Category=Integration" --filter-trait "Category=System"` against the runner's Docker, and since xUnit v3 combines repeated trait filters with OR, one job runs both. The `android` job installs the `maui-android` workload and its Android dependencies and builds `mobile/Ohmline.Mobile.slnx` in locked mode.
+`fetch-depth: 0` clones the history with its tags; a shallow clone would give MinVer no tag. `global-json-file` installs the SDK the repository pins. `cache: true` keys the NuGet cache by the lock files, which it requires. The `unit` job runs the fast loop of section 9.1; the `integration` job runs `--filter-trait "Category=Integration" --filter-trait "Category=System"` against the runner's Docker, and since xUnit v3 combines repeated trait filters with OR, one job runs both. The `android` job installs the `maui-android` workload and its Android dependencies and builds `mobile/Ohmline.Mobile.slnx` in locked mode.
 
 The last two jobs are the ones that look after old tags:
 
@@ -423,7 +423,7 @@ A reproducible build costs a diff for every package change, often a large one: a
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> Without lock files the diff ends `4 files changed, 166 insertions(+)`; with them, `77 files changed, 29897 insertions(+)`. The locked restore succeeds, every project "has no vulnerable packages given the current sources", and the run reports 2,615 tests passing.
+> Without lock files the diff ends `4 files changed, 166 insertions(+)`; with them, `77 files changed, 30197 insertions(+)`. The locked restore succeeds, every project "has no vulnerable packages given the current sources", and the run reports 2,615 tests passing.
 
 ## 21.5 Container images from the SDK
 
@@ -486,9 +486,9 @@ The images are built from the release tag, by CI, after the tests pass. One [Git
       packages: write
 ```
 
-`ci.yml` gains a `workflow_call` trigger with a `release-tag` input and an `images` job that needs `unit` and `integration`, checks out the tag with full history, logs in to `ghcr.io`, and runs `dotnet publish -t:PublishContainer` once per deployable, with the repository lower-cased under the GitHub owner. A run at `v1.0.0` printed `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0.0-rc.3'.`, and `podman image inspect` showed `User` `1654`, entrypoint `dotnet /app/Ohmline.Node.dll` and port 8080.
+`ci.yml` gains a `workflow_call` trigger with a `release-tag` input and an `images` job that needs `unit` and `integration`, checks out the tag with full history, logs in to `ghcr.io`, and runs `dotnet publish -t:PublishContainer` once per deployable, with the repository lower-cased under the GitHub owner. A run at `v1.0.0` printed `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0'.`, and `podman image inspect` showed `User` `1654`, entrypoint `dotnet /app/Ohmline.Node.dll` and port 8080.
 
-> **Version note:** the base image is the RC3 `aspnet:11.0.0-rc.3`, because the SDK picks the base that matches the project's runtime. At .NET 11 GA it becomes `11.0.x` with a re-pin of `global.json` (Appendix A), and old tags keep their RC base.
+> **Version note:** the .NET 11 SDK (11.0.100) picks `aspnet:11.0`, the floating tag for the project's runtime, so a later publish of the same commit may sit on a newer servicing release. The same SDK can build multi-architecture images with Podman, and setting `SOURCE_DATE_EPOCH`, for example to the commit's time, makes publishes of the same inputs produce the same digest ([What's new in the SDK for .NET 11](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk)). The sample uses neither.
 
 Nothing has been pushed to `ghcr.io`: the sample has no remote and no credentials, so the release path is checked only by `actionlint` and local runs.
 
@@ -643,6 +643,8 @@ In the node's Deployment, the strategy, the grace period and the probes carry th
 
 Keep-majority (section 12.1) counts members. On Kubernetes, [**lease-majority**](https://getakka.net/articles/clustering/split-brain-resolver.html#lease-majority) adds a referee: when the cluster splits, the side that acquires a Kubernetes lease, `ohmline-akka-sbr`, survives and the other downs itself, so at most one side stays up, even when the halves are equal. Kubernetes restarts the downed pods and they rejoin. The lease's CRD, `deploy/k8s/crds/akka-leases.yaml`, is installed once per Kubernetes cluster by its administrator, never by Ohmline's overlays: a CRD is cluster-wide. As the comment in the excerpt records, `LeaseMajorityOption` only *names* the lease implementation; without `WithKubernetesLease(...)` the cluster daemon crashes at start.
 
+> **Version note:** the guarantee needs Akka.NET 1.5.76 or later. Before it, a node that froze or paused while the rest of the cluster downed and removed it never learned it was down, and with lease-majority it could take the released lease and run on as a cluster of one that new nodes could join. 1.5.76 downs such a node as soon as a cluster member quarantines it, under a new setting, `akka.cluster.split-brain-resolver.down-self-when-quarantined-by-member`, on by default ([#9003](https://github.com/akkadotnet/akka.net/pull/9003)).
+
 Outside Kubernetes a node in this mode cannot start (bootstrap stops the actor system when discovery finds no API server), so `KubernetesClusterTests` checks the HOCON the builder produces without starting one. Both overlays render with `kubectl kustomize` 1.34.1 and validate with `kubeconform -strict`. They have not been applied to a running cluster, so every statement here about pods forming a cluster rests on Akka.Management's [documented behaviour](https://github.com/akkadotnet/Akka.Management/blob/dev/src/management/Akka.Management/README.md#how-it-works).
 
 > **Try it**
@@ -654,7 +656,7 @@ Outside Kubernetes a node in this mode cannot start (bootstrap stops the actor s
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> Without lock files the diff ends `23 files changed, 840 insertions(+), 25 deletions(-)`; with them, `50 files changed, 2862 insertions(+), 25 deletions(-)`. The 27 lock files change because every project that references `Ohmline.ActorShell` now pulls in the Kubernetes client. The prod overlay renders 15 resources, with the four images at tag `0.9.0`. The run reports 2,632 tests passing.
+> Without lock files the diff ends `23 files changed, 841 insertions(+), 25 deletions(-)`; with them, `50 files changed, 2863 insertions(+), 25 deletions(-)`. The 27 lock files change because every project that references `Ohmline.ActorShell` now pulls in the Kubernetes client. The prod overlay renders 15 resources, with the four images at tag `0.9.0`. The run reports 2,632 tests passing.
 
 ## 21.7 Anatomy of a rolling update
 
@@ -785,6 +787,8 @@ $ dotnet Ohmline.Simulator.dll --chargers 6 --scenario reconnect-storm --duratio
 
 The gateway logged `Draining 6 charger connections over 00:00:08` the moment SIGTERM arrived and `6 charger connections closed in 00:00:03.6697756`: six chargers fit in one batch, so they closed together, and their hints spread the return over 19 s. A run without hints was not recorded; without a hint, the scenario's chargers reconnect after one second.
 
+> **Version note:** this gateway came back on the same host and port, the case section 12.10 describes: before Akka.NET 1.5.76 a peer could drop such a node's new incarnation ([#8995](https://github.com/akkadotnet/akka.net/pull/8995), [#8997](https://github.com/akkadotnet/akka.net/pull/8997)). It is one reason the sample pins 1.5.76.
+
 `docs/runbooks/rolling-update.md` turns this section into an operator's checklist, with a table of signals and a "stop when" column that section 21.9 uses.
 
 > **Try it**
@@ -891,10 +895,10 @@ Everything in this chapter meets on one day. Tag `ch21-s09` is four commits afte
 
 ```text
 $ git log --format='%h %s' ch21-s08..ch21-s09
-3566d59 docs: Chapter 21 in the tag index
-e074715 chore(deploy): ohmline 1.0.0 to production
-b7859b9 chore(main): release 1.0.0
-67228e8 feat(charging): idle fee cap per tariff
+a55fa7b docs: Chapter 21 in the tag index
+4591cf5 chore(deploy): ohmline 1.0.0 to production
+0aa829a chore(main): release 1.0.0
+50fc3ca feat(charging): idle fee cap per tariff
 ```
 
 The diagram follows the change from commit to running pods; the dashed steps need GitHub or a Kubernetes cluster, which the sample lacks:
@@ -909,11 +913,11 @@ flowchart LR
     O -.-> R["kubectl apply -k: migrator, then rolling update"]
 ```
 
-**The feature.** `67228e8` lets a tariff's idle fee name a cap, the most its idle minutes can cost one session: `IdleFee(Money PricePerMinute, TimeSpan GracePeriod, Money? Cap = null)`. In the domain primer's charge (section 8.3), ten idle minutes at USD 0.40 stop at a USD 2.50 cap, and the total becomes USD 15.09 instead of USD 16.59 (`PriceCalculatorTests`). The cap is an optional field, so every tariff and session already stored reads without one, and eight golden files gain `"cap": null`. The commit's footers say `Release-As: 1.0.0` and `Book-Section: ch21-s09`.
+**The feature.** `50fc3ca` lets a tariff's idle fee name a cap, the most its idle minutes can cost one session: `IdleFee(Money PricePerMinute, TimeSpan GracePeriod, Money? Cap = null)`. In the domain primer's charge (section 8.3), ten idle minutes at USD 0.40 stop at a USD 2.50 cap, and the total becomes USD 15.09 instead of USD 16.59 (`PriceCalculatorTests`). The cap is an optional field, so every tariff and session already stored reads without one, and eight golden files gain `"cap": null`. The commit's footers say `Release-As: 1.0.0` and `Book-Section: ch21-s09`.
 
-**The release PR.** `b7859b9` is what merging release-please's PR would commit: `CHANGELOG.md` with a `## 1.0.0 (2026-11-05)` section listing `* **charging:** idle fee cap per tariff` with a short commit hash, and the manifest moved from `0.9.0` to `1.0.0`. It follows release-please's layout but was written by hand (a real one would link to GitHub). It carries the annotated tag `v1.0.0`, from which MinVer gives `AssemblyInformationalVersion` `1.0.0+b7859b9...`, app version `1.0.0` and image tag `1.0.0`. Two commits later, at `ch21-s09`, the build is `1.0.1-alpha.0.2`.
+**The release PR.** `0aa829a` is what merging release-please's PR would commit: `CHANGELOG.md` with a `## 1.0.0 (2026-11-05)` section listing `* **charging:** idle fee cap per tariff` with a short commit hash, and the manifest moved from `0.9.0` to `1.0.0`. It follows release-please's layout but was written by hand (a real one would link to GitHub). It carries the annotated tag `v1.0.0`, from which MinVer gives `AssemblyInformationalVersion` `1.0.0+0aa829a...`, app version `1.0.0` and image tag `1.0.0`. Two commits later, at `ch21-s09`, the build is `1.0.1-alpha.0.2`.
 
-**The deploy commit.** `e074715` changes the four `newTag` lines of the prod overlay from `0.9.0` to `1.0.0`, the edit `kustomize edit set image` makes. Deployment is now a reviewed commit, and a rollback is that commit reverted. Applying it starts the release's migrator job and rolls the nodes and the gateways one pod at a time.
+**The deploy commit.** `4591cf5` changes the four `newTag` lines of the prod overlay from `0.9.0` to `1.0.0`, the edit `kustomize edit set image` makes. Deployment is now a reviewed commit, and a rollback is that commit reverted. Applying it starts the release's migrator job and rolls the nodes and the gateways one pod at a time.
 
 **Watching it.** The rollout follows the runbook's "Watch" table (section 21.7) with the dashboards of section 18.7 open, and its stop criteria are concrete: a member Unreachable for more than 20 s, a new pod not ready after three minutes, p99 command latency above 2 s for a minute, a `SerializationException` for a message 0.9.0 already had, or gateway connections not back within two minutes. Any of them means `kubectl rollout undo` for the node and gateway deployments, followed by a revert of the deploy commit so that the overlay says what is running.
 
@@ -934,23 +938,27 @@ Rolling back is mechanically safe: a 0.9.0 node reads a tariff that has a cap, b
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff from `ch21-s08` is `20 files changed, 109 insertions(+), 25 deletions(-)` over four commits. At `v1.0.0` the publish prints `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0.0-rc.3'.`, and at `ch21-s09` the run reports 2,664 tests passing.
+> The diff from `ch21-s08` is `20 files changed, 109 insertions(+), 25 deletions(-)` over four commits. At `v1.0.0` the publish prints `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0'.`, and at `ch21-s09` the run reports 2,664 tests passing.
 
 ## 21.10 Upgrading the platform: Akka.NET 1.5 to 1.6
 
-### One line, and what it must not change
+### Three lines, and what they must not change
 
-At the time of writing (November 2026), Akka.NET 1.6 is in beta, and the sample's `main` stays on 1.5.73. The upgrade lives on the branch `upgrade/akka-1.6`, created from `ch21-s09`, at tag `ch21-s10`. Because every `Akka.*` package takes its version from one property, the upgrade itself is one line:
+At the time of writing (December 2026), Akka.NET 1.6 is in beta: 1.6.0 has not shipped, and the newest prerelease is 1.6.0-beta8. The sample's `main` stays on 1.5.76. The upgrade lives on the branch `upgrade/akka-1.6`, created from `ch21-s09`, at tag `ch21-s10`. Every `Akka.*` package takes its version from one of three properties: one for the core, and one each for Akka.Persistence.Sql and Akka.Management, which ship on their own schedules and are still at 1.5.73. For 1.6 all three move together, so the upgrade itself is three lines:
 
 ```diff
 # git diff ch21-s09 ch21-s10 -- Directory.Packages.props
--    <AkkaVersion>1.5.73</AkkaVersion>
+-    <AkkaVersion>1.5.76</AkkaVersion>
+-    <AkkaPersistenceSqlVersion>1.5.73</AkkaPersistenceSqlVersion>
+-    <AkkaManagementVersion>1.5.73</AkkaManagementVersion>
 +    <AkkaVersion>1.6.0-beta5</AkkaVersion>
++    <AkkaPersistenceSqlVersion>1.6.0-beta5</AkkaPersistenceSqlVersion>
++    <AkkaManagementVersion>1.6.0-beta5</AkkaManagementVersion>
 ```
 
-1.6 targets `net10.0`, which a `net11.0` project loads. With nothing else changed, the solution built without a warning and all 2,664 tests passed on 1.6.0-beta5. That is necessary, not sufficient: tests run one version at a time, and a rolling upgrade runs two, then perhaps rolls back. The work is making sure the line changes nothing on the journal, the wire or shard placement.
+1.6 targets `net10.0`, which a `net11.0` project loads. With nothing else changed, the solution built without a warning and all 2,664 tests passed on 1.6.0-beta5. That is necessary, not sufficient: tests run one version at a time, and a rolling upgrade runs two, then perhaps rolls back. The work is making sure the lines change nothing on the journal, the wire or shard placement.
 
-> **Version note:** 1.6.0-beta5 [shipped on 2026-11-04](https://www.nuget.org/packages/Akka/1.6.0-beta5). Re-run this branch's tests against every later 1.6 build before merging; a beta may still change its defaults and its APIs.
+> **Version note:** 1.6.0-beta5 [shipped on 2026-11-04](https://www.nuget.org/packages/Akka/1.6.0-beta5), and the branch stays on it. Re-run this branch's tests against every later 1.6 build before merging; a beta may still change its defaults and its APIs. [1.6.0-beta6](https://github.com/akkadotnet/akka.net/releases/tag/1.6.0-beta6) already did: sharding's `state-store-mode` now defaults to `ddata`, and with remember-entities on, the store follows `remember-entities-store` ([#8905](https://github.com/akkadotnet/akka.net/pull/8905)). Ohmline sets both explicitly (sections 12.2 and 15.3), so the change passes it by, which is what pinning a default buys.
 
 ### Pinning what 1.6 would decide for you
 
@@ -986,7 +994,7 @@ The pins must also *define* the two serializers, because 1.6's HOCON no longer d
 
 The TestKit's `IAsyncLifetime` change ([#8545](https://github.com/akkadotnet/akka.net/pull/8545)) needed nothing: it was [backported to 1.5.72](https://github.com/akkadotnet/akka.net/blob/v1.5/RELEASE_NOTES.md), and no test class in the sample declares its own `InitializeAsync` or `DisposeAsync`. 64-bit system UIDs stay off until no 1.5 node is left. The new **Artery** transport (`akka://`, port 25520) is experimental and [not wire-compatible with classic remoting](https://github.com/akkadotnet/akka.net/blob/dev/RELEASE_NOTES.md) (1.6.0-beta1 release notes), so switching transports is never a rolling update: it is ADR 0016's MAJOR, deployed through the cut-over of section 21.8.
 
-### Union fields with Akka.Serialization.V2
+### Unions and closed hierarchies with Akka.Serialization.V2
 
 1.6 also brings `Akka.Serialization.V2`, a source-generated MessagePack serializer. Unlike 1.5's default serializer, which section 3.9 showed silently emptying a union, it round-trips a C# 15 union *as a field*. The learning project `learn/Ch21.SerializationV2.Tests` shows it:
 
@@ -1006,7 +1014,33 @@ public sealed partial class AuthorizationSerializer : AkkaSerializer
 }
 ```
 
-The manifest and field indexes are the wire contract; the id comes from Ohmline's reserved range (9105 to 9199). `UnionFieldTests` round-trips both cases. The journal does not move to V2: a new serializer for a persisted type means a new id for new rows and the old one kept for old rows for ever (section 20.1). `docs/upgrade-akka-1.6.md` lays out the rollout: the bump with the pins as an ordinary rolling release, each 1.6 default adopted later in a release of its own, and Artery never part of it.
+The manifest and field indexes are the wire contract; the id comes from Ohmline's reserved range (9105 to 9199). `UnionFieldTests` round-trips both cases.
+
+V2 also understands the construct ADR 0003 chose for messages, the closed hierarchy. Its generator knows C# 15's `closed` modifier, so a field typed as a closed base is written as a union over that hierarchy's leaves, each under its own manifest. Two of its rules shape the types. The serializer's protocol type must be an interface (`AKKASG033`), and each leaf is rebuilt from its own constructor, so every `[AkkaField]` belongs to the leaf. Section 3.4's positional `ChargerCommand(string ChargePointId)` fails that second rule with `AKKASG026`; the base declares the shared member abstract instead:
+
+```csharp
+// File: learn/Ch21.SerializationV2.Tests/ChargerCommands.cs @ ch21-s10
+public closed record ChargerCommand : IChargerMessage
+{
+    public abstract string ChargePointId { get; init; }
+}
+// ...
+[AkkaSerializable(Manifest = "learn.remote-stop.v1")]
+public sealed record RemoteStop(
+    [property: AkkaField(0)] string ChargePointId,
+    [property: AkkaField(1)] string SessionId) : ChargerCommand;
+// ...
+[AkkaSerializable(Manifest = "learn.command-sent.v1")]
+public sealed record CommandSent(
+    [property: AkkaField(0)] string CorrelationId,
+    [property: AkkaField(1)] ChargerCommand Command) : IChargerMessage;
+```
+
+`ClosedHierarchyTests` sends each leaf held as a `ChargerCommand` and finds it written under its own manifest and read back equal; `CommandSent` brings its `RemoteStop` or `Reset` back as the same leaf. Both constructs ADR 0003 weighed now cross the wire as fields, which is what it asked to revisit.
+
+> **Version note:** on 1.6.0-beta5 a union cannot be the message itself: `[AkkaSerializable]` on a union stops the build with `AKKASG051`, and a union not bound to V2 still goes to the default serializer and arrives empty, as in section 3.9. [1.6.0-beta6](https://github.com/akkadotnet/akka.net/pull/8908) accepts a top-level union under its own manifest. The house rule against telling a union stays until this branch moves to such a build and a test shows it.
+
+The journal does not move to V2: a new serializer for a persisted type means a new id for new rows and the old one kept for old rows for ever (section 20.1). `docs/upgrade-akka-1.6.md` lays out the rollout: the bump with the pins as an ordinary rolling release, each 1.6 default adopted later in a release of its own, and Artery never part of it.
 
 > **Try it**
 >
@@ -1016,7 +1050,7 @@ The manifest and field indexes are the wire contract; the id comes from Ohmline'
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> Without lock files the diff ends `9 files changed, 308 insertions(+), 1 deletion(-)`; with its 40 lock files, `49 files changed, 5971 insertions(+), 4290 deletions(-)`. The run reports 2,676 tests passing on 1.6.0-beta5: the 2,664 of `ch21-s09` plus `UpgradePinTests` and `UnionFieldTests`.
+> Without lock files the diff ends `12 files changed, 447 insertions(+), 4 deletions(-)`; with its 40 lock files, `52 files changed, 6110 insertions(+), 4293 deletions(-)`. The run reports 2,680 tests passing on 1.6.0-beta5: the 2,664 of `ch21-s09` plus `UpgradePinTests`, `UnionFieldTests` and `ClosedHierarchyTests`.
 
 ## Summary
 

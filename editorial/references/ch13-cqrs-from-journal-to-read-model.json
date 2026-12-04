@@ -296,5 +296,19 @@
   "verification": "Fetched README via raw.githubusercontent.com at dev and 1.5.73; gh api confirms the repo and latest release 1.5.73",
   "evidence": "\"# Tuning Akka.Persistence.Query for Low-Latency Projections\"; \"journal-tags.sql - Tag table for `TagMode.TagTable`\"",
   "action": "linked"
+ },
+ {
+  "id": "ch13-cqrs-from-journal-to-read-model-22",
+  "section": "13.3 Polling, and where lag comes from (Version note)",
+  "kind": "claim",
+  "text": "Since 1.5.74, and in 1.6, `Dispose` on the shared materializer is ignored, and the system still shuts it down when it terminates.",
+  "author": "Akka.NET project",
+  "title": "Akka.NET v1.5.74 release notes (PR #8886)",
+  "edition": "1.5.74, 2026-11-05",
+  "url": "https://github.com/akkadotnet/akka.net/releases/tag/1.5.74",
+  "locator": "section \"Akka.Streams\", \"Ignore `Dispose()` on the ActorSystem's shared default materializer\"",
+  "verification": "gh release view 1.5.74, 2026-12-03; the sample's helper in ReadJournalTourTests.cs at ch13-s03 read with git show",
+  "evidence": "\"`system.Materializer()` and `ActorMaterializer.Create(system)` with no custom settings return one materializer that the `ActorSystem` owns. Disposing it, for example in a `using` block, ... shut it down for every caller until the system restarted. `Dispose()` on that shared instance is now ignored. The `ActorSystem` still shuts it down on termination\"",
+  "action": "linked"
  }
 ]

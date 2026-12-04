@@ -37,7 +37,7 @@ ADR 0014, added at tag `ch19-s01`, records the decision and five facts behind it
 2. **Version skew.** Apps stay on old builds for months. An aggregate in the app would tie the domain's releases to the slowest app store; a contract can grow additively, an aggregate's rules cannot.
 3. **The phone sees projections, not event streams.** Its read models are shaped for screens (section 14.6). An aggregate there would be empty, or would need an event history holding other drivers' sessions.
 4. **A different consistency model.** On the server an aggregate decides at once and alone (ADR 0001); on the phone everything is provisional until the server accepts it, and a copy that pretends to decide produces "it said yes, and then it wasn't" bugs.
-5. **Trimming and packaging.** Everything the app references must survive trimming and ahead-of-time compilation, and section 19.10 shows that Akka.NET 1.5.73 does not.
+5. **Trimming and packaging.** Everything the app references must survive trimming and ahead-of-time compilation, and section 19.10 shows that Akka.NET 1.5 does not.
 
 ### The Driver App as a bounded context
 
@@ -333,7 +333,7 @@ error NETSDK1208: The target platform identifier android was not recognized. ...
 
 `tools/verify-tags.sh` builds the mobile solution at every tag that has it, and stops early if `ANDROID_HOME` or `JAVA_HOME` is unset, unless `OHMLINE_SKIP_MOBILE=1`. `MobileTests` enforce ADR 0014 from the phone's side: the core references no Ohmline assembly but the client contracts and no Akka.NET, MAUI or ASP.NET Core server assembly, and no mobile project references an `Akka` package.
 
-> **Version note:** MAUI 11 is at `11.0.0-rc.2.26505.5`; the RC3 SDK's workload set ships MAUI rc.2, and there is no MAUI rc.3. The build proves only that the head compiles and packages an APK. The sample has not been run on an emulator or a device, and iOS and Mac Catalyst were not built.
+> **Version note:** the head builds with MAUI 11.0.0, the `$(MauiVersion)` of the .NET 11 SDK's workload set 11.0.100.1 (.NET for Android 37.2.31). MAUI 11.0.10 has since shipped as a NuGet-only update; the sample follows the workload. The build proves only that the head compiles and packages an APK. The sample has not been run on an emulator or a device, and iOS and Mac Catalyst were not built.
 
 > **Try it**
 >
@@ -460,7 +460,7 @@ $ dotnet build tests/Ohmline.Mobile.Core.Tests -p:DefineConstants=DEMO_COMPILE_E
 
 `RejectionText.For` is the app's half of the ACL for refusals: a switch from each `RejectionCodes` constant to a sentence, such as `already-ended` to "This charge has already ended.", with a discard arm for codes a newer server may send, as section 19.2's rules require. `RejectionTextTests` check that every code in `RejectionCodes.All` has its own sentence and that `"stale"`, an empty string and `null` get the fallback. At this tag the view model still sends directly through `ChargingApiClient`; section 19.6 replaces that.
 
-> **Version note:** `mobile/Directory.Build.props` sets `EnableMauiIncrementalHotReload` to `false`. MAUI 11 rc.2's XAML incremental hot reload generator fails with `error CS0200: Property or indexer 'ShellItem.Items' cannot be assigned to` in `AppShell.xaml.uc.xsg.cs` when the compiler server has already built a different `AppShell.xaml` at the same path, which is what checking out another tag does. Classic XAML hot reload still works. Re-check the setting when you move to a later MAUI release.
+> **Version note:** `mobile/Directory.Build.props` sets `EnableMauiIncrementalHotReload` to `false`. MAUI 11 rc.2's XAML incremental hot reload generator failed with `error CS0200: Property or indexer 'ShellItem.Items' cannot be assigned to` in `AppShell.xaml.uc.xsg.cs` when the compiler server had already built a different `AppShell.xaml` at the same path, which is what checking out another tag does. No release note for MAUI 11.0.0 or 11.0.10 says it is fixed, so the setting stays. Classic XAML hot reload still works. Re-check the setting when you move to a later MAUI release.
 
 > **Try it**
 >
@@ -479,7 +479,7 @@ $ dotnet build tests/Ohmline.Mobile.Core.Tests -p:DefineConstants=DEMO_COMPILE_E
 
 Two floors underground the driver taps *Start charging*, pockets the phone, and Android, short of memory, kills the app in the background. [The MAUI documentation](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/app-lifecycle#cross-platform-lifecycle-events) warns that after `Window.Stopped` there is no guarantee an app will resume, because the operating system may terminate it ("App lifecycle", section "Cross-platform lifecycle events"). A request in flight or a retry timer held in memory is gone.
 
-The answer is section 16.3's outbox, turned around. Billing's outbox makes a fact durable before telling anyone; **the app's outbox** makes the driver's *intent* durable before any network call, and sending becomes a separate job that can happen now, in an hour, or after a restart. Tag `ch19-s06` adds `Microsoft.Data.Sqlite` 10.0.14, the repo's single CPM version, to the core library, and `SqliteOutbox` with one table, `outbox(command_id TEXT PRIMARY KEY, kind, aggregate_key, payload, created_utc, attempts, status, version, code, reason, trace_parent)`, in WAL mode so screens can read while the dispatcher writes:
+The answer is section 16.3's outbox, turned around. Billing's outbox makes a fact durable before telling anyone; **the app's outbox** makes the driver's *intent* durable before any network call, and sending becomes a separate job that can happen now, in an hour, or after a restart. Tag `ch19-s06` adds `Microsoft.Data.Sqlite` 11.0.0, the repo's single CPM version, to the core library, and `SqliteOutbox` with one table, `outbox(command_id TEXT PRIMARY KEY, kind, aggregate_key, payload, created_utc, attempts, status, version, code, reason, trace_parent)`, in WAL mode so screens can read while the dispatcher writes:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Outbox/SqliteOutbox.cs @ ch19-s06
@@ -879,7 +879,7 @@ The dispatcher has the actor's shape, which raises the question of running Akka.
 | 1.6.0-beta5 | Full trimming | Yes |
 | 1.6.0-beta5 | NativeAOT | Yes |
 
-Under full trimming and NativeAOT, 1.5.73 fails inside `ActorSystem.Create` when System.Configuration cannot initialize; issue [akkadotnet/akka.net#5153](https://github.com/akkadotnet/akka.net/issues/5153) has reported the same error under Xamarin since 2021. MAUI's default partial trimming keeps Akka.NET whole and it runs, but an app that opts into full trimming or NativeAOT, an option on Apple platforms and experimental on Android in .NET 11, cannot use it. None of this was run on a device, and iOS's own runtime was not tried.
+Under full trimming and NativeAOT, 1.5.73 fails inside `ActorSystem.Create` when System.Configuration cannot initialize; issue [akkadotnet/akka.net#5153](https://github.com/akkadotnet/akka.net/issues/5153) has reported the same error under Xamarin since 2021. MAUI's default partial trimming keeps Akka.NET whole and it runs, but an app that opts into full trimming or NativeAOT, an option on Apple platforms and experimental on Android in .NET 11, cannot use it. None of this was run on a device, and iOS's own runtime was not tried. The sample now pins 1.5.76, which was not measured; its [release notes](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76) state that "AOT is not supported on Akka.NET 1.5".
 
 Other costs add up. Akka.Hosting relies on hosted services that MAUI never starts ([dotnet/maui#2244](https://github.com/dotnet/maui/issues/2244)), so `AddAkka` is unavailable; MAUI support for 1.6 is a draft pull request, [akkadotnet/akka.net#8790](https://github.com/akkadotnet/akka.net/pull/8790). Akka.NET 1.5.73 adds about 2.4 MB of assemblies and a scheduler that ticks every 10 ms. And a backgrounded process may be killed at any time, so actor state would have to be rebuilt from local storage on every resume, the work the outbox already does.
 
@@ -904,7 +904,7 @@ Ohmline's driver commands are not that case. "One session per connector" and "th
 - Writing the command to SQLite before any network call makes intent survive a dead network and a killed process; one single-reader `Channel` drains it in order, stopping at the first transient failure.
 - The phone's read models are a disposable cache kept newest by aggregate version; pushes are pulled again after every reconnect, and a pending overlay stays until the cached card reaches the accepted version.
 - A trace can start at the tap: store its `traceparent` with the command, and parent or link every send to it.
-- Akka.NET 1.5.73 does not survive full trimming or NativeAOT and cannot be hosted in MAUI; on phones, keep the actor's shape and leave the framework on the server, unless the device must make decisions of its own that stand.
+- Akka.NET 1.5 does not survive full trimming or NativeAOT and cannot be hosted in MAUI; on phones, keep the actor's shape and leave the framework on the server, unless the device must make decisions of its own that stand.
 
 ## DDD canon covered
 
