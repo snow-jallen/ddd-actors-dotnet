@@ -940,3 +940,104 @@ and no worktree was left behind. Totals match the book: 2,599 / 2,613 / 2,613 / 
   **Status: RESOLVED in the book**: 12.4's Try-it now says "four tests from main fail".
 - **`ch18-s01` tag annotation** read `ch18-s01: ...` unlike every other tag. **Status: RESOLVED**:
   re-created as `18.1 Domain metrics with a cardinality budget`, as Appendix C already showed.
+
+## Reader feedback (2026-11-16): Akka.NET maintainer review of chapters 2 and 3
+
+- **Akka.Reminders (suggested for 2.7 or after sharding).** 1.5.75 (released 2026-11-16) makes
+  `Akka.Reminders` an official module. **Status: RESOLVED in the book**: 2.7 now says where
+  `IWithTimers` stops (timers die with the incarnation) and points to 15.3, which gains the
+  sidebar "Akka.Reminders, a wake-up that outlives the actor" (prose only, no sample code: the
+  sample stays on timers plus remember-entities). Chapter 15 Further reading and the references
+  ledger list the README and failure-modes design doc.
+- **Akka.NET 1.6 source-generated serializers handle closed hierarchies and unions.** The book
+  showed only a union *field* on V2. **Status: RESOLVED** by amending `ch21-s10` on
+  `upgrade/akka-1.6` (tag re-pointed, f327ccf): `ChargerCommands.cs` and `ClosedHierarchyTests`
+  (4 tests) round-trip a `closed record` leaf held as its base and a field typed as the base;
+  `docs/upgrade-akka-1.6.md` and ADR 0003's revisit note updated. 3.9's version note and 21.10
+  rewritten; 21.10's Try-it is now `12 files changed, 442 insertions(+), 2 deletions(-)`
+  (`52 files … 6105 insertions(+), 4291 deletions(-)` with lock files) and 2,680 tests.
+  - Found while verifying: V2 requires an interface protocol type (AKKASG033) and every
+    `[AkkaField]` on the leaf's own constructor (AKKASG026), so section 3.4's positional
+    `ChargerCommand(string ChargePointId)` does not work as-is; 21.10 says so.
+  - beta5 refuses a top-level union (AKKASG051); beta6 accepts one (akkadotnet/akka.net#8908).
+    Checked by hand on 1.6.0-beta7: a top-level union round-trips. **Open:** bump the branch to
+    a later beta, then reconsider ADR 0003's "never tell a union".
+  - **Upstream bug seen on 1.6.0-beta7 (not reported yet):** when a serializer's protocol holds a
+    top-level union *and* its case types, and nothing else, the generated
+    `Deserialize` is `manifest switch { … => ReadRfidCard(...), … => ReadToldAuthorization(...) }`
+    with no `(object)` casts. C# 15's implicit case-to-union conversion makes the union the
+    switch's natural type, so a bare `RfidCard` deserializes as `ToldAuthorization`. Adding any
+    unrelated message to the protocol hides it.
+- **Verification.** `learn/Ch21.SerializationV2.Tests` 7/7 at the new tag. The full suite was
+  stopped on jfw16f after 30 of 35 projects (2,448 passed, 0 failed): the five Testcontainers
+  projects hang under rootless podman. 2,680 = 2,676 (final-report run) + 4 new tests in a
+  project that references nothing in `src/`. **Open:** one green full run of `ch21-s10` where
+  Testcontainers works.
+- 2.9 (Akka.Hosting first) and 2.8 (PipeTo vs await) were praise; Chapter 2 Further reading now
+  lists Petabridge's Akka.NET Bootcamp.
+
+## GA edition (2026-12-03): .NET 11 GA, Akka.NET 1.5.76, Aspire 17
+
+The author chose to rewrite the sample's whole history. `editorial/ga-update-brief.md` is the
+fact sheet; the version table is in Appendix A.
+
+- **Sample history rewritten.** Every commit reachable from a branch or tag (188) was replayed
+  with the new pins and regenerated lock files, keeping messages, authors and dates. All 175
+  annotated tags were re-created with their tagger and date, and all branches were moved. Backups:
+  `refs/backup/pre-ga/{heads,tags}/*` in `sample/` and `editorial/cleanup/sample-before-ga.bundle`.
+  **Nothing is pushed yet:** publishing needs `git push --force` for the branches and
+  `git push --force --tags`.
+- **What moved:**
+  - SDK `11.0.100-rc.3.26522.148` → `11.0.100` (`allowPrerelease: false`).
+  - Akka.NET core → 1.5.76. Persistence.Sql and Management have no newer 1.5 release, so they stay
+    at 1.5.73 under properties of their own; the "one-line upgrade" claim is gone everywhere.
+  - Aspire 13.6.4 → 17.0.1: the AppHost is a `Microsoft.NET.Sdk` project using
+    `AddDotnetProject(name, path, o => o.ExcludeLaunchProfile = true)`.
+  - OpenTelemetry 1.21.0, Microsoft.Extensions.* 11.0.1, Npgsql 11.0.0, Microsoft.Data.Sqlite
+    11.0.0, xunit.v3 4.0.3, Testcontainers 4.17.0, CsCheck 5.0.2, MAUI 11.0.0 (workload set
+    11.0.100.1), base image `aspnet:11.0`.
+- **Behaviour change found: rejected persists (section 11.6).** Since 1.5.75 (PR #8950) Akka.NET
+  no longer runs `PersistAll`'s completion callback after a rejection. The sample's answer-once
+  rule was already right; 11.6, Exercise 6, the `OnPersistRejected` doc comment in
+  `DeciderActor.cs` and ADR 0008 now describe 1.5.76 and name the 1.5.57–1.5.74 defect as history.
+  The comment and ADR fix (plus ADR 0013's "release candidate" criterion and the TallyPay
+  `Http.Resilience 10.11` comment) went in as a second, text-only pass over the GA history: each
+  rewritten commit differs from the first pass only in those four files, by the same lines.
+- **PostgreSQL 17 → 19** (19.0 released 2026-11-19), as a third blob-only pass: the AppHost's
+  `WithImageTag("19")`, Testcontainers `postgres:19-alpine` in six fixtures, and "PostgreSQL 19" in
+  comments, ADR 0010, the backup runbook and the tag table (87 commits; every changed line is one
+  of those three swaps). Nothing in PostgreSQL 19's incompatibilities touches the sample, and no
+  data volume is mounted, so PostgreSQL 18's new data directory does not matter. `main` on 19:
+  2,664/2,664, Aspire system test included. The book's "PostgreSQL 17.11" output line in 12.10 now
+  says only "PostgreSQL 19" (the rows are data; the minor version was not re-observed).
+  The 12.10 topology diagram's `postgres 17: ohmline` node, missed by the first sweep (lower-case
+  "postgres"), now reads `postgres 19: ohmline`. The editorial code notes and research files keep
+  "PostgreSQL 17" where they record runs made against 17.
+- **New guidance reflected:** Akka.Reminders `UntilAcknowledged` (15.3); restarted nodes on a fixed
+  host and port (12.10, 21.7) and `down-self-when-quarantined-by-member` (21.6), both 1.5.76; the
+  1.5.74 shared-materializer `Dispose` change (13.3); 1.6.0-beta6's sharding store defaults
+  (21.10); OpenTelemetry 1.21.0 enabling sources from configuration but not disabling them (18.6,
+  ADR 0013 half met); ASP.NET Core 11's semconv tags on the request activity (17.2); the GA SDK's
+  `DOTNET_TEST_RUNNER`, `--timeout`, `--maximum-failed-tests` and `--xunit-version` (9.1);
+  `aspire update --self`, ASPIRE012/013 and Aspire's latest-only support policy (12.10).
+- **Book text:** every quoted `N files changed` line was recomputed against the new history (13
+  changed) and every `File: … @ tag` listing was re-checked (4 changed); both checks are clean.
+  `98-references.md` regenerated; `registry.py` gained the new sources and moved the Akka.NET
+  source links from 1.5.73 to 1.5.76 where the file is identical.
+- **Left as dated records, on purpose:** ADRs 0010, 0011, 0012 and 0014, `docs/journal-tour.md`,
+  `docs/persistence-choices.md` and the migrator scripts' headers name 1.5.73 for what was
+  measured or copied then (the DDL really is Akka.Persistence.Sql 1.5.73's). Chapter 19's trimming
+  table is the 1.5.73 measurement and says so.
+- **Verification on SDK 11.0.100** (`tools/verify-tags.sh`, rootless Podman, mobile head included):
+  `ch01-s02`..`ch12-s09` passed (or skipped, Chapter 1) on the first GA pass, which later passes
+  leave unchanged apart from comments. Every tag from `ch12-s10` to `ch21-s10` (79, including
+  `upgrade/akka-1.6`) passed again on PostgreSQL 19 after the third pass, on 2026-12-04. Side
+  branches, compared with their pre-GA runs by failing-test names: all 11 identical. The five that
+  the third pass changed (`wrong/ch13-s04`, `wrong/ch16-s01`, `wrong/ch18-s01`, `wrong/ch21-s02`,
+  `alt/ch20-s04`) were rerun on PostgreSQL 19; `wrong/ch12-s04-context-stop` and
+  `wrong/ch13-s04-offset-before-handler`, which had shown extra flaky failures at load average 50+
+  on the first pass, matched exactly on a quiet machine. 21.9's commit hashes name the third-pass
+  commits.
+- **Open:**
+  - The title page still reads "First edition · November 2026".
+  - The `CHANGELOG.md` hash (Still open item 5) is still `da32c99`; it should now be `50fc3ca`.

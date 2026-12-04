@@ -338,7 +338,7 @@ Solution folders in `Ohmline.slnx` follow the physical folders: `/learn/`, `/src
 | Serializer IDs | 9100 `TraceEnvelopeSerializer` (ch17-s04), 9101 `ChargingSerializer`, 9102 `SiteEnergySerializer`, 9103 `DriverAccountsSerializer`, 9104 `TariffsSerializer`; 9105–9199 reserved |
 | Manifest scheme (internal) | `{context}.{kebab-type-name}.v{N}`, where context is one of `charging`, `site-energy`, `accounts`, `tariffs`; snapshots `{context}.{aggregate}-snapshot.v{N}`; envelope `ohmline.trace-envelope.v1` |
 | Manifest/discriminator scheme (Published Language) | `ohmline.{context}.{kebab-type-name}.v{N}`, e.g. `ohmline.charging.session-completed.v1` |
-| Databases / schemas | Postgres 17 database `ohmline` (Akka.Persistence.Sql default journal/snapshot/tag tables in `public`; `read_models` schema); database `billing` (schema `billing`) |
+| Databases / schemas | Postgres 19 database `ohmline` (Akka.Persistence.Sql default journal/snapshot/tag tables in `public`; `read_models` schema); database `billing` (schema `billing`) |
 | ActivitySource / Meter names | `Ohmline.Charging`, `Ohmline.SiteEnergy`, `Ohmline.DriverAccounts`, `Ohmline.Tariffs`, `Ohmline.DeviceGateway`, `Ohmline.Billing`, `Ohmline.ActorShell`, `Ohmline.Mobile` (phone, ch19-s08) |
 | Metric names | `ohmline.{context}.{name}` (e.g. `ohmline.charging.energy.delivered`, unit `kWh`) |
 | Aspire resource / service names | `postgres`, `ohmline` (db), `billingdb`, `migrator`, `node`, `gateway`, `billing`, `fakepsp`, `fakegrid`, `simulator`, `mobile` (ch19-s08, only with `IncludeMobile=true`) |
@@ -361,8 +361,8 @@ Solution folders in `Ohmline.slnx` follow the physical folders: `/learn/`, `/src
 | Actor tests | Akka in-memory journal via Akka.Persistence.TestKit (`serialize-messages = on`) | `*.Actors.Tests`, `Ohmline.Node.Tests` |
 | Journal-tour and SQLite-backed actor tests (from ch10-s08) | Akka.Persistence.Sql, `ProviderName.SQLiteMS`, a temporary file per test, real serializers | `Ohmline.Charging.Actors.Tests` (`JournalTour/`, `PoisonEventTests`), `Ohmline.Charging.ReadModels.Tests` |
 | Local single node (ch10-s07 → ch12-s09) | Akka.Persistence.Sql, `ProviderName.SQLiteMS`, `Data Source=ohmline.db`, `autoInitialize: true` | `Ohmline.Node` in Development |
-| Local cluster (from ch12-s10) | Akka.Persistence.Sql, `ProviderName.PostgreSQL15`, Postgres 17 via Aspire, tag-table mode | AppHost |
-| Integration tests (from ch12-s11) | Postgres 17 via Testcontainers.PostgreSql | `Ohmline.IntegrationTests` |
+| Local cluster (from ch12-s10) | Akka.Persistence.Sql, `ProviderName.PostgreSQL15`, Postgres 19 via Aspire, tag-table mode | AppHost |
+| Integration tests (from ch12-s11) | Postgres 19 via Testcontainers.PostgreSql | `Ohmline.IntegrationTests` |
 | From ch20-s08 | as above but `autoInitialize: false`; schema applied by `Ohmline.Migrator` (DbUp); AppHost `WaitForCompletion(migrator)` | all hosts |
 | The phone (from ch19-s06) | **no journal and no snapshot store.** SQLite (`Microsoft.Data.Sqlite`, WAL) holds the command outbox and a disposable read-model cache | `Ohmline.Mobile.Core`, `Ohmline.Mobile.Core.Tests` (temporary files) |
 

@@ -117,7 +117,7 @@ The appendices cover:
 - **Every code listing comes from the repo.** All 400+ listings were checked against the sample at the tag the text names, and every quoted test count and `git diff --stat` line was re-checked against the final history.
 - **Every reference was checked against its source.** 640 quotations, attributed claims and further-reading items were confirmed against live sources, then re-checked independently. Books link to the publisher's page with a chapter reference, and page numbers appear only where they were confirmed.
 - **The sample is a real build.** It has 2,600+ tests, real PostgreSQL through Testcontainers and .NET Aspire, a multi-node cluster on your laptop, and a MAUI Android app that builds at every mobile tag.
-- **The tooling is current.** It uses .NET 11, C# 15, Akka.NET 1.5.73 (with an upgrade branch to 1.6), Akka.Hosting, Akka.Persistence.Sql, PostgreSQL 17, .NET Aspire 13.6, OpenTelemetry, xUnit v3 on Microsoft.Testing.Platform, and .NET MAUI.
+- **The tooling is current.** It uses the released .NET 11 SDK, C# 15, Akka.NET 1.5.76 (with an upgrade branch to the 1.6 betas), Akka.Hosting, Akka.Persistence.Sql, PostgreSQL 19, Aspire 17, OpenTelemetry 1.21, xUnit v3 on Microsoft.Testing.Platform, and .NET MAUI.
 
 ## Who it's for
 
@@ -125,6 +125,7 @@ You are a C# developer who has shipped web APIs, perhaps read part of Evans, and
 
 ## Read it
 
+- **See it first** on the [book's website](https://snow-jallen.github.io/ddd-actors-dotnet/), which animates six of the failures the book takes apart.
 - **Download** the PDF (800+ pages, with a clickable outline), the EPUB, or the single-page HTML from the [latest release](https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest). Every push to `main` also refreshes the [latest build](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/latest-build).
 - **Browse** the Markdown in [`book/`](book/) right here on GitHub, where the diagrams render inline.
 - **Follow along** with the sample: `git clone --recurse-submodules https://github.com/snow-jallen/ddd-actors-dotnet.git`.

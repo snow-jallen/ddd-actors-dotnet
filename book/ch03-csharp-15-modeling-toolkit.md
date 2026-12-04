@@ -23,13 +23,13 @@ The fix is not more care. It is a type whose cases the compiler knows, so that a
 
 ## 3.1 Learning tests: pinning down a language
 
-Every feature in this chapter is new or recent, and the SDK is a release candidate: `11.0.100-rc.3` at the time of writing (November 2026). Posts written against earlier previews describe behaviour that has since changed; one widely read Preview 7 post, Andrew Lock's ["The pain of serializing unions and closed class hierarchies with System.Text.Json"](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (section "InferClosedTypePolymorphism is great…sometimes"), reported that System.Text.Json failed on nested closed hierarchies, which works on RC3. The documentation is also thinner than the features, and some details, such as what a union's `ToString()` prints, are quicker to ask the compiler than to look up.
+Every feature in this chapter is new or recent: C# 15 shipped with .NET 11, SDK `11.0.100`, in November 2026. Posts written against the previews describe behaviour that has since changed; one widely read Preview 7 post, Andrew Lock's ["The pain of serializing unions and closed class hierarchies with System.Text.Json"](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (section "InferClosedTypePolymorphism is great…sometimes"), reported that System.Text.Json failed on nested closed hierarchies, which works on the released SDK. The documentation is also thinner than the features, and some details, such as what a union's `ToString()` prints, are quicker to ask the compiler than to look up. Libraries are moving as fast as the language: section 3.9 pins down what Akka.NET 1.5 does with unions on the wire, and its version note records what 1.6 changes.
 
-The tool for this is the *learning test*. Kent Beck catalogues it in [*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533) (2002; ch. 26, "Red Bar Patterns", "Learning Test", pp. 136–137): before you rely on an external package, write a test that shows your understanding of its API is correct. James Grenning's chapter on boundaries in Robert C. Martin's [*Clean Code*](https://www.pearson.com/en-us/subject-catalog/p/clean-code/P200000009088/9780132350884) (2008; ch. 8, "Boundaries", section "Learning Tests Are Better Than Free", p. 118) adds the economics: the tests cost what the exploration would have cost anyway, and when the package changes, a learning test fails before production code does. Here the "package" is the C# compiler and the .NET runtime. When GA ships and the SDK is re-pinned (Appendix A), this project runs first.
+The tool for this is the *learning test*. Kent Beck catalogues it in [*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533) (2002; ch. 26, "Red Bar Patterns", "Learning Test", pp. 136–137): before you rely on an external package, write a test that shows your understanding of its API is correct. James Grenning's chapter on boundaries in Robert C. Martin's [*Clean Code*](https://www.pearson.com/en-us/subject-catalog/p/clean-code/P200000009088/9780132350884) (2008; ch. 8, "Boundaries", section "Learning Tests Are Better Than Free", p. 118) adds the economics: the tests cost what the exploration would have cost anyway, and when the package changes, a learning test fails before production code does. Here the "package" is the C# compiler and the .NET runtime. When the sample moved from the release candidate (RC3) to the released SDK, this project ran first: every learning test passed and every compiler error it records was the same, so nothing in this chapter changed.
 
 ### The LanguageLab project
 
-Tag `ch03-s01` adds `learn/Ch03.LanguageLab.Tests` to the solution under `/learn/`. Like the Chapter 2 learning projects, it gets xUnit v3 and Shouldly from `learn/Directory.Build.props`. Its one package reference, `Microsoft.Extensions.TimeProvider.Testing` 10.11.0, brings its `PackageVersion` into `Directory.Packages.props` now, although section 3.8 is the first to use it. By the end of the chapter the project holds one test class per section:
+Tag `ch03-s01` adds `learn/Ch03.LanguageLab.Tests` to the solution under `/learn/`. Like the Chapter 2 learning projects, it gets xUnit v3 and Shouldly from `learn/Directory.Build.props`. Its one package reference, `Microsoft.Extensions.TimeProvider.Testing` 11.0.1, brings its `PackageVersion` into `Directory.Packages.props` now, although section 3.8 is the first to use it. By the end of the chapter the project holds one test class per section:
 
 | Test class | Section | Pins down |
 |---|---|---|
@@ -446,7 +446,7 @@ private static Result<string, StartError> Start(bool connectorBusy) =>
 
 `ResultCompileErrors.cs` keeps the wrong versions: the bare case, and `Result.Fail(new ConnectorBusy(1))`, which infers `E` as `ConnectorBusy`. Both give CS0029. `Unit` completes the picture: a `readonly record struct` with one value, printed as `()`, so `Result<Unit, E>` is an operation with nothing to return, and `Result.Ok()` produces it.
 
-> **Version note:** on the RC3 compiler, an explicit type argument for a method in a generic extension block must name the block's type parameters as well. `r.Map<string>(x => x.ToString())` fails with CS1061, while `r.Map<int, string, string>(...)` and the inferred `r.Map(x => x.ToString())` compile. The sample always lets the compiler infer.
+> **Version note:** on the .NET 11 compiler (SDK 11.0.100), an explicit type argument for a method in a generic extension block must name the block's type parameters as well. `r.Map<string>(x => x.ToString())` fails with CS1061, while `r.Map<int, string, string>(...)` and the inferred `r.Map(x => x.ToString())` compile. The sample always lets the compiler infer.
 
 The tag also adds `tests/Directory.Build.props`, which makes every project under `tests/` an xUnit v3 executable with Shouldly, as `learn/Directory.Build.props` does for learning projects.
 
@@ -695,7 +695,7 @@ public static class GuidV7
 
 ## 3.9 Serialization reality check: unions and closed records on the wire and in the mailbox
 
-Ohmline's values will not stay in one process: commands cross a cluster, events stay in a journal for years, and integration events go out as JSON. Before section 10.3 writes a serializer, tag `ch03-s09` tests what System.Text.Json and Akka.NET 1.5.73 do with the two constructs.
+Ohmline's values will not stay in one process: commands cross a cluster, events stay in a journal for years, and integration events go out as JSON. Before section 10.3 writes a serializer, tag `ch03-s09` tests what System.Text.Json and Akka.NET 1.5.76 do with the two constructs.
 
 ### System.Text.Json
 
@@ -776,7 +776,7 @@ The tag also adds `docs/house-style.md`, which collects this chapter's rules, ea
   `Receive<ConnectorStatus>` does. Send the case, `.Value`, through a typed `Send` (section 10.2).
 ```
 
-> **Version note:** these results are for Akka.NET 1.5.73 and .NET 11 RC3. Akka.NET 1.6.0-beta5's `Akka.Serialization.V2` round-trips union fields, and ADR 0003 names it as a reason to revisit the decision; section 21.10 covers the upgrade.
+> **Version note:** these results are for Akka.NET 1.5.76 and .NET 11 (SDK 11.0.100), and Akka.NET 1.6 changes the Akka.NET half of them. Its compile-time, source-generated serializer, `Akka.Serialization.V2`, round-trips closed hierarchies (a leaf sent as its base, and a field typed as the base) and a union held *as a field*; the sample's `upgrade/akka-1.6` branch tests both on 1.6.0-beta5 (section 21.10). From 1.6.0-beta6 it also accepts a union as the message itself ([akkadotnet/akka.net#8908](https://github.com/akkadotnet/akka.net/pull/8908)). The rule above holds for 1.5, and ADR 0003 names V2 as the reason to revisit it.
 
 > **Try it**
 >
@@ -820,4 +820,4 @@ Value Objects (smart constructors, unions); Invariants; Supple design: Closure o
 - Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018), chapters "Understanding Types", "Integrity and Consistency in the Domain" and "Implementation: Working with Errors". Choice types, constrained types and errors as values, the ideas C# 15 makes idiomatic.
 - Eric Evans, [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015), "Value Objects" (p. 12) and "Closure of Operations" (p. 24). Value objects and Closure of Operations in Evans's own words.
 - Kent Beck, [*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533) (Addison-Wesley, 2002), ch. 26 "Red Bar Patterns", pp. 136–137. The Learning Test pattern.
-- Andrew Lock, [*The pain of serializing unions and closed class hierarchies with System.Text.Json*](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (2026). Preview-era problems to compare with RC3.
+- Andrew Lock, [*The pain of serializing unions and closed class hierarchies with System.Text.Json*](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (2026). Preview-era problems to compare with the released .NET 11.

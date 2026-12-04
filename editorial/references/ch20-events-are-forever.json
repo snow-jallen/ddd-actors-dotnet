@@ -62,13 +62,13 @@
   "text": "An IReadEventAdapter returns an IEventSequence of zero or more events: EventSequence.Single for one event, EventSequence.Create for several, and EventSequence.Empty for none (Akka.NET documentation, \"Event Adapters\", which shows FromJournal on IEventAdapter; IReadEventAdapter is in EventAdapters.cs and Create in the EventSequence source).",
   "author": "Akka.NET project",
   "title": "Event Adapters (docs); EventSequences.cs and EventAdapters.cs (source)",
-  "edition": "docs current; source at tag 1.5.73",
-  "url": "https://getakka.net/articles/persistence/event-adapters.html ; https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Journal/EventAdapters.cs#L75 ; https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Journal/EventSequences.cs#L176-L212",
+  "edition": "docs current; source at tag 1.5.76",
+  "url": "https://getakka.net/articles/persistence/event-adapters.html ; https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Journal/EventAdapters.cs#L75 ; https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Journal/EventSequences.cs#L176-L212",
   "locator": "docs page \"Event Adapters\"; EventSequences.cs lines 176-212; EventAdapters.cs line 75 (IReadEventAdapter)",
-  "verification": "Re-verified 2026-11-06 against the live source (curl + pdftotext/grep, or browser). EventAdapters.cs line 75: \"public interface IReadEventAdapter\"; the docs page shows FromJournal on IEventAdapter.",
+  "verification": "Re-verified 2026-11-06 against the live source (curl + pdftotext/grep, or browser). EventAdapters.cs line 75: \"public interface IReadEventAdapter\"; the docs page shows FromJournal on IEventAdapter. 2026-12-03: links moved to tag 1.5.76; EventAdapters.cs, EventSequences.cs fetched at 1.5.76 with curl, identical to 1.5.73 (line 75 and lines 176-212 unchanged).",
   "evidence": "Docs: \"Since each adapter may return from 0 to n adapted events (called as EventSequence ) ... Other adapters which do not have anything to contribute during this adaptation simply return EventSequence.Empty . The adapted events are then delivered in-order to the PersistentActor during replay.\" Source: \"public static IEventSequence Create(params object[] events)\"; \"public interface IReadEventAdapter\"",
   "action": "wording-corrected",
-  "notes": "2026-11-06: text field regenerated from the current book wording."
+  "notes": "2026-11-06: text field regenerated from the current book wording. 2026-12-03: GA update (sample moved to Akka.NET 1.5.76)."
  },
  {
   "id": "ch20-events-are-forever-06",
@@ -105,26 +105,28 @@
   "text": "Akka.NET's snapshot-is-optional does that, and section 11.2 told you to keep it off, because it is unsafe once events are deleted (its own comment: \"Don't set to true if events are deleted\")",
   "author": "Akka.NET project",
   "title": "persistence.conf (reference configuration)",
-  "edition": "tag 1.5.73",
-  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L194-L200",
+  "edition": "tag 1.5.76",
+  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L194-L200",
   "locator": "persistence.conf lines 194-200",
-  "verification": "Fetched raw file at tag 1.5.73 with curl.",
+  "verification": "Fetched raw file at tag 1.5.73 with curl; 2026-12-03 fetched at 1.5.76, identical (lines 194-200 unchanged).",
   "evidence": "\"# When snapshot loading fails it will instead # recover by replaying all events. # Don't set to true if events are deleted because that would # result in wrong recovered state if snapshot load fails. snapshot-is-optional = false\"",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03: GA update (sample moved to Akka.NET 1.5.76)."
  },
  {
   "id": "ch20-events-are-forever-09",
   "section": "20.6 (Version note)",
   "kind": "claim",
-  "text": "Akka.NET 1.5.73 logs the skipped snapshot at INFO, not WARNING ... Akka.Hosting 1.5.73 has no option for snapshot-is-optional; it is set in HOCON only.",
+  "text": "Akka.NET 1.5.76 logs the skipped snapshot at INFO, not WARNING ... Neither Akka.Persistence.Hosting 1.5.76 nor Akka.Persistence.Sql.Hosting 1.5.73 has an option for snapshot-is-optional; it is set in HOCON only.",
   "author": "Akka.NET project",
-  "title": "Eventsourced.Recovery.cs; Akka.Persistence.Hosting / Akka.Persistence.Sql.Hosting 1.5.73 packages",
-  "edition": "1.5.73",
-  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/Eventsourced.Recovery.cs#L133",
+  "title": "Eventsourced.Recovery.cs; Akka.Persistence.Hosting 1.5.76 / Akka.Persistence.Sql.Hosting 1.5.73 packages",
+  "edition": "1.5.76 (core, Akka.Persistence.Hosting); 1.5.73 (Akka.Persistence.Sql.Hosting)",
+  "url": "https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Eventsourced.Recovery.cs#L133",
   "locator": "Eventsourced.Recovery.cs line 133",
-  "verification": "Fetched source at tag 1.5.73 with curl. For the Hosting claim, downloaded akka.persistence.hosting 1.5.73 and akka.persistence.sql.hosting 1.5.73 nupkgs from nuget.org and searched the assemblies (UTF-8 and UTF-16) for 'snapshot-is-optional' / 'IsOptional': not present.",
+  "verification": "Fetched source at tag 1.5.73 with curl. For the Hosting claim, downloaded akka.persistence.hosting 1.5.73 and akka.persistence.sql.hosting 1.5.73 nupkgs from nuget.org and searched the assemblies (UTF-8 and UTF-16) for 'snapshot-is-optional' / 'IsOptional': not present. 2026-12-03: Eventsourced.Recovery.cs fetched at tag 1.5.76, Log.Info still at line 133. Downloaded akka.persistence.hosting 1.5.76 nupkg and searched both assemblies (UTF-8 and UTF-16) for 'snapshot-is-optional' / 'IsOptional': not present; source at src/contrib/hosting/Akka.Persistence.Hosting (tag 1.5.76) has no such option either. Akka.Persistence.Sql.Hosting stays 1.5.73 (no newer 1.5 release).",
   "evidence": "Log.Info(\"Snapshot load error for persistenceId [{0}]. Replaying all events since snapshot-is-optional=true\", PersistenceId);",
-  "action": "linked"
+  "action": "linked",
+  "notes": "2026-12-03: GA update (sample moved to Akka.NET 1.5.76)."
  },
  {
   "id": "ch20-events-are-forever-10",

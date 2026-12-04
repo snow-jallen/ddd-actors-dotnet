@@ -56,14 +56,14 @@ The rows run from the bottom of the pyramid to the top: each layer is slower to 
 
 ### xUnit v3 on Microsoft.Testing.Platform
 
-The test projects use xUnit v3 4.0.2 on Microsoft.Testing.Platform (MTP), the runner that `global.json` selected in section 1.7. Four consequences matter:
+The test projects use xUnit v3 4.0.3 on Microsoft.Testing.Platform (MTP), the runner that `global.json` selected in section 1.7. Four consequences matter:
 
 - **A test project is a program.** `tests/Directory.Build.props` sets `OutputType` to `Exe`, and xUnit generates `Main`. Top-level statements in a test project become the entry point instead (CS7022), and no test runs.
 - **`global.json` selects the runner.** Without its `test` section, `dotnet test` on the .NET 11 SDK refuses xUnit v3 4.x projects.
 - **`dotnet test` needs a target**, `--solution` or `--project`; options after `--` go to the test programs, and filters are xUnit's own.
-- **`dotnet new xunit` still creates an xUnit v2 project for VSTest.** Run `dotnet new install xunit.v3.templates`, or copy an existing test project.
+- **`dotnet new xunit` still creates an xUnit v2 project for VSTest by default.** Its new `--xunit-version v3` option creates an xUnit v3 project on MTP, but with `xunit.v3.mtp-v2` 3.2.2, older than the sample's 4.x. Run `dotnet new install xunit.v3.templates`, or copy an existing test project.
 
-> **Version note:** These points hold for SDK 11.0.100-rc.3 and xUnit v3 4.0.2 at the time of writing (November 2026). Without the `global.json` setting, the build fails with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later](https://github.com/microsoft/testfx/blob/df9b675dd7b49b6bbd18775d013e05bc5af8a89a/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets#L395)", an error defined in Microsoft.Testing.Platform's MSBuild targets.
+> **Version note:** These points hold for SDK 11.0.100 and xUnit v3 4.0.3. Without the `global.json` setting, the build fails with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later](https://github.com/microsoft/testfx/blob/df9b675dd7b49b6bbd18775d013e05bc5af8a89a/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets#L395)", an error defined in Microsoft.Testing.Platform's MSBuild targets. The released SDK [adds](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk) a `DOTNET_TEST_RUNNER` environment variable, which overrides `global.json` for one session, and two options that apply to the whole run, `--timeout` and `--maximum-failed-tests`.
 
 The fast loop leaves out the two traits that need containers:
 
@@ -416,7 +416,7 @@ Section 7.8 ended with a test that runs one busy morning at the depot, seventeen
 
 ### The idea: generate the history, check the rule after every step
 
-Section 6.8 used CsCheck 5.0.1 to check laws of values. The idea scales to aggregates: a generator writes a random **script** of commands, the test runs it through `Decide` and `Evolve` as the shell will, and checks a property after every decision. This is the stateful, or model-based, style that John Hughes and colleagues developed with QuickCheck, which they [extended "with state machine formalisms"](https://www.cs.utexas.edu/~hunt/FMCAD/fmcad11/papers/inv8.pdf) (Hughes, "Specification Based Testing with QuickCheck", FMCAD 2011). In its full form a small model predicts every outcome; here the model is lighter, statements true of every state, which is what an aggregate's invariants are. When a script breaks a property, the library **shrinks** it, removing and simplifying commands while it still fails, until a short script remains that a person can read.
+Section 6.8 used CsCheck 5.0.2 to check laws of values. The idea scales to aggregates: a generator writes a random **script** of commands, the test runs it through `Decide` and `Evolve` as the shell will, and checks a property after every decision. This is the stateful, or model-based, style that John Hughes and colleagues developed with QuickCheck, which they [extended "with state machine formalisms"](https://www.cs.utexas.edu/~hunt/FMCAD/fmcad11/papers/inv8.pdf) (Hughes, "Specification Based Testing with QuickCheck", FMCAD 2011). In its full form a small model predicts every outcome; here the model is lighter, statements true of every state, which is what an aggregate's invariants are. When a script breaks a property, the library **shrinks** it, removing and simplifying commands while it still fails, until a short script remains that a person can read.
 
 Four properties apply to every decider:
 

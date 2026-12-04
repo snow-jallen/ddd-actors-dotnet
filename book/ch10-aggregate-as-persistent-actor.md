@@ -86,7 +86,7 @@ public static class ChargingAkkaExtensions
 }
 ```
 
-The method is a C# 14 extension member (section 3.7). One extension per bounded context keeps each context's wiring with its code, and the test hosts of sections 10.7 to 10.9 call the same `AddChargingContext()` as the node. The tag also adds `Akka` to `Ohmline.ActorShell` and `Akka.Persistence.Hosting` to Central Package Management, pinned to `$(AkkaVersion)`, 1.5.73. The cost is one more project and a rule to keep: the node holds no domain logic.
+The method is a C# 14 extension member (section 3.7). One extension per bounded context keeps each context's wiring with its code, and the test hosts of sections 10.7 to 10.9 call the same `AddChargingContext()` as the node. The tag also adds `Akka` to `Ohmline.ActorShell` and `Akka.Persistence.Hosting` to Central Package Management, pinned to `$(AkkaVersion)`, 1.5.76. The cost is one more project and a rule to keep: the node holds no domain logic.
 
 > **Try it**
 >
@@ -550,7 +550,7 @@ That gives three guarantees per persistence id. Events are written in the order 
 
 ### Holding a write in a test
 
-To observe this, the test must hold a write open. Akka.Persistence.TestKit 1.5.73 offers `Pass`, `PassWithDelay` and the `Fail` and `Reject` families, but nothing that waits until the test says so. It does accept an `IJournalInterceptor`, called once per event, so `HeldWrite<TEvent>` awaits a gate the test opens. The test:
+To observe this, the test must hold a write open. Akka.Persistence.TestKit 1.5.76 offers `Pass`, `PassWithDelay` and the `Fail` and `Reject` families, but nothing that waits until the test says so. It does accept an `IJournalInterceptor`, called once per event, so `HeldWrite<TEvent>` awaits a gate the test opens. The test:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/ChargePoints/InFlightWriteTests.cs @ ch10-s05
@@ -580,7 +580,7 @@ To observe this, the test must hold a write open. Akka.Persistence.TestKit 1.5.7
 
 ### What the stash costs
 
-The internal stash is unbounded by default, so a journal that stops answering makes every busy aggregate's stash grow. The [reference configuration's](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L19-L23) `akka.persistence.internal-stash-overflow-strategy` throws `StashOverflowException` when a bound is exceeded, but setting the bound is another matter: with `stash-capacity = 2` on the default mailbox, and on a per-actor deque-based mailbox, 1.5.73 still handled three stashed messages normally, so this book makes no claim about how to bound it. Treat a slow journal as a shared fault: one slow database backs up every mailbox it serves. The journal circuit breaker (section 11.3), the `stash` spans of section 17.6 (section 18.2 explains why mailbox depth misses this wait) and a journal connectivity check (section 18.5) are the tools for that.
+The internal stash is unbounded by default, so a journal that stops answering makes every busy aggregate's stash grow. The [reference configuration's](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L19-L23) `akka.persistence.internal-stash-overflow-strategy` throws `StashOverflowException` when a bound is exceeded, but setting the bound is another matter: with `stash-capacity = 2` on the default mailbox, and on a per-actor deque-based mailbox, 1.5.73, where this was tried, still handled three stashed messages normally, so this book makes no claim about how to bound it. Treat a slow journal as a shared fault: one slow database backs up every mailbox it serves. The journal circuit breaker (section 11.3), the `stash` spans of section 17.6 (section 18.2 explains why mailbox depth misses this wait) and a journal connectivity check (section 18.5) are the tools for that.
 
 > **Try it**
 >
@@ -647,7 +647,7 @@ For a counter that is a stale read. For a decider it is a wrong decision, taken 
 
 > **Warning:** the test journal does not write a batch atomically. In the lab's third test, a failure injected at event 4 of a three-event `PersistAll` still leaves event 3 stored. A database journal writes the batch in one database transaction, which section 10.9 demonstrates on SQLite. Test atomicity against the real journal, never against the in-memory one.
 
-> **Version note:** the `PersistAll` overloads with an `onComplete` callback exist in 1.5.73; [Petabridge dates them](https://petabridge.com/blog/crud-to-cqrs-akka-persistence/), with the async handler overloads, to 1.5.57 (Aaron Stannard, "Migrating from CRUD to CQRS and Event-Sourcing with Akka.Persistence", section "New Akka.Persistence APIs: Async Event Handlers").
+> **Version note:** the `PersistAll` overloads with an `onComplete` callback exist in 1.5.76; [Petabridge dates them](https://petabridge.com/blog/crud-to-cqrs-akka-persistence/), with the async handler overloads, to 1.5.57 (Aaron Stannard, "Migrating from CRUD to CQRS and Event-Sourcing with Akka.Persistence", section "New Akka.Persistence APIs: Async Event Handlers").
 
 > **Anti-pattern: `PersistAsync` in a decider shell.** Branch `wrong/ch10-s06-persist-async-decider` changes one call in `ChargePointActor`, and two drivers can both be told yes for one connector.
 
@@ -689,7 +689,7 @@ The house rule follows: **deciders always use `PersistAll`.** None of Ohmline's 
 
 The node's in-memory journal forgets every reservation on restart, and the test journal hides how a database behaves under failure. The cluster of section 12.10 runs on PostgreSQL; a developer node gets the same plugin, the same tables and real bytes from a SQLite file, with nothing to install.
 
-The plugin is **Akka.Persistence.Sql**, built on Linq2Db, serving SQLite, PostgreSQL, SQL Server and others from one code base. The older per-database plugins are being retired: [`Akka.Persistence.PostgreSql`](https://www.nuget.org/packages/Akka.Persistence.PostgreSql) and [`Akka.Persistence.SqlServer`](https://www.nuget.org/packages/Akka.Persistence.SqlServer) are deprecated as legacy on NuGet, which names Akka.Persistence.Sql as the alternative, and [`Akka.Persistence.Sqlite`](https://www.nuget.org/packages/Akka.Persistence.Sqlite), not marked, has had no release since 1.5.39. Tag `ch10-s07` pins `Akka.Persistence.Sql.Hosting` and `Microsoft.Data.Sqlite` 10.0.14 in `Directory.Packages.props` (10.0.0 pulls in a vulnerable SQLitePCLRaw) and replaces the node's in-memory journal:
+The plugin is **Akka.Persistence.Sql**, built on Linq2Db, serving SQLite, PostgreSQL, SQL Server and others from one code base. The older per-database plugins are being retired: [`Akka.Persistence.PostgreSql`](https://www.nuget.org/packages/Akka.Persistence.PostgreSql) and [`Akka.Persistence.SqlServer`](https://www.nuget.org/packages/Akka.Persistence.SqlServer) are deprecated as legacy on NuGet, which names Akka.Persistence.Sql as the alternative, and [`Akka.Persistence.Sqlite`](https://www.nuget.org/packages/Akka.Persistence.Sqlite), not marked, has had no release since 1.5.39. Tag `ch10-s07` pins `Akka.Persistence.Sql.Hosting` and `Microsoft.Data.Sqlite` 11.0.0 in `Directory.Packages.props`, the plugin at 1.5.73 through a `$(AkkaPersistenceSqlVersion)` of its own because it ships on its own schedule, and replaces the node's in-memory journal:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch10-s07
@@ -725,7 +725,7 @@ An idle node creates no database file: the journal starts with the first persist
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `9 files changed, 156 insertions(+), 3 deletions(-)`. The run reports `total: 953`, `failed: 0`; the new test is `Given_a_reservation_when_the_node_restarts_then_the_reservation_is_kept`.
+> The diff shows `9 files changed, 157 insertions(+), 3 deletions(-)`. The run reports `total: 953`, `failed: 0`; the new test is `Given_a_reservation_when_the_node_restarts_then_the_reservation_is_kept`.
 
 ## 10.8 A guided tour of the journal
 
@@ -874,7 +874,7 @@ The observed log line is `akka://ohmline/user/second: Failed to persist event ty
 - **Stashed messages become dead letters.** The status query waiting behind the write arrives on the event stream as `DeadLetter`. Chapter 11 turns this into a failure policy, with retries carrying the same idempotency key (section 12.6).
 - **History stays linear.** The journal holds one row per sequence number, all with the first writer's `writer_uuid`, and a fresh incarnation recovers version 3.
 
-If two writers ever did get rows in, on a journal without such an index, every row would still carry its writer's `writer_uuid`, and Akka.Persistence's replay filter, `repair-by-discard-old` in [1.5.73's reference configuration](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.Persistence/persistence.conf#L142-L152), is documented to discard an older writer's events that overlap a newer one's and to log a warning. The sample does not exercise that path, because SQLite's index stops the second writer first.
+If two writers ever did get rows in, on a journal without such an index, every row would still carry its writer's `writer_uuid`, and Akka.Persistence's replay filter, `repair-by-discard-old` in [1.5.76's reference configuration](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L142-L152), is documented to discard an older writer's events that overlap a newer one's and to log a warning. The sample does not exercise that path, because SQLite's index stops the second writer first.
 
 > **Warning:** none of this is a concurrency strategy. It is the net under the single-writer guarantee, which sharding and the split-brain resolver provide. Never run the same entities in two clusters or two deployments at once (section 21.8).
 

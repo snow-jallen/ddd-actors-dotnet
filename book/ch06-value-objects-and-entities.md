@@ -594,7 +594,7 @@ connectors.Single().MaxPower.ShouldBe(new Power(22m));
 
 The 11 kW version is the same connector, so the set keeps one: the first.
 
-> **Version note:** the key-selector overload `EqualityComparer<T>.Create(Func<T, TKey>, IEqualityComparer<TKey>?)` sits beside .NET 8's `Create(Func<T?, T?, bool>, Func<T, int>?)`; the sample verified it by reflection on the .NET 11 RC3 runtime. The selector is also called with `null`, hence `connector?.Id`.
+> **Version note:** the key-selector overload `EqualityComparer<T>.Create(Func<T, TKey>, IEqualityComparer<TKey>?)` sits beside .NET 8's `Create(Func<T?, T?, bool>, Func<T, int>?)`; the sample verified it by reflection on the .NET 11 RC3 runtime and builds against it on the released SDK, 11.0.100. The selector is also called with `null`, hence `connector?.Id`.
 
 > **Anti-pattern: one actor per database row.** An actor per connector turns the charge point's rules into a conversation: each check becomes an `Ask`, two commands interleave between the asks, and no single mailbox owns the rule. Inside the charge point's state, the same rule is a pattern match. Section 7.9 returns to this.
 
@@ -704,7 +704,7 @@ The tests so far check examples someone thought of: 50 kW for 30 minutes is 25 k
 
 ### The idea: state the law, let the machine search
 
-**Property-based testing**, introduced by Koen Claessen and John Hughes with [QuickCheck](https://doi.org/10.1145/351240.351266) (ICFP 2000), states a property that must hold for every input. A library generates inputs, and when one fails it shrinks it toward a small counterexample. Value objects have natural laws: associativity, commutativity, an identity element, monotonicity, bounded error, idempotence. These are Evans's **Assertions** (2003, ch. 10 "Supple Design", section "Assertions") in executable form: where a language cannot state an assertion directly, the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) says to "write automated unit tests for them". Section 9.4 applies the same idea to aggregates. The book uses [CsCheck 5.0.1](https://www.nuget.org/packages/CsCheck/5.0.1), a generator-first C# library that runs inside an ordinary `[Fact]`.
+**Property-based testing**, introduced by Koen Claessen and John Hughes with [QuickCheck](https://doi.org/10.1145/351240.351266) (ICFP 2000), states a property that must hold for every input. A library generates inputs, and when one fails it shrinks it toward a small counterexample. Value objects have natural laws: associativity, commutativity, an identity element, monotonicity, bounded error, idempotence. These are Evans's **Assertions** (2003, ch. 10 "Supple Design", section "Assertions") in executable form: where a language cannot state an assertion directly, the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) says to "write automated unit tests for them". Section 9.4 applies the same idea to aggregates. The book uses [CsCheck 5.0.2](https://www.nuget.org/packages/CsCheck/5.0.2), a generator-first C# library that runs inside an ordinary `[Fact]`.
 
 ### The code: generators and properties
 

@@ -145,7 +145,7 @@ Sections without code still end with a short practical takeaway, but they have n
 - **No unverified claims.** Research notes mark claims `VERIFIED` or `UNVERIFIED`. An UNVERIFIED claim may appear in the book only after the coder or tester has verified it in the sample, or if it is explicitly hedged ("the documentation states…, which we have not tested") with a link.
   - Behaviour descriptions (defaults, exceptions, log levels) must match what the sample's tests demonstrate.
 - **The mobile app (Chapter 19):** a build of the MAUI head proves only that it builds. Any claim that the app behaves a certain way on Android must come from a run on the emulator recorded in the coder's handoff notes; claims about iOS, Mac Catalyst or physical devices are hedged. The Akka.NET trimming and NativeAOT evidence in 19.10 was measured on linux-x64 (`research/mobile.md` §2.2); say so.
-- **Durable State:** say plainly that Akka.NET 1.5.73 has no Durable State store, and present 11.7's state-sourced listing as the closest equivalent, not as an Akka.NET feature.
+- **Durable State:** say plainly that Akka.NET 1.5 (1.5.76 at the time of writing) has no Durable State store, and present 11.7's state-sourced listing as the closest equivalent, not as an Akka.NET feature.
 - **Primary sources first.** Cite these before secondary sources:
   - Evans (2003) and the *DDD Reference* (2015), Vernon (2013 and *Reactive Messaging Patterns with the Actor Model*, 2015), Khononov (2021), Wlaschin (2018), Brandolini (EventStorming), Hofer and Schwentner (Domain Storytelling), the ddd-crew canvases, Helland (2007/2016), Hewitt (1973);
   - getakka.net, github.com/akkadotnet, petabridge.com, learn.microsoft.com, github.com/dotnet/csharplang, opentelemetry.io and aspire.dev.

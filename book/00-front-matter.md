@@ -4,7 +4,7 @@
 
 *First edition · November 2026*
 
-*Verified against the .NET 11 SDK 11.0.100-rc.3, C# 15 and Akka.NET 1.5.73. The companion sample repo, `Ohmline`, ships alongside the manuscript in the `sample/` folder.*
+*Verified against the .NET 11 SDK 11.0.100, C# 15 and Akka.NET 1.5.76. The companion sample repo, `Ohmline`, ships alongside the manuscript in the `sample/` folder.*
 
 *© 2026 Jonathan Allen. This book is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/). The companion sample code is licensed under the MIT License.*
 
@@ -33,7 +33,7 @@ The domain was chosen because its invariants are real and quantitative. A connec
 Over 21 chapters you build, one tagged commit at a time:
 
 - a pure domain core for charge points, charging sessions, site power budgets, tariffs and id tokens, written as deciders over C# 15 unions and closed records;
-- an Akka.NET shell that persists those deciders as event-sourced actors, shards them across a cluster on PostgreSQL 17, and runs a charging-journey process manager with timers;
+- an Akka.NET shell that persists those deciders as event-sourced actors, shards them across a cluster on PostgreSQL 19, and runs a charging-journey process manager with timers;
 - read models fed by Persistence Query, live updates over Server-Sent Events and SignalR, an Open Host notification feed and contract-tested integration events;
 - anticorruption layers for TallyPay (payments), Northgate Grid (demand response), a legacy AssetTrack CSV export and a charger protocol in the style of OCPP 1.6J, plus a Billing service that deliberately uses no actors;
 - distributed tracing through the mailbox, domain metrics with a cardinality budget, health checks and SLOs;
@@ -116,12 +116,12 @@ You need different tools at different points in the book. Install them as the ch
 
 ### The .NET 11 SDK (from Chapter 1)
 
-The sample's `global.json` names SDK `11.0.100-rc.3.26522.148`, a go-live release candidate, and rolls forward to any later 11.0 SDK. On Linux or macOS, Microsoft's install script adds that exact version beside the SDKs you already have; on Windows, use `dotnet-install.ps1` or the installer:
+The sample's `global.json` names SDK `11.0.100`, the first release of .NET 11, and rolls forward to any later 11.0 SDK. On Linux or macOS, Microsoft's install script adds that exact version beside the SDKs you already have; on Windows, use `dotnet-install.ps1` or the installer:
 
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
 chmod +x dotnet-install.sh
-./dotnet-install.sh --version 11.0.100-rc.3.26522.148 --install-dir "$HOME/.dotnet"
+./dotnet-install.sh --version 11.0.100 --install-dir "$HOME/.dotnet"
 export DOTNET_ROOT="$HOME/.dotnet"
 export PATH="$DOTNET_ROOT:$PATH"
 dotnet --version
@@ -131,7 +131,7 @@ C# 15 is the default language version for `net11.0`, so no project sets `LangVer
 
 ### Containers (from Chapter 12)
 
-Integration tests start PostgreSQL 17 with Testcontainers, and the Aspire AppHost starts it as a container resource, so you need Docker or Podman. The sample was verified with rootless Podman on Linux, which needs its Docker-compatible socket:
+Integration tests start PostgreSQL 19 with Testcontainers, and the Aspire AppHost starts it as a container resource, so you need Docker or Podman. The sample was verified with rootless Podman on Linux, which needs its Docker-compatible socket:
 
 ```bash
 systemctl --user enable --now podman.socket
@@ -142,14 +142,14 @@ Chapter 18 runs a production-shaped telemetry stack with `podman compose` (or `d
 
 ### Aspire (from Chapter 12)
 
-The Aspire CLI 13.6 runs Ohmline's local multi-node cluster, its database, the fake payment provider and the charger simulator, with the Aspire dashboard. Install it with the instructions at https://aspire.dev. The AppHost project itself uses `Aspire.AppHost.Sdk/13.6.4`, which restores like any other package. `dotnet run --project src/Ohmline.AppHost` works too.
+The Aspire CLI 17 runs Ohmline's local multi-node cluster, its database, the fake payment provider and the charger simulator, with the Aspire dashboard. Install it with the instructions at https://aspire.dev; an older CLI upgrades itself with `aspire update --self`. The AppHost is an ordinary `Microsoft.NET.Sdk` project whose Aspire packages, 17.0.1, restore like any other package. `dotnet run --project src/Ohmline.AppHost` works too.
 
 ### .NET MAUI, an Android SDK and a JDK (Chapter 19 only)
 
 All of the driver app's logic lives in `src/Mobile/Ohmline.Mobile.Core`, a plain `net11.0` library that builds and is tested with the rest of the sample. Only the thin .NET MAUI head, in its own solution `mobile/Ohmline.Mobile.slnx`, needs the `maui-android` workload, an Android SDK and a JDK:
 
 ```bash
-dotnet workload install maui-android
+dotnet workload install maui-android --version 11.0.100.1
 dotnet build mobile/Ohmline.Mobile/Ohmline.Mobile.csproj -t:InstallAndroidDependencies \
   -f net11.0-android -p:AndroidSdkDirectory=$HOME/android-sdk \
   -p:JavaSdkDirectory=$HOME/jdk -p:AcceptAndroidSDKLicenses=True
@@ -157,7 +157,7 @@ export ANDROID_HOME=$HOME/android-sdk JAVA_HOME=$HOME/jdk
 dotnet build mobile/Ohmline.Mobile.slnx -warnaserror
 ```
 
-Android Studio's SDK works as well. iOS and Mac Catalyst build only on a Mac with Xcode, and Windows targets only on Windows. If you skip the mobile toolchain, set `OHMLINE_SKIP_MOBILE=1` before running `tools/verify-tags.sh`; every other build and test is unaffected.
+`--version` selects workload set 11.0.100.1, the one the sample was verified with; its MAUI version, 11.0.0, is the one `Directory.Packages.props` pins. Android Studio's SDK works as well. iOS and Mac Catalyst build only on a Mac with Xcode, and Windows targets only on Windows. If you skip the mobile toolchain, set `OHMLINE_SKIP_MOBILE=1` before running `tools/verify-tags.sh`; every other build and test is unaffected.
 
 ### Kubernetes (Chapter 21)
 
@@ -180,7 +180,7 @@ Three other kinds of code are labelled as such. A block that starts with `// Ill
 | **Note:** | Useful context |
 | **Tip:** | A practical shortcut |
 | **Warning:** | Something that silently loses data, breaks replay or breaks a cluster |
-| **Version note:** | Behaviour tied to a specific version, such as RC3 or a beta, that may change |
+| **Version note:** | Behaviour tied to a specific version, such as a beta, that may change |
 | **Anti-pattern:** | A named mistake from the catalogue in Appendix C, often with a `wrong/` branch |
 | **Sidebar:** | An optional deeper dive |
 | **Try it** | The commands for a section's tag and what you should observe |
@@ -191,20 +191,23 @@ Three other kinds of code are labelled as such. A block that starts with `// Ill
 
 ## Versions used
 
-The book and the sample were verified in November 2026 against these versions. Appendix A lists every package and tool with the tag that first uses it.
+The book and the sample were verified in December 2026 against these versions. Appendix A lists every package and tool with the tag that first uses it.
 
 | Component | Version |
 |---|---|
-| .NET SDK | 11.0.100-rc.3.26522.148 (go-live release candidate) |
+| .NET SDK | 11.0.100 (released 2026-11-10) |
 | C# | 15 (the default for `net11.0`) |
-| Akka.NET (all `Akka.*` packages on `main`) | 1.5.73 |
+| Akka.NET core packages on `main` | 1.5.76 |
+| Akka.Persistence.Sql and Akka.Management on `main` | 1.5.73 (their newest 1.5 releases) |
 | Akka.NET on branch `upgrade/akka-1.6` | 1.6.0-beta5 |
-| Aspire | 13.6.4 (CLI 13.6) |
-| OpenTelemetry .NET | 1.20.1 |
-| xUnit v3 / Shouldly / CsCheck | 4.0.2 / 4.3.0 / 5.0.1 |
-| PostgreSQL | 17 |
-| .NET MAUI | 11.0.0-rc.2.26505.5 (the workload the RC3 SDK ships) |
+| Aspire | 17.0.1 (CLI 17) |
+| OpenTelemetry .NET | 1.21.0 |
+| xUnit v3 / Shouldly / CsCheck | 4.0.3 / 4.3.0 / 5.0.2 |
+| PostgreSQL | 19 |
+| .NET MAUI | 11.0.0 (the `$(MauiVersion)` of workload set 11.0.100.1) |
 
-The main line stays on Akka.NET 1.5.73, the current stable release, which is what you are likely to run in production. Section 21.10 performs the upgrade to the 1.6 beta on its own branch, so you can see exactly what changes.
+The main line stays on Akka.NET 1.5, the current stable line, which is what you are likely to run in production. Section 21.10 performs the upgrade to the 1.6 beta on its own branch, so you can see exactly what changes.
 
-> **Version note:** at the time of writing, .NET 11 general availability (GA) is expected later in November 2026. The sample is pinned to RC3 because it was the newest SDK the whole book could be verified against. When GA ships, the sample re-pins in a new commit on `main`: `global.json`, the RC-versioned packages, the MAUI workload and the container base image move together, and lock files are regenerated. The existing section tags keep their RC pins, so every listing and every Try it box still matches its tag. Because `global.json` rolls forward (`latestFeature`), an old tag selects the newest 11.0 SDK you have installed, which will be GA once you install it; its RC packages stay as they are. Appendix A holds the re-pin checklist.
+> **Version note:** the book was first written against the .NET 11 release candidate (RC3). For this edition, every commit of the sample, every section tag and every side branch was replayed with the versions above, so each listing and Try it box matches .NET 11 as released. Because `global.json` rolls forward (`latestFeature`), a tag selects the newest 11.0 SDK you have installed.
+
+> **Note:** if you cloned the sample before December 2026, you have the release-candidate history, which this edition rewrote: the tag and branch names are the same, but every commit is new. Clone it again, or run `git fetch --force --tags` and reset each of your branches to the new one, for example `git reset --hard origin/main` on `main`, after saving any work of your own.

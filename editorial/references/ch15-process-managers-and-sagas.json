@@ -324,5 +324,35 @@
   "evidence": "'### Auto-Pilot' ... 'AutoPilot.KeepRunning' ; 'please refer to the [reference configuration](.../TestScheduler.conf)'",
   "action": "wording-corrected",
   "notes": "2026-11-06: text field regenerated from the current book wording."
+ },
+ {
+  "id": "ch15-process-managers-and-sagas-23",
+  "section": "15.3 (sidebar: Akka.Reminders)",
+  "kind": "claim",
+  "text": "By default a one-off reminder stops after the scheduler's configured number of attempts. Since 1.5.76, ScheduleSingleReminderAsync also accepts ReminderRetryPolicy.UntilAcknowledged, which keeps delivering until the entity acknowledges. The policy is stored in a new retry_policy column, and an older scheduler ignores it, so every node that can host the scheduler must be upgraded before any entity asks for it. With autoInitialize off, as Petabridge recommends for production, the column arrives only when you run the module's migration script; until then the scheduler rejects an explicit UntilAcknowledged.",
+  "author": "Akka.NET project",
+  "title": "Akka.NET 1.5.76 release notes",
+  "edition": "GitHub release 1.5.76, 30 Nov 2026",
+  "url": "https://github.com/akkadotnet/akka.net/releases/tag/1.5.76 ; https://petabridge.com/blog/akka-reminders-v1/",
+  "locator": "release notes, Akka.Reminders \"Add opt-in retry-until-acknowledged delivery\"; Petabridge post, \"Configuring Akka.Reminders Storage\" and \"Even Stronger Delivery Guarantees\"",
+  "verification": "WebFetch of the GitHub release page and curl of the Petabridge post, 2026-12-03. The post says the migration arrived \"In 1.5.75\"; the release notes put the feature in 1.5.76, which the book follows (the brief agrees).",
+  "evidence": "Release notes: \"Pass `ReminderRetryPolicy.UntilAcknowledged` to `ScheduleSingleReminderAsync`; the default stays `UseConfiguredAttemptLimit`\"; \"The policy is stored per reminder in a new `retry_policy` column.\"; \"With `AutoInitialize = false` an existing database keeps working with bounded delivery, logs a warning, and rejects an explicit `UntilAcknowledged` request\"; \"an older scheduler ignores the policy column and can exhaust delivery attempts for opted-in reminders, so upgrade every node that can host the scheduler before enabling the feature.\" Post: \"we recommend applying the SQL Scripts ... manually as part of a planned database migration first and leaving autoInitialize: false in production.\"",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
+ },
+ {
+  "id": "ch15-process-managers-and-sagas-24",
+  "section": "Further reading",
+  "kind": "further-reading",
+  "text": "Aaron Stannard (Petabridge), Akka.Reminders: a Reliable, High-Speed, Durable, Distributed Scheduler for .NET (2026). The module's launch post: the three limits of IWithTimers it addresses (a timer lives only as long as its actor, runs only on intervals, and delivers at most once with no retry), and why to leave autoInitialize off in production and apply the SQL scripts by hand.",
+  "author": "Aaron Stannard",
+  "title": "Akka.Reminders: a Reliable, High-Speed, Durable, Distributed Scheduler for .NET",
+  "edition": "Petabridge blog, 17 Nov 2026",
+  "url": "https://petabridge.com/blog/akka-reminders-v1/",
+  "locator": "introduction; \"Configuring Akka.Reminders Storage\"",
+  "verification": "curl of the page 2026-12-03 (title tag, datePublished 2026-11-17T19:47:01+00:00, author card Aaron Stannard) and WebFetch. The brief called it \"Akka.Reminders v1\" (the URL slug); the book uses the page's own title.",
+  "evidence": "\"Only runs so long as the actor is alive, so you can't wake a stopped actor up when it's time to do its work; Runs on intervals, not on a fixed schedule ...; and Is at-most-once with no acknowledgement or retry\"; \"we recommend applying the SQL Scripts ... for Akka.Reminders manually as part of a planned database migration first and leaving autoInitialize: false in production.\"",
+  "action": "added",
+  "notes": "2026-12-03 (GA update)"
  }
 ]

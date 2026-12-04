@@ -4,7 +4,7 @@ At 17:58 on a Friday, connector `OHM-SLC-0042/1` at `slc-depot` is free. A drive
 
 The prototype keeps each connector as an object in memory. Each request checks that the connector is free, asks the token service whether the credential may charge, and records the session. The token service takes 40 ms to answer. Both requests check, both wait, both record, and both drivers see "Charging started". Only one car is plugged in, and the support desk spends Monday morning working out which receipt to void.
 
-Chapter 1 named the cure: one writer per aggregate, handling one message at a time (ADR 0001), with the actor as its runtime. This chapter builds it twice: first by hand from a `Channel` and a loop, so that you see every moving part, then on Akka.NET 1.5.73. All of it lives in `learn/` projects; no product code is written until Part II has modeled the domain.
+Chapter 1 named the cure: one writer per aggregate, handling one message at a time (ADR 0001), with the actor as its runtime. This chapter builds it twice: first by hand from a `Channel` and a loop, so that you see every moving part, then on Akka.NET 1.5.76. All of it lives in `learn/` projects; no product code is written until Part II has modeled the domain.
 
 > **In this chapter you will:**
 >
@@ -128,7 +128,7 @@ Under the same harness the second driver cannot enter, the barrier times out, an
 
 ### A first look at xUnit v3 on Microsoft.Testing.Platform
 
-The tests use xUnit v3 4.0.2 and Shouldly 4.3.0, pinned in `Directory.Packages.props`. A new `learn/Directory.Build.props` gives every learning project the root settings, and every project whose name ends in `.Tests` the test settings.
+The tests use xUnit v3 4.0.3 and Shouldly 4.3.0, pinned in `Directory.Packages.props`. A new `learn/Directory.Build.props` gives every learning project the root settings, and every project whose name ends in `.Tests` the test settings.
 
 ```xml
 <!-- File: learn/Directory.Build.props @ ch02-s01 -->
@@ -373,7 +373,7 @@ At the call site, typing the lambda's parameter lets C# infer both type argument
             TestContext.Current.CancellationToken);
 ```
 
-> **Version note:** `AskAsync` is a classic `this` extension method. Written as a C# 14 extension block on SDK 11.0.100-rc.3, `connector.AskAsync<ConnectorStatus>(...)` fails with CS1061, because once you supply one type argument you must supply all of them.
+> **Version note:** `AskAsync` is a classic `this` extension method. Written as a C# 14 extension block on SDK 11.0.100, `connector.AskAsync<ConnectorStatus>(...)` fails with CS1061, because once you supply one type argument you must supply all of them.
 
 ### Why fire-and-forget is the default
 
@@ -478,7 +478,7 @@ Two actors for one connector would bring the double booking back, and `GetOrAdd`
 
 ## 2.5 Hello, Akka.NET
 
-The by-hand actor leaves work undone: many actors on a few threads, failure rules, timers, logging, persistence and clustering. Akka.NET, a [.NET port](https://github.com/akkadotnet/akka.net/blob/1.5.73/README.md) of the JVM's Akka, provides all of it, and every piece you built has a counterpart:
+The by-hand actor leaves work undone: many actors on a few threads, failure rules, timers, logging, persistence and clustering. Akka.NET, a [.NET port](https://github.com/akkadotnet/akka.net/blob/1.5.76/README.md) of the JVM's Akka, provides all of it, and every piece you built has a counterpart:
 
 | By hand (sections 2.2 to 2.4) | Akka.NET |
 |---|---|
@@ -492,7 +492,7 @@ The by-hand actor leaves work undone: many actors on a few threads, failure rule
 
 ### The connector in Akka.NET
 
-This section adds `Akka` and `Akka.TestKit.Xunit` (the TestKit for xUnit v3) at `$(AkkaVersion)`, 1.5.73. The project `learn/Ch02.AkkaBasics.Tests` holds actors and tests together.
+This section adds `Akka` and `Akka.TestKit.Xunit` (the TestKit for xUnit v3) at `$(AkkaVersion)`, 1.5.76. The project `learn/Ch02.AkkaBasics.Tests` holds actors and tests together.
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Connectors/AkkaConnectorActor.cs @ ch02-s05
@@ -558,7 +558,7 @@ $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERROR
 
 ### The first TestKit tests
 
-`TestKit` gives every test a fresh `ActorSystem`, `Sys`, and a `TestActor` that records what it receives. `ExpectMsgAsync` waits up to three seconds by default ([`single-expect-default = 3s`](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka.TestKit/Internal/Reference.conf#L22-L24)) and compares by value. Pass the sender explicitly, `Tell(message, TestActor)`: after an `await` the test may continue on a thread where the implicit sender is not set. Ten `TestProbe` drivers telling `StartSession` at once get one `SessionStarted` and nine `SessionRejected`. `Ask` has the shape of `AskAsync`, and the same rule:
+`TestKit` gives every test a fresh `ActorSystem`, `Sys`, and a `TestActor` that records what it receives. `ExpectMsgAsync` waits up to three seconds by default ([`single-expect-default = 3s`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.TestKit/Internal/Reference.conf#L22-L24)) and compares by value. Pass the sender explicitly, `Tell(message, TestActor)`: after an `await` the test may continue on a thread where the implicit sender is not set. Ten `TestProbe` drivers telling `StartSession` at once get one `SessionStarted` and nine `SessionRejected`. `Ask` has the shape of `AskAsync`, and the same rule:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Connectors/AkkaConnectorActorTests.cs @ ch02-s05
@@ -566,7 +566,7 @@ $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERROR
         var status = await connector.Ask<ConnectorStatus>(new GetStatus(), AskTimeout, ct);
 ```
 
-The effective default `akka.actor.ask-timeout` is `infinite` ([`akka.conf`](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka/Configuration/akka.conf#L128-L129) at 1.5.73). The last test asks about an `EndSession` for a session that never started; no handler matches, and after 200 ms the ask throws `Akka.Actor.AskTimeoutException`, not `System.TimeoutException`.
+The effective default `akka.actor.ask-timeout` is `infinite` ([`akka.conf`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L128-L129) at 1.5.76). The last test asks about an `EndSession` for a session that never started; no handler matches, and after 200 ms the ask throws `Akka.Actor.AskTimeoutException`, not `System.TimeoutException`.
 
 > **Note:** actors in these tests are unnamed. A connector id such as `OHM-SLC-0042/1` contains `/`, which is not allowed in an actor name. Section 2.9 names its actor `charger-twin`.
 
@@ -712,6 +712,8 @@ The timer starts at boot, not in `PreStart`, where its ticks would only be stash
 ```
 
 Each heartbeat resets the count. On the third silent tick the twin cancels its timer, tells its parent `ChargerWentOffline`, and becomes Offline, where it answers `GetStatus` with `Offline` and waits for a new `BootNotification`; a stray heartbeat does not bring it back. It tells its *parent* because the parent is responsible for it, as in section 2.4. Akka.NET cancels an actor's timers when it stops.
+
+That last fact sets the limit of `IWithTimers`. A timer lives in memory, inside one incarnation of one actor, so a restart, a deployment or an actor that is stopped to save memory takes its pending ticks with it. A heartbeat watchdog can live with that: the next boot notification starts a new timer. A deadline that must fire even when nothing is running needs to be stored. Section 11.4 rebuilds timers from persisted state, and section 15.3 meets a process that has to wake up with no message to wake it, together with Akka.Reminders, the Akka.NET module for durable wake-ups.
 
 ### Testing with real time
 
@@ -891,7 +893,7 @@ A parent's *supervisor strategy* decides what happens to a failed child. An ordi
 
 Restarting at once against a catalog that is down only adds load. `BackoffSupervisor` starts a new child after `minBackoff`, doubles the delay after each further failure up to `maxBackoff`, and adds up to 20% jitter so that many actors do not retry in step. `WithAutoReset` returns to `minBackoff` once a child has run for `resetAfter`. The tests read `BackoffSupervisor.GetRestartCount`: 1 after the failure, back to 0 once the new child has run 500 ms.
 
-> **Version note:** in Akka.NET 1.5.73 the factory is the static class `Akka.Pattern.Backoff`, whose `OnFailure(...)` returns `BackoffOptions`. There is no JVM-style `BackoffOpts`.
+> **Version note:** in Akka.NET 1.5.76 the factory is the static class `Akka.Pattern.Backoff`, whose `OnFailure(...)` returns `BackoffOptions`. There is no JVM-style `BackoffOpts`.
 
 > **Warning:** during the backoff there is no child, so messages sent to the supervisor in that window are not delivered to one. The restart test retries its final `Ask` inside `AwaitAssertAsync` for that reason. If callers need an answer during the backoff, look at `WithReplyWhileStopped`.
 
@@ -910,7 +912,7 @@ Expect alarming output even when every test passes: Akka.NET logs each supervise
 
 ## 2.9 Actors in the Generic Host
 
-Ohmline's services are ASP.NET Core applications, where configuration, dependency injection, logging and process lifetime belong to the .NET Generic Host. The actor system must start with the host, be reachable from endpoints, log where everything else logs, and stop cleanly during a deployment. Akka.Hosting 1.5.73, added to `Directory.Packages.props` here, does that. This section creates `learn/Ch02.Hosted`, a minimal API hosting one `ChargerTwin`, whose source it compiles by link from the learning tests.
+Ohmline's services are ASP.NET Core applications, where configuration, dependency injection, logging and process lifetime belong to the .NET Generic Host. The actor system must start with the host, be reachable from endpoints, log where everything else logs, and stop cleanly during a deployment. Akka.Hosting 1.5.76, added to `Directory.Packages.props` here, does that. This section creates `learn/Ch02.Hosted`, a minimal API hosting one `ChargerTwin`, whose source it compiles by link from the learning tests.
 
 ```csharp
 // File: learn/Ch02.Hosted/ChargerApp.cs @ ch02-s09
@@ -943,7 +945,7 @@ Read it top to bottom:
 - **`ConfigureLoggers`** sends actor log lines through Microsoft.Extensions.Logging.
 - **`WithActorAskTimeout`** replaces the infinite default for an `Ask` without a timeout, as a safety net.
 - **`WithActors`** creates top-level actors; `registry.Register<ChargerTwin>(twin)` files the `IActorRef` under a key type.
-- **`AddStartup`** runs a callback after the actors have started. This one adds a task to [*coordinated shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html), Akka.NET's ordered shutdown phases. `before-service-unbind` comes first (["The first pre-defined phase that applications can add tasks to"](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/core/Akka/Configuration/akka.conf#L1095-L1102)); later phases hand off shards and leave the cluster (Chapter 12). A real service would stop accepting work here.
+- **`AddStartup`** runs a callback after the actors have started. This one adds a task to [*coordinated shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html), Akka.NET's ordered shutdown phases. `before-service-unbind` comes first (["The first pre-defined phase that applications can add tasks to"](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L1095-L1102)); later phases hand off shards and leave the cluster (Chapter 12). A real service would stop accepting work here.
 
 ### Reaching the actor from an endpoint
 
@@ -1067,4 +1069,5 @@ Invariants (one session per connector, held by a single writer); Repositories an
 - Akka.NET, [*ReceiveActor API*](https://getakka.net/articles/actors/receive-actor-api.html) (2026). `Receive`, `Become` and `IWithStash` from the source.
 - Akka.NET, [*Coordinated Shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html) (2026). The phases and how to add tasks.
 - Akka.NET, [*Testing Actor Systems*](https://getakka.net/articles/actors/testing-actor-systems.html) (2026). The TestKit, probes and why to test through messages.
+- Petabridge, [*Akka.NET Bootcamp*](https://petabridge.com/bootcamp/) (undated; site © 2015–2026). The Akka.NET team's free course, built, like this chapter, on Akka.Hosting; Unit 1, lesson 7 "Akka.Hosting, Routers, and Dependency Injection".
 - Microsoft, [*Channels*](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels) (2026). The `System.Threading.Channels` options behind `Mailbox<TMessage>`.

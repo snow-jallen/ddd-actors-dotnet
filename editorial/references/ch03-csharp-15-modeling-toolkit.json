@@ -3,7 +3,7 @@
   "id": "ch03-csharp-15-modeling-toolkit-01",
   "section": "3.1",
   "kind": "claim",
-  "text": "Posts written against earlier previews describe behaviour that has since changed; one widely read Preview 7 post, Andrew Lock's \"The pain of serializing unions and closed class hierarchies with System.Text.Json\" (section \"InferClosedTypePolymorphism is great…sometimes\"), reported that System.Text.Json failed on nested closed hierarchies, which works on RC3.",
+  "text": "Posts written against the previews describe behaviour that has since changed; one widely read Preview 7 post, Andrew Lock's \"The pain of serializing unions and closed class hierarchies with System.Text.Json\" (section \"InferClosedTypePolymorphism is great…sometimes\"), reported that System.Text.Json failed on nested closed hierarchies, which works on the released SDK.",
   "author": "Andrew Lock",
   "title": "The pain of serializing unions and closed class hierarchies with System.Text.Json (Exploring the .NET 11 preview, Part 7)",
   "edition": "2026-09-01",
@@ -12,7 +12,7 @@
   "verification": "WebFetch of the post",
   "evidence": "\"having InferClosedTypePolymorphism detect it automatically simply doesn't work.\"",
   "action": "linked",
-  "notes": "Post was unnamed in the prose; author and title added. Post also notes an edit that the case \"will be supported when .NET 11 goes GA\", consistent with the RC3 claim. 2026-11-06: text field regenerated from the current book wording."
+  "notes": "Post was unnamed in the prose; author and title added. Post also notes an edit that the case \"will be supported when .NET 11 goes GA\", consistent with the RC3 claim. 2026-11-06: text field regenerated from the current book wording. 2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
  },
  {
   "id": "ch03-csharp-15-modeling-toolkit-02",

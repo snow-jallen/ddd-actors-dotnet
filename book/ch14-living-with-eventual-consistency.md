@@ -180,7 +180,7 @@ private static Accepted<ReadModelBehindResponse> NotYet(
 
 The 200 carries the version as its `ETag`. The 202 on a GET needs a defence: a 503 would say the server is unwell when it is merely behind, and a 200 with the old row would be the stale screen again. "Accepted, not done yet, ask again here after `Retry-After`" is what 202 means, and the body says how far the read model has got: `{"version":1,"minVersion":2}`.
 
-A node at `ch14-s07` against PostgreSQL 17 answered a stop after a start and one meter value like this (`Date` and `Server` headers trimmed):
+A node at `ch14-s07` against PostgreSQL 19 answered a stop after a start and one meter value like this (`Date` and `Server` headers trimmed):
 
 ```text
 $ curl -i -X POST localhost:5180/sessions/019a5a3e-7c00-7d2a-9b3e-5c0a00000014/stop
@@ -593,7 +593,7 @@ SignalR keeps nothing for a client that is away. The hub's remarks state the con
 
 `LiveHubTests` connects a real `HubConnection` through `node.Server.CreateHandler()` with long polling, since a WebSocket cannot pass through the test server's HTTP handler, joins a session's group, stops the session, and hears `sessionSummaryChanged` at version 2, `ended`. The server side of SignalR is [part of the ASP.NET Core shared framework](https://learn.microsoft.com/aspnet/core/signalr/hubs#:~:text=SignalR%20server%2Dside%20assemblies), so the hub needs no package; the tag adds only the client, `Microsoft.AspNetCore.SignalR.Client`, to central package management, referenced by `Ohmline.IntegrationTests` now and by the driver app from Chapter 19.
 
-> **Version note:** `Microsoft.AspNetCore.SignalR.Client` is pinned at 11.0.0-rc.3.26522.148, the same release candidate as the SDK. When .NET 11 reaches general availability, it moves with the SDK on Appendix A's re-pin checklist.
+> **Version note:** `Microsoft.AspNetCore.SignalR.Client` is pinned at 11.0.0, the release that ships with the SDK (11.0.100). It moves with the SDK on Appendix A's re-pin checklist.
 
 ### SSE or SignalR
 
@@ -747,7 +747,7 @@ A screen-shaped API is not the app's model on the server. It is part of Charging
 
 Every projection in the sample keeps its rules in a pure function, in the spirit of the functional core (section 1.6): `SessionHistoryRow.Apply` (section 13.5), `ConnectorStatusChange.Of` (section 13.8) and now `DriverAppCard.Apply`, with thirteen cases in `DriverAppCardTests`. Those tests construct events by hand. That is their strength and their blind spot: if `ChargingSessionActor` wrote a `MeterValueRecorded` with a different register than the test assumes, both would pass.
 
-Tag `ch14-s07` closes the gap without a database. `Akka.Persistence.Query.InMemory` (1.5.73) is the read side of Akka.NET's in-memory journal. `MemoryJournal`, a test helper, starts a host with `.WithInMemoryJournal(journal => journal.AddChargingTagger())`, so events are tagged exactly as the node tags them, and sets the in-memory read journal's `refresh-interval` to 50 ms instead of its [default 3 s](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11). `ProjectionRulesTests` then drives Charging's real actors, reads their events back with `CurrentEventsByTag`, and folds them through the rules with each projection's version check in front:
+Tag `ch14-s07` closes the gap without a database. `Akka.Persistence.Query.InMemory` (1.5.76) is the read side of Akka.NET's in-memory journal. `MemoryJournal`, a test helper, starts a host with `.WithInMemoryJournal(journal => journal.AddChargingTagger())`, so events are tagged exactly as the node tags them, and sets the in-memory read journal's `refresh-interval` to 50 ms instead of its [default 3 s](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11). `ProjectionRulesTests` then drives Charging's real actors, reads their events back with `CurrentEventsByTag`, and folds them through the rules with each projection's version check in front:
 
 ```csharp
 // File: tests/Ohmline.Charging.ReadModels.Tests/Projections/ProjectionRulesTests.cs @ ch14-s07

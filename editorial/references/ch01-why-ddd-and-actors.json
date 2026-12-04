@@ -251,21 +251,22 @@
   "id": "ch01-why-ddd-and-actors-18",
   "section": "1.7",
   "kind": "claim",
-  "text": "The sample was verified on SDK 11.0.100-rc.3.26522.148, a \"go-live\" release candidate supported in production.",
+  "text": "The sample was verified on SDK 11.0.100, the first release of .NET 11 (2026-11-10).",
   "author": "Microsoft",
   "title": "Download .NET 11.0",
-  "edition": "page as of 2026-11-06",
+  "edition": "page as of 2026-12-03",
   "url": "https://dotnet.microsoft.com/en-us/download/dotnet/11.0",
-  "locator": "11.0.0-rc.3 release header",
-  "verification": "WebFetch",
-  "evidence": "\"11.0.100-rc.3.26522.148\" (October 25, 2026) / \"Go-live releases are supported by Microsoft in production. These are typically our release candidate builds, just before the generally available (GA) release.\"",
-  "action": "linked"
+  "locator": "SDK 11.0.100 header; releases.json",
+  "verification": "Fetched the download page and https://raw.githubusercontent.com/dotnet/core/main/release-notes/11.0/releases.json with curl.",
+  "evidence": "download page: \"Downloads for .NET 11.0 SDK (v11.0.100)\"; releases.json: \"2026-11-10 11.0.0 sdk 11.0.100\", the first non-prerelease entry after 11.0.0-rc.3 (2026-10-25)",
+  "action": "linked; 2026-12-03: rewritten for GA",
+  "notes": "2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages)."
  },
  {
   "id": "ch01-why-ddd-and-actors-19",
   "section": "1.7",
   "kind": "claim",
-  "text": "rollForward: latestFeature accepts this SDK or a later 11.0 patch or feature band, never 12.0, and allowPrerelease is required while the pin is an RC. xUnit v3 4.x, used from Chapter 2, runs on Microsoft.Testing.Platform (MTP) v2 by default (xUnit.net v3 4.0.0 release notes), and MTP v2 no longer runs through VSTest on .NET 10 and later SDKs.",
+  "text": "rollForward: latestFeature accepts this SDK or a later 11.0 patch or feature band, never 12.0, and allowPrerelease: false keeps it from choosing a preview SDK you may have installed for something else. xUnit v3 4.x, used from Chapter 2, runs on Microsoft.Testing.Platform (MTP) v2 by default (xUnit.net v3 4.0.0 release notes), and MTP v2 no longer runs through VSTest on .NET 10 and later SDKs.",
   "author": "xUnit.net; Microsoft",
   "title": "Core Framework v3 4.0.0 release notes; Migrating from Microsoft.Testing.Platform (MTP) v1 to v2",
   "edition": "xUnit 4.0.0 (2026 August 14); MS Learn updated 2026-04-27",
@@ -274,7 +275,7 @@
   "verification": "WebFetch both pages; anchor id confirmed in HTML",
   "evidence": "xUnit: \"The default version of Microsoft Testing Platform support now is v2\" ... \"we will continue to offer packages to turn off Microsoft Testing Platform support as well (for those who wish to be able to use VSTest on .NET 10+ SDK)\" / MS: \"Running MTP test projects with .NET 10 SDK now requires opting-in to the MTP-based dotnet test and can no longer be run with the VSTest-based implementation\"",
   "action": "wording-corrected (xUnit itself still offers MTP-off packages for VSTest; corrected to: runs on MTP v2 by default, and MTP v2 no longer runs through VSTest on .NET 10+ SDKs); 2026-11-06: text regenerated from the corrected book sentence (MTP v2 by default; MTP v2 no longer runs through VSTest on .NET 10+)",
-  "notes": "2026-11-06: text field regenerated from the current book wording."
+  "notes": "2026-11-06: text field regenerated from the current book wording. 2026-12-03: GA update (sample re-pinned to .NET 11 SDK 11.0.100 and current packages). allowPrerelease wording checked against https://learn.microsoft.com/en-us/dotnet/core/tools/global-json (\"Indicates whether the SDK resolver should consider prerelease versions when selecting the SDK version to use. ... If you're not in Visual Studio, the default value is true.\") and global.json @ ch01-s07."
  },
  {
   "id": "ch01-why-ddd-and-actors-20",
