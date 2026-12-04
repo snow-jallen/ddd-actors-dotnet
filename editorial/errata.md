@@ -1038,6 +1038,7 @@ fact sheet; the version table is in Appendix A.
   `wrong/ch13-s04-offset-before-handler`, which had shown extra flaky failures at load average 50+
   on the first pass, matched exactly on a quiet machine. 21.9's commit hashes name the third-pass
   commits.
+- **Title page:** "First edition · Version 1.1 · December 2026" (1.0.0 and 1.0.1 were the
+  November preview-SDK releases).
 - **Open:**
-  - The title page still reads "First edition · November 2026".
   - The `CHANGELOG.md` hash (Still open item 5) is still `da32c99`; it should now be `50fc3ca`.
