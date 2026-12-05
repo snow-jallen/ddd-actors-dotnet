@@ -1617,5 +1617,117 @@
         }
       ]
     }
+  ],
+  "interludes": [
+    {
+      "letter": "A",
+      "after": 1,
+      "week": 1,
+      "slug": "first-maui-app",
+      "title": "Your First .NET MAUI App",
+      "wordTarget": 4000,
+      "tag": "int-a",
+      "summary": "A course interlude: the .NET MAUI tool chain and Android emulator, one project with many heads, the app lifecycle, XAML layouts built from a paper prototype, and a usability pass, on a standalone prototype of Ohmline's driver app.",
+      "sections": [
+        "A.1 The tool chain: SDK, workload and emulator",
+        "A.2 One project, many heads",
+        "A.3 The app lifecycle",
+        "A.4 XAML layouts from a paper prototype",
+        "A.5 A usability pass"
+      ]
+    },
+    {
+      "letter": "B",
+      "after": 2,
+      "week": 2,
+      "slug": "telemetry-from-day-one",
+      "title": "Telemetry from Day One",
+      "wordTarget": 4000,
+      "tag": "int-b",
+      "summary": "A course interlude: why operations needs to see inside a system, the three signals, structured logging with ILogger, ServiceDefaults and the Aspire dashboard, a first Meter and counter, alive versus ready health endpoints, and what the defaults cannot see (the actor mailbox, Chapter 17).",
+      "sections": [
+        "B.1 Why operations needs to see inside",
+        "B.2 Three signals: logs, metrics and traces",
+        "B.3 Structured logging with ILogger",
+        "B.4 ServiceDefaults and the Aspire dashboard",
+        "B.5 A first meter and counter",
+        "B.6 Health endpoints: alive versus ready",
+        "B.7 What the defaults cannot see"
+      ]
+    },
+    {
+      "letter": "C",
+      "after": 4,
+      "week": 4,
+      "slug": "mvvm-binding-navigation",
+      "title": "MVVM, Binding and Navigation",
+      "wordTarget": 3500,
+      "tag": "int-c",
+      "summary": "A course interlude: why code-behind does not scale, observable properties and commands with CommunityToolkit.Mvvm, compiled bindings, collections and templates, Shell routes with parameters, and view-model tests that need no emulator.",
+      "sections": [
+        "C.1 Code-behind and why it does not scale",
+        "C.2 Observable properties and commands",
+        "C.3 Bindings: one-way, two-way and compiled",
+        "C.4 Collections and templates",
+        "C.5 Shell routes and navigation parameters",
+        "C.6 Testing a view model without an emulator"
+      ]
+    },
+    {
+      "letter": "D",
+      "after": 5,
+      "week": 5,
+      "slug": "containers-and-the-cloud",
+      "title": "Containers and the Cloud",
+      "wordTarget": 5000,
+      "tag": "int-d",
+      "summary": "A course interlude: virtual machines versus containers; IaaS, PaaS and SaaS and where Kubernetes sits; an image in Azure Container Registry; a first AKS cluster; deployments, services and probes; workload identity and least privilege; secrets in Key Vault; and logs in Azure Monitor.",
+      "sections": [
+        "D.1 Virtual machines versus containers",
+        "D.2 IaaS, PaaS, SaaS and where Kubernetes sits",
+        "D.3 An image in a registry",
+        "D.4 A first AKS cluster",
+        "D.5 Deployments, services and probes",
+        "D.6 Workload identity and least privilege",
+        "D.7 Secrets in Key Vault",
+        "D.8 Logs in Azure Monitor"
+      ]
+    },
+    {
+      "letter": "E",
+      "after": 12,
+      "week": 10,
+      "slug": "the-app-meets-the-server",
+      "title": "The App Meets the Server",
+      "wordTarget": 4000,
+      "tag": "int-e",
+      "summary": "A course interlude in two parts. Part 1 (week 10): HttpClient in a MAUI app, errors at the edge, and connectivity. Part 2 (week 11): SQLite on the device, sensors and permissions, and location without draining the battery.",
+      "sections": [
+        "E.1 HttpClient in a MAUI app",
+        "E.2 Errors at the edge",
+        "E.3 Knowing when you are offline",
+        "E.4 SQLite on the device",
+        "E.5 Sensors and permissions",
+        "E.6 Location without draining the battery"
+      ]
+    },
+    {
+      "letter": "F",
+      "after": 21,
+      "week": 15,
+      "slug": "shipping-it",
+      "title": "Shipping It",
+      "wordTarget": 3500,
+      "tag": "int-f",
+      "summary": "A course interlude: what a release build changes, signing an Android build, versions a store understands, distribution through testing tracks, reading the cloud bill, and cutting it without cutting corners.",
+      "sections": [
+        "F.1 What a release build changes",
+        "F.2 Signing an Android build",
+        "F.3 Versions a store understands",
+        "F.4 Distribution: testing tracks and sideloading",
+        "F.5 Reading the cloud bill",
+        "F.6 Cutting the bill without cutting corners"
+      ]
+    }
   ]
 }

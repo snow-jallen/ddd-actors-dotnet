@@ -62,11 +62,13 @@ The 21 chapters fall into eight parts. Each part depends on the ones before it, 
 
 **Part VIII, Operations, Releases and Versioning (Chapters 20 and 21).** Evolving events that live forever, then versioning, releasing and running the cluster.
 
+**Course interludes (A to F).** Six shorter interludes sit between the chapters for readers who are building their own system beside Ohmline, such as a team in a course on mobile, cloud and operations. Interlude A, after Chapter 1, builds a first .NET MAUI app. Interlude B, after Chapter 2, adds structured logs, a first metric and the Aspire dashboard, long before Part VI. Interlude C, after Chapter 4, moves the app to MVVM. Interlude D, after Chapter 5, puts a container on Azure Kubernetes Service. Interlude E, after Chapter 12, connects the app to a server and to the device, and Interlude F, after Chapter 21, signs a release build and reads the cloud bill. Their code is standalone, so you can read any of them at any point.
+
 Every chapter ends with a Summary, the DDD canon it covers, exercises and further reading. The appendices hold the version matrix (A), a glossary (B), the tag index and anti-pattern catalogue (C), a DDD-to-Akka.NET mapping reference (D) and a bibliography (E).
 
 ## Following along with the sample repo
 
-The book is written to be read with the sample open. Every section that changes code has an annotated git tag named `chNN-sMM`: `ch07-s04` is the state of the sample at the end of section 7.4. Sections that only explain ideas have no tag, so gaps in the numbering are expected; there is no `ch01-s01`, because section 1.1 has no code.
+The book is written to be read with the sample open. Every section that changes code has an annotated git tag named `chNN-sMM`: `ch07-s04` is the state of the sample at the end of section 7.4. Sections that only explain ideas have no tag, so gaps in the numbering are expected; there is no `ch01-s01`, because section 1.1 has no code. The interludes' code lives in its own folders under `learn/`, one tag per interlude: `int-a` to `int-f`.
 
 Start by listing the tags with their section titles, in book order:
 
@@ -144,7 +146,7 @@ Chapter 18 runs a production-shaped telemetry stack with `podman compose` (or `d
 
 The Aspire CLI 17 runs Ohmline's local multi-node cluster, its database, the fake payment provider and the charger simulator, with the Aspire dashboard. Install it with the instructions at https://aspire.dev; an older CLI upgrades itself with `aspire update --self`. The AppHost is an ordinary `Microsoft.NET.Sdk` project whose Aspire packages, 17.0.1, restore like any other package. `dotnet run --project src/Ohmline.AppHost` works too.
 
-### .NET MAUI, an Android SDK and a JDK (Chapter 19 only)
+### .NET MAUI, an Android SDK and a JDK (Interludes A, C, E and F, and Chapter 19)
 
 All of the driver app's logic lives in `src/Mobile/Ohmline.Mobile.Core`, a plain `net11.0` library that builds and is tested with the rest of the sample. Only the thin .NET MAUI head, in its own solution `mobile/Ohmline.Mobile.slnx`, needs the `maui-android` workload, an Android SDK and a JDK:
 

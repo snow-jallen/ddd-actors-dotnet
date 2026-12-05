@@ -7,7 +7,8 @@
 #   BOOK_NO_MERMAID=1 tools/build-book.sh               # HTML without the Mermaid script
 #
 # Order: book/00-front-matter.md, then book/chNN-*.md in chapter order with a part heading
-# before the first chapter of each part (parts from editorial/outline.json), then every other
+# before the first chapter of each part (parts from editorial/outline.json), each course
+# interlude (book/intX-<slug>.md) right after the chapter its outline entry names, then every other
 # numbered back-matter file (book/98-*.md, book/99-appendices.md) in name order.
 #
 # Needs bash 4 or later (macOS ships 3.2) and python3 to read outline.json.
@@ -45,6 +46,17 @@ for c in json.load(open(sys.argv[1]))["chapters"]:
     print("%02d\t%s" % (c["number"], c["part"]))
 ' "$root/editorial/outline.json")
 
+# Course interludes: "NN<TAB>file" for each interlude, placed after chapter NN (outline.json).
+declare -A interludes_after
+while IFS=$'\t' read -r number file; do
+  [[ -f "$book/$file" ]] || die "missing book/$file (interlude in outline.json)"
+  interludes_after["$number"]+="$file "
+done < <(python3 -I -c '
+import json, sys
+for i in json.load(open(sys.argv[1])).get("interludes", []):
+    print("%02d\tint%s-%s.md" % (i["after"], i["letter"].lower(), i["slug"]))
+' "$root/editorial/outline.json")
+
 # Back matter: every numbered file except the front matter, in name order (98-references.md
 # if present, then 99-appendices.md).
 back=()
@@ -67,6 +79,9 @@ append() { cat "$1"; printf '\n\n'; }
       current_part="$part"
     fi
     append "$book/$file"
+    for interlude in ${interludes_after[$number]:-}; do
+      append "$book/$interlude"
+    done
   done
   for file in "${back[@]}"; do
     append "$book/$file"

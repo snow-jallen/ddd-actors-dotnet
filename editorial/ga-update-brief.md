@@ -4,7 +4,7 @@ The book and its sample move from .NET 11 RC3 to the released .NET 11, and to cu
 versions. The author chose to **rewrite the sample's whole history**: every commit, all 175 tags
 and all side branches were replayed with the new pins. The old history is kept as local refs
 `refs/backup/pre-ga/*` in `sample/` and as `editorial/cleanup/sample-before-ga.bundle`.
-Nothing has been pushed yet. Tag names, commit messages, authors and dates are unchanged.
+Branches were pushed 2026-12-04 and tags 2026-12-05 (`editorial/code-notes/tag-history.md`). Tag names, commit messages, authors and dates are unchanged.
 
 This file is the single source of facts for the manuscript edits. Do not state anything beyond
 it without checking the sample (`git -C sample show <tag>:<path>`) or a primary source.

@@ -985,8 +985,10 @@ fact sheet; the version table is in Appendix A.
   with the new pins and regenerated lock files, keeping messages, authors and dates. All 175
   annotated tags were re-created with their tagger and date, and all branches were moved. Backups:
   `refs/backup/pre-ga/{heads,tags}/*` in `sample/` and `editorial/cleanup/sample-before-ga.bundle`.
-  **Nothing is pushed yet:** publishing needs `git push --force` for the branches and
-  `git push --force --tags`.
+  **Published:** the branches were force-pushed on 2026-12-04. A later tag fetch had put the
+  stale pre-GA tags back locally; they were re-pointed with `editorial/code-notes/retag.sh` and
+  force-pushed on 2026-12-05 (see `editorial/code-notes/tag-history.md`). Older clones need
+  `git fetch --tags --force origin`.
 - **What moved:**
   - SDK `11.0.100-rc.3.26522.148` → `11.0.100` (`allowPrerelease: false`).
   - Akka.NET core → 1.5.76. Persistence.Sql and Management have no newer 1.5 release, so they stay

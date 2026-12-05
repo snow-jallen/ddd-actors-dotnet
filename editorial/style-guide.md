@@ -60,6 +60,10 @@ Every chapter has these parts, in this order:
 
 **Section length:** roughly the chapter's word target divided by its number of sections. Code blocks count toward the word target; prose should still be at least 60% of every chapter.
 
+### 3.1 Course interludes
+
+Interludes A to F (`book/int<x>-<slug>.md`, listed under `interludes` in `outline.json`) follow the chapter anatomy with four differences: the heading is `# Interlude X. <Title>`, the outcome block reads `> **In this interlude you will:**`, sections are numbered `## X.n`, and there is no DDD canon section. Their code is standalone, under `learn/Int<X>.<Name>/` at one tag per interlude (`int-a` … `int-f`), so the starting point is that tag rather than the previous chapter's last tag. `tools/build-book.sh` places each interlude right after the chapter named by its `after` field.
+
 ## 4. Section anatomy and "Try it" boxes
 
 A section that has a tag follows this order:
