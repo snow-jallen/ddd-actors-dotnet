@@ -908,7 +908,7 @@ flowchart LR
     F["feat(charging): idle fee cap"] --> PR["release PR: CHANGELOG, manifest 1.0.0"]
     PR -->|merge| T["tag v1.0.0"]
     T -.-> CI["ci.yml via workflow_call: tests, then images"]
-    CI -.-> IMG["ghcr.io/ohmline/*:1.0.0"]
+    CI -.-> IMG["ghcr.io/snowse/ohmline/*:1.0.0"]
     IMG --> O["chore(deploy): prod overlay newTag 1.0.0"]
     O -.-> R["kubectl apply -k: migrator, then rolling update"]
 ```
