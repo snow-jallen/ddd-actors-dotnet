@@ -11,3 +11,5 @@ obj/
 TestResults/
 # Backup bundle of the sample's pre-cleanup history (kept locally only)
 /editorial/cleanup/*.bundle
+# Python bytecode (editorial tools)
+__pycache__/
