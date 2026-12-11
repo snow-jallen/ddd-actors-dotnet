@@ -282,7 +282,9 @@ Two consequences shape the sample. First, **commands live in `Contracts` and eve
 
 ## 4.5 Ubiquitous language: glossary, naming rules and durable vocabulary
 
-Hotspot H1 is this chapter's Monday call. Evans's [*Ubiquitous Language*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (section 1.3; Evans, *Domain-Driven Design Reference*, "Ubiquitous Language", pp. 3–4) asks for one language in conversation, documents and code. It does not ask that one word mean one thing across the whole company, and in Ohmline it cannot: the charger's protocol already owns "transaction", and so does every bank.
+Hotspot H1 is this chapter's Monday call. Evans's [*Ubiquitous Language*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (section 1.3; Evans, *Domain-Driven Design Reference*, "Ubiquitous Language", pp. 3–4) asks for one language in conversation, documents and code. It does not ask that one word mean one thing across the whole company, and in Ohmline it cannot: the charger's protocol already owns "transaction", and so does every bank.[^reader-ch04]
+
+[^reader-ch04]: If you are reading this for a Snow College course: the first three students to submit the word *brushless* to the Hidden Messages assignment in Canvas earn 2 points of extra credit.
 
 ### The idea: one language per context
 

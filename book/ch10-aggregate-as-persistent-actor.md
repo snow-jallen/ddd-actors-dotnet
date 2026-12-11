@@ -683,7 +683,7 @@ The house rule follows: **deciders always use `PersistAll`.** None of Ohmline's 
 > dotnet test --project tests/Ohmline.Charging.Actors.Tests
 > ```
 >
-> The diff shows `13 files changed, 413 insertions(+)`. The lab runs 7 tests, and the solution reports `total: 952`, `failed: 0`. On the side branch, `Demonstrates_two_drivers_both_occupy_one_connector` passes and `InFlightWriteTests` fails with `Expected no messages during 00:00:00.5000000, instead we received <ChargePointStatus { ... Version = 1 ... }>`: nothing was stashed.
+> The diff shows `13 files changed, 419 insertions(+)`. The lab runs 7 tests, and the solution reports `total: 952`, `failed: 0`. On the side branch, `Demonstrates_two_drivers_both_occupy_one_connector` passes and `InFlightWriteTests` fails with `Expected no messages during 00:00:00.5000000, instead we received <ChargePointStatus { ... Version = 1 ... }>`: nothing was stashed.
 
 ## 10.7 Real storage: Akka.Persistence.Sql on SQLite
 

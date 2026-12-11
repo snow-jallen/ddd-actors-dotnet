@@ -132,7 +132,7 @@ ordering=2 | persistence_id=charge-point-OHM-ITG-7273 | sequence_nr=2 | ...
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff ends `18 files changed, 882 insertions(+)`. The tool's own tests report `total: 8, failed: 0`, and the full run, which includes `JournalInspectTests` against PostgreSQL, reports 2,394 tests passing.
+> The diff ends `18 files changed, 884 insertions(+)`. The tool's own tests report `total: 8, failed: 0`, and the full run, which includes `JournalInspectTests` against PostgreSQL, reports 2,394 tests passing.
 
 ## 20.2 Tolerant readers and expand/contract
 
@@ -452,7 +452,9 @@ Section 10.3's golden files freeze what each manifest is written as *now*. Once 
 
 ### The idea: a corpus that only grows
 
-A **golden corpus** is a folder of committed payloads, one per manifest version ever written, deserialized by every build, for ever. Its files are never edited and never deleted; a file that stops reading is a journal that stops replaying, and the fix is always in the serializer. Akka.NET's [documentation for its 1.6 line](https://github.com/akkadotnet/akka.net/blob/a683c7067907e8b360c8c2b58a70daa1d19f598a/docs/articles/serialization/source-generated-serialization.md#wire-format) describes a similar corpus for its own serializers, a "committed wire-format snapshot corpus" ("Source-Generated MessagePack Serialization", section "Wire Format").
+A **golden corpus** is a folder of committed payloads, one per manifest version ever written, deserialized by every build, for ever.[^reader-ch20] Its files are never edited and never deleted; a file that stops reading is a journal that stops replaying, and the fix is always in the serializer. Akka.NET's [documentation for its 1.6 line](https://github.com/akkadotnet/akka.net/blob/a683c7067907e8b360c8c2b58a70daa1d19f598a/docs/articles/serialization/source-generated-serialization.md#wire-format) describes a similar corpus for its own serializers, a "committed wire-format snapshot corpus" ("Source-Generated MessagePack Serialization", section "Wire Format").
+
+[^reader-ch20]: If you are reading this for a Snow College course: the word *supercap* is worth 2 points of extra credit to each of the first three students who submit it to the Hidden Messages assignment in Canvas.
 
 Tag `ch20-s05` fills `tests/golden/corpus/` with 119 files: every manifest's JSON as at `ch19-s08`, the last tag before this chapter changed a stored shape, plus the three manifests added since. Its `README.md` gives the rules: never edit or delete a file, and add one when a manifest first ships.
 

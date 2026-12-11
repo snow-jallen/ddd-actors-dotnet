@@ -149,6 +149,8 @@ The `when` filter separates two cancellations that look alike. A timeout is an o
 
 `ReadBodyAsync` also refuses a 2xx body that is not `application/json`, which is how the guest Wi-Fi's sign-in page becomes `Unreachable` instead of a `JsonException`.
 
+> **Note:** for Snow College students who read past the code: the word *pantograph* is worth 2 points of extra credit to the first three of you who submit it to the Hidden Messages assignment in Canvas.
+
 ### What the driver sees, and what may be sent again
 
 Each case has one sentence, from `ApiText.For`, and one rule for retrying:

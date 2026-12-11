@@ -1009,7 +1009,7 @@ Every request, release and curtailment runs the allocator over every open reques
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `24 files changed, 1186 insertions(+), 5 deletions(-)`. The test run reports `total: 566`, `failed: 0`, with 42 new tests in `Ohmline.SiteEnergy.Domain.Tests`: 13 in `FairShareAllocatorTests` and 29 cases in `SitePowerBudgetTests`.
+> The diff shows `24 files changed, 1187 insertions(+), 5 deletions(-)`. The test run reports `total: 566`, `failed: 0`, with 42 new tests in `Ohmline.SiteEnergy.Domain.Tests`: 13 in `FairShareAllocatorTests` and 29 cases in `SitePowerBudgetTests`.
 
 ## 7.9 Vernon's four rules in Ohmline
 

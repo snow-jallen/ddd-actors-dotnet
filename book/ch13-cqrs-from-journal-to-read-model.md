@@ -259,6 +259,7 @@ Tag `ch13-s04` fills `Ohmline.Charging.ReadModels`. A projection says only what 
 // File: src/Charging/Ohmline.Charging.ReadModels/Projections/IProjectionHandler.cs @ ch13-s04
 public interface IProjectionHandler
 {
+    // Snow College students: submit "busbar" to Hidden Messages; the first three get 2 points.
     // ...
     string ProjectionId { get; }
 
@@ -381,7 +382,7 @@ At-least-once is the right default, but `[1, 2, 2, 3]` is not a read model anyon
 > dotnet test --project tests/Ohmline.Charging.ReadModels.Tests
 > ```
 >
-> The diff shows `14 files changed, 516 insertions(+), 1 deletion(-)`. The run reports `total: 1552`, `failed: 0`, and `ProjectionRunnerTests` logs the three lines above. On the side branch, the `Demonstrates_` test passes and two `ProjectionRunnerTests` fail: the one-time failure loses offset 2 (`[1L, 3L]`), and the crash test sees `[1L, 2L, 3L]` instead of `[1L, 2L, 2L, 3L]`.
+> The diff shows `14 files changed, 517 insertions(+), 1 deletion(-)`. The run reports `total: 1552`, `failed: 0`, and `ProjectionRunnerTests` logs the three lines above. On the side branch, the `Demonstrates_` test passes and two `ProjectionRunnerTests` fail: the one-time failure loses offset 2 (`[1L, 3L]`), and the crash test sees `[1L, 2L, 3L]` instead of `[1L, 2L, 2L, 3L]`.
 
 ## 13.5 Idempotent read models: upserts and the offset in one transaction
 

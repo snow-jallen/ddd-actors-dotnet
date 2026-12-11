@@ -408,7 +408,7 @@ String tables trade compile-time checking for readability: a typo in "driver res
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `9 files changed, 380 insertions(+), 3 deletions(-)`, and the `src` diff is the four-line swap above. The full run reports `total: 708`, `failed: 0`: 19 reservation rows, 7 stop rows, 12 pricing examples and two new facts.
+> The diff shows `9 files changed, 381 insertions(+), 3 deletions(-)`, and the `src` diff is the four-line swap above. The full run reports `total: 708`, `failed: 0`: 19 reservation rows, 7 stop rows, 12 pricing examples and two new facts.
 
 ## 9.4 Model-based property tests for invariants
 

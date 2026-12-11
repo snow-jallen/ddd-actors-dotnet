@@ -660,7 +660,7 @@ After a 202 the driver wants to see the reservation. `GET /charge-points/{id}` a
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `41 files changed, 753 insertions(+), 101 deletions(-)`, including four golden snapshot files that gained `recentCommands`. The tests report `total: 1293`, `failed: 0`, with `RecentCommandsTests`, `IdempotencyTests` and `IdempotencyKeyTests` new.
+> The diff shows `41 files changed, 759 insertions(+), 101 deletions(-)`, including four golden snapshot files that gained `recentCommands`. The tests report `total: 1293`, `failed: 0`, with `RecentCommandsTests`, `IdempotencyTests` and `IdempotencyKeyTests` new.
 
 ## 12.7 Uniqueness across aggregates: the IdToken aggregate
 

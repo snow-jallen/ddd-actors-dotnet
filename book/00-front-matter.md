@@ -2,7 +2,7 @@
 
 ### Functional core, actor shell with C# 15, .NET 11 and Akka.NET
 
-*First edition · Version 1.2 · December 2026*
+*First edition · Version 1.2.1 · December 2026*
 
 *Verified against the .NET 11 SDK 11.0.100, C# 15 and Akka.NET 1.5.76. The companion sample repo, `Ohmline`, ships alongside the manuscript in the `sample/` folder.*
 

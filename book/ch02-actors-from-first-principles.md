@@ -666,7 +666,7 @@ The tests show the stash at work. A `GetStatus` told to a booting twin gets no a
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `5 files changed, 199 insertions(+)`, and the run reports `total: 29`, `failed: 0`.
+> The diff shows `5 files changed, 205 insertions(+)`, and the run reports `total: 29`, `failed: 0`.
 
 ## 2.7 Time inside actors
 

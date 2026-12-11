@@ -768,7 +768,7 @@ The started session returns from the charger as an ordinary `StartTransaction`, 
 > dotnet run --project tools/Ohmline.Simulator -- --chargers 3 --scenario plug-in-and-charge
 > ```
 >
-> The diff shows `53 files changed, 2054 insertions(+), 226 deletions(-)`. The run reports `total: 2070`, `failed: 0`, among them `Given_the_same_start_asked_again_then_the_charger_is_asked_once`. With the AppHost running, the simulator prints (session ids differ):
+> The diff shows `53 files changed, 2056 insertions(+), 226 deletions(-)`. The run reports `total: 2070`, `failed: 0`, among them `Given_the_same_start_asked_again_then_the_charger_is_asked_once`. With the AppHost running, the simulator prints (session ids differ):
 >
 > ```text
 > $ dotnet run --project tools/Ohmline.Simulator -- --chargers 3 --scenario plug-in-and-charge

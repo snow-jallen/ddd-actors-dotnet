@@ -559,7 +559,7 @@ sequenceDiagram
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `8 files changed, 336 insertions(+), 12 deletions(-)`. The run reports 2,159 tests and no failures, among them `Given_commands_that_wait_behind_a_write_then_each_is_handled_once`.
+> The diff shows `8 files changed, 343 insertions(+), 12 deletions(-)`. The run reports 2,159 tests and no failures, among them `Given_commands_that_wait_behind_a_write_then_each_is_handled_once`.
 
 ## 17.7 Parents versus links
 

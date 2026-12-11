@@ -1056,3 +1056,12 @@ fact sheet; the version table is in Appendix A.
   Chapter 12 Exercise 2 (Chapter 19). Interlude E Exercise 2 still cites section 19.1 on purpose:
   the interlude names section 19.3 as a prerequisite, and the course reads 19.1 in week 5.
 - **Title page:** "First edition · Version 1.2 · December 2026".
+
+## Version 1.2.1 (2026-12-11): sample history rebuilt
+
+- **The Ohmline sample's history was rebuilt.** Every tag and branch keeps its name and its
+  test results, but most commit ids changed. If you cloned the sample before 11 December 2026,
+  clone it again (or download `ohmline-sample.zip` from this release). A `git pull` into an old
+  clone sees diverged branches and moved tags, so it fails or makes a merge you don't want.
+- **`git diff --stat` counts** in the Try it boxes were updated to the rebuilt tags.
+- **Title page:** "First edition · Version 1.2.1 · December 2026".

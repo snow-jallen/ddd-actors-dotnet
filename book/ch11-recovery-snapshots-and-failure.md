@@ -333,7 +333,7 @@ The one row you may delete is an unreadable *snapshot*: it is a cache, and the a
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `8 files changed, 312 insertions(+), 2 deletions(-)`. The run reports `total: 1119`, `failed: 0`; the new tests are the two in `RecoveryFailureTests` and `Given_an_unreadable_event_then_every_recovery_fails_and_says_which`.
+> The diff shows `8 files changed, 318 insertions(+), 2 deletions(-)`. The run reports `total: 1119`, `failed: 0`; the new tests are the two in `RecoveryFailureTests` and `Given_an_unreadable_event_then_every_recovery_fails_and_says_which`.
 
 ## 11.4 Timers derived from state: reservation expiry
 

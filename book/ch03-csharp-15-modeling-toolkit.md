@@ -787,7 +787,7 @@ The tag also adds `docs/house-style.md`, which collects this chapter's rules, ea
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `12 files changed, 397 insertions(+)`. The run ends with `total: 137`, `failed: 0`, `succeeded: 137`: 10 tests in `SerializationRealityTests` and 6 in `AkkaUnionTests` join the 121 from section 3.8.
+> The diff shows `12 files changed, 403 insertions(+)`. The run ends with `total: 137`, `failed: 0`, `succeeded: 137`: 10 tests in `SerializationRealityTests` and 6 in `AkkaUnionTests` join the 121 from section 3.8.
 
 ## Summary
 

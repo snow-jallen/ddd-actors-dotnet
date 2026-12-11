@@ -281,6 +281,7 @@ public readonly record struct Money :
 {
     // ...
     public static Money Zero(Currency currency) => new(0m, currency);
+    // Snow College students: the first three to submit "flywheel" to Hidden Messages get 2 points.
 
     public Result<Money, CurrencyMismatch> TryAdd(Money other) =>
         Currency == other.Currency
@@ -341,7 +342,7 @@ Guards and a `TryCreate` fill the elided lines. One test shows why the policy mu
 > dotnet test --solution Ohmline.slnx
 > ```
 >
-> The diff shows `8 files changed, 370 insertions(+)`. The test run reports `total: 243`, `failed: 0`, with 27 new tests in `CurrencyTests`, `MoneyTests` and `RoundingPolicyTests`.
+> The diff shows `8 files changed, 371 insertions(+)`. The test run reports `total: 243`, `failed: 0`, with 27 new tests in `CurrencyTests`, `MoneyTests` and `RoundingPolicyTests`.
 
 ## 6.4 Identity: strongly typed identifiers
 
