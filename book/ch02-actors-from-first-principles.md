@@ -1052,7 +1052,7 @@ Invariants (one session per connector, held by a single writer); Repositories an
 
 ## Exercises
 
-1. **Reflect.** `ChargerTwin` keeps its lifecycle in behaviours; Chapter 7 keeps lifecycles in a state union inside a pure decider. Compare what each choice costs to test, to read and to persist, and where you would draw the line for a twin that only mirrors a device.
+1. **Reflect.** `ChargerTwin` keeps its lifecycle in behaviours, one `Become` per state. The alternative is a single handler that switches on an explicit state field kept in the actor. Compare what each choice costs to test, to read and to persist, and where you would draw the line for a twin that only mirrors a device.
 2. **Reflect.** Section 2.2's mailbox is unbounded. Weigh a bounded channel with `BoundedChannelFullMode.Wait` against `DropOldest` for a connector that receives meter readings at 1 Hz, considering memory, latency and which messages may be lost.
 3. **Extend.** Starting from `ch02-s04`, give `Supervisor` a restart limit: after three crashes within one minute it stops restarting and completes its own loop with the last exception. Write a test with a subscriber that always throws and assert the fourth crash is not restarted.
 4. **Extend.** Starting from `ch02-s09`, add `POST /chargers/{id}/heartbeat` that tells the twin a `Heartbeat`. Write a test in `Ch02.Hosted.Tests` that boots the twin and posts a heartbeat, then reads status `Available`. Then explain what the hosted twin, which nobody sends heartbeats today, reports some minutes after a boot.

@@ -1044,3 +1044,15 @@ fact sheet; the version table is in Appendix A.
   November preview-SDK releases).
 - **Open:**
   - The `CHANGELOG.md` hash (Still open item 5) is still `da32c99`; it should now be `50fc3ca`.
+
+## Version 1.2 (2026-12-10): course interludes A-F; exercises that pointed forward
+
+- **Interludes A-F** for the spring 2027 combined course, and the Chapter 21 image and
+  Kubernetes fixes, have been on `main` since v1.1.0; this release publishes them.
+- **Exercises now ask only about what has been read.** Six exercises pointed at later material,
+  in book order and in the course's reading order. Each was reworded to rest on earlier sections:
+  Chapter 2 Exercise 1 (Chapter 7's decider), Interlude C Exercise 1 (section 19.5), Interlude D
+  Exercise 1 (F.5 and section 21.6), Chapter 7 Exercises 1 and 2 (sections 11.4 and 8.6), and
+  Chapter 12 Exercise 2 (Chapter 19). Interlude E Exercise 2 still cites section 19.1 on purpose:
+  the interlude names section 19.3 as a prerequisite, and the course reads 19.1 in week 5.
+- **Title page:** "First edition · Version 1.2 · December 2026".

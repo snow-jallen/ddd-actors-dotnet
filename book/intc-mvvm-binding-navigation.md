@@ -437,7 +437,7 @@ These tests leave out whether a binding names the *right* property, whether Shel
 
 ## Exercises
 
-1. **Reflect.** The spend-cap range lives in `ReadSpendCap`; section 19.5 moves such checks into a value object, and the server checks again. For one screen of your own system, decide where each rule should live, weighing how fast the driver gets feedback, whether two screens need it, and which copy wins when the range changes.
+1. **Reflect.** The spend-cap range lives in `ReadSpendCap`, in the view model. It could instead live in a type that every screen taking a spend cap shares, and the server has to check it again either way. For one screen of your own system, decide where each rule should live, weighing how fast the driver gets feedback, whether two screens need it, and which copy wins when the range changes.
 2. **Extend.** When the filter hides every charge point, the empty view still says to tap *Search again*. Add an observable `EmptyMessage`, bind `EmptyView` to it, and test that toggling `OnlyAvailable` over full charge points changes it.
 3. **Extend.** After the server accepts a start, navigate to a new *Session* route with the connector id, and prove it with a `RecordingNavigator` test. Then move one code-behind page of your own system to a view model, with the same kind of test.
 4. **Break it.** Remove `[NotifyCanExecuteChangedFor(nameof(StartChargingCommand))]` from `SpendCapText` and run the tests. Expect `Changing_the_spend_cap_tells_the_button_to_ask_again` to fail with `asked should be 2 but was 0`, while the spend-cap theory still passes: `CanExecute` is computed when asked, but a real button would not ask.
