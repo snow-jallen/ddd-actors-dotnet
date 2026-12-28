@@ -210,6 +210,6 @@ The book and the sample were verified in December 2026 against these versions. A
 
 The main line stays on Akka.NET 1.5, the current stable line, which is what you are likely to run in production. Section 21.10 performs the upgrade to the 1.6 beta on its own branch, so you can see exactly what changes.
 
-> **Version note:** the book was first written against the .NET 11 release candidate (RC3). For this edition, every commit of the sample, every section tag and every side branch was replayed with the versions above, so each listing and Try it box matches .NET 11 as released. Because `global.json` rolls forward (`latestFeature`), a tag selects the newest 11.0 SDK you have installed.
+> **Version note:** every commit of the sample, every section tag and every side branch builds with the versions above, so each listing and Try it box matches .NET 11 as released (SDK 11.0.100). Appendix A.6 says what to do with a clone made before the release. Because `global.json` rolls forward (`latestFeature`), a tag selects the newest 11.0 SDK you have installed.
 
 > **Note:** if you cloned the sample before December 2026, you have the release-candidate history, which this edition rewrote: the tag and branch names are the same, but every commit is new. Clone it again, or run `git fetch --force --tags` and reset each of your branches to the new one, for example `git reset --hard origin/main` on `main`, after saving any work of your own.

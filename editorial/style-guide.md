@@ -107,6 +107,7 @@ Sections without code still end with a short practical takeaway, but they have n
   - `# File: deploy/k8s/base/node-deployment.yaml @ ch21-s06` for YAML, bash or HOCON
   - `-- File: ... @ ...` for SQL
   - JSON cannot carry comments, so put the same text in an italic line directly above the fence: `*File: global.json @ ch01-s07*`.
+- **Excerpts from the sample's Markdown files** (`docs/*.md`, ADRs, READMEs) are quoted as a blockquote under the italic `*File: … @ …*` line, never in a `text` fence, so their lists, bold text, inline code and tables render. A blockquoted excerpt must not contain a heading. Keep a `text` fence only when the excerpt is itself preformatted (aligned formulas, queries).
 - **Elisions:** write `// ...` on a line of its own (or `# ...`, `<!-- ... -->`) wherever lines are omitted. Never elide inside an expression. Never change the code that remains: no renames, no re-indenting beyond removing a common leading indent, and no "simplifying".
 - **Line length:** at most 100 characters in code blocks. If the sample's line is longer, the coder fixes the sample. The writer does not wrap it by hand.
 - **Block length:** at most 40 lines per code block. Split longer listings into several blocks with prose between them.

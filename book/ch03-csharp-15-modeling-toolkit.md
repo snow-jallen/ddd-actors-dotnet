@@ -334,15 +334,13 @@ ADR 0003, added at this tag, turns the table into house style. Its decision read
 
 *File: docs/adr/0003-unions-vs-closed-records.md @ ch03-s04*
 
-```text
-We will use a `closed record` base with `sealed record` leaves for anything that is sent between
-actors, persisted or put on a wire: commands, replies, queries, domain events, snapshot DTOs and
-integration events. Every intermediate level of such a hierarchy is `closed` as well.
-
-We will use a `union` for values that stay in process: aggregate state, decisions, error sets,
-`Result<T, E>`, effects, parse and translation results, actor-side protocol unions, and the
-inputs of a process manager that listens to several contexts.
-```
+> We will use a `closed record` base with `sealed record` leaves for anything that is sent between
+> actors, persisted or put on a wire: commands, replies, queries, domain events, snapshot DTOs and
+> integration events. Every intermediate level of such a hierarchy is `closed` as well.
+>
+> We will use a `union` for values that stay in process: aggregate state, decisions, error sets,
+> `Result<T, E>`, effects, parse and translation results, actor-side protocol unions, and the
+> inputs of a process manager that listens to several contexts.
 
 The question to ask of any closed set is where its values travel:
 
@@ -770,11 +768,9 @@ The tag also adds `docs/house-style.md`, which collects this chapter's rules, ea
 
 *File: docs/house-style.md @ ch03-s09*
 
-```text
-- **Never `Tell`, `Ask`, reply with or `Persist` a union.** `Tell` takes `object`, so the union
-  arrives boxed as the union struct: `Receive<Occupied>` does not see it, only
-  `Receive<ConnectorStatus>` does. Send the case, `.Value`, through a typed `Send` (section 10.2).
-```
+> - **Never `Tell`, `Ask`, reply with or `Persist` a union.** `Tell` takes `object`, so the union
+>   arrives boxed as the union struct: `Receive<Occupied>` does not see it, only
+>   `Receive<ConnectorStatus>` does. Send the case, `.Value`, through a typed `Send` (section 10.2).
 
 > **Version note:** these results are for Akka.NET 1.5.76 and .NET 11 (SDK 11.0.100), and Akka.NET 1.6 changes the Akka.NET half of them. Its compile-time, source-generated serializer, `Akka.Serialization.V2`, round-trips closed hierarchies (a leaf sent as its base, and a field typed as the base) and a union held *as a field*; the sample's `upgrade/akka-1.6` branch tests both on 1.6.0-beta5 (section 21.10). From 1.6.0-beta6 it also accepts a union as the message itself ([akkadotnet/akka.net#8908](https://github.com/akkadotnet/akka.net/pull/8908)). The rule above holds for 1.5, and ADR 0003 names V2 as the reason to revisit it.
 

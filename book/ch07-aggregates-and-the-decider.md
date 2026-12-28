@@ -46,29 +46,25 @@ Tag `ch07-s01` adds one canvas per aggregate to `docs/canvases/`. The charge poi
 
 *File: docs/canvases/aggregate-charge-point.md @ ch07-s01*
 
-```text
-1. A connector hosts at most one session at a time.
-2. A reserved connector accepts only the token that holds the reservation, until the reservation
-   expires. An expired reservation no longer protects the connector, even before the timer that
-   expires it has fired.
-3. A faulted connector accepts no reservation and no session until the fault is cleared.
-4. A connector that operators took out of use accepts no reservation and no session.
-5. A charge point is registered once.
-
-All five rules need only the charge point's own state. Rule 1 is why the charge point, not the
-connector, is the aggregate (section 6.6): a connector is an entity inside it, so "occupy" and
-"reserve" for one connector are decided one at a time by one decider.
-```
+> 1. A connector hosts at most one session at a time.
+> 2. A reserved connector accepts only the token that holds the reservation, until the reservation
+>    expires. An expired reservation no longer protects the connector, even before the timer that
+>    expires it has fired.
+> 3. A faulted connector accepts no reservation and no session until the fault is cleared.
+> 4. A connector that operators took out of use accepts no reservation and no session.
+> 5. A charge point is registered once.
+>
+> All five rules need only the charge point's own state. Rule 1 is why the charge point, not the
+> connector, is the aggregate (section 6.6): a connector is an entity inside it, so "occupy" and
+> "reserve" for one connector are decided one at a time by one decider.
 
 Rule 2 already answers the van driver's case from the opening. The session canvas answers the question of ownership with its throughput field: a session receives a meter value a minute, and a reconnecting charger can send a few hundred at once.
 
 *File: docs/canvases/aggregate-charging-session.md @ ch07-s01*
 
-```text
-The mailbox rate is low and steady. Keeping sessions out of the charge point is what keeps it
-that way: inside the charge point, every meter value would queue behind reservations and plug-ins
-for the other connectors.
-```
+> The mailbox rate is low and steady. Keeping sessions out of the charge point is what keeps it
+> that way: inside the charge point, every meter value would queue behind reservations and plug-ins
+> for the other connectors.
 
 The four canvases side by side:
 

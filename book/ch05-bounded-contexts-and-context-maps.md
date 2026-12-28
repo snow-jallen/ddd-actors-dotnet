@@ -43,13 +43,11 @@ Tag `ch05-s01` adds one canvas per context in `docs/canvases/`: `bc-charging.md`
 
 *File: docs/canvases/bc-charging.md @ ch05-s01*
 
-```text
-The word "session" means something different next door. In Billing it is only the thing an
-invoice refers to: a `SessionId`, an amount and a receipt line, with no meter readings at all. At
-the roaming hub it is the hub's own record of a charge, with its own identifier and statuses,
-which Ohmline does not control. Three models, three meanings, one word: that is why there are
-three boundaries.
-```
+> The word "session" means something different next door. In Billing it is only the thing an
+> invoice refers to: a `SessionId`, an amount and a receipt line, with no meter readings at all. At
+> the roaming hub it is the hub's own record of a charge, with its own identifier and statuses,
+> which Ohmline does not control. Three models, three meanings, one word: that is why there are
+> three boundaries.
 
 Billing's canvas agrees from the other side, and Roaming, a planned context, has no canvas yet.
 
@@ -57,11 +55,9 @@ The most consequential fields are the two communication tables. Each row names a
 
 *File: docs/canvases/bc-charging.md @ ch05-s01*
 
-```text
-Every message in these tables is a public contract. Its type lives in a `Contracts` project (or,
-for the charge point's own words, in the Device Gateway's protocol), it crosses a serializer, and
-it changes only by adding a new version next to the old one (sections 10.3 and 20.2).
-```
+> Every message in these tables is a public contract. Its type lives in a `Contracts` project (or,
+> for the charge point's own words, in the Device Gateway's protocol), it crosses a serializer, and
+> it changes only by adding a new version next to the old one (sections 10.3 and 20.2).
 
 That sentence is the bridge from strategic design to the actor shell. A message in a canvas table is told to a shard region, serialized between nodes or written to a feed, so its name and shape are durable vocabulary in the sense of section 4.5. The canvas is also the inventory of everything that will need a manifest, a golden file and a versioning rule.
 
@@ -386,20 +382,18 @@ GitHub requires only one owner's approval per path, even when a line names two t
 
 *File: src/Charging/Ohmline.Charging.Contracts/README.md @ ch05-s05*
 
-```text
-- **Versions belong to messages, not to this project.** `session-completed.v1` and
-  `session-completed.v2` can live side by side; nothing else in the project changes because one
-  message got a new version.
-- **Adding an optional field is not a new version.** Consumers are tolerant readers: they ignore
-  fields they do not know, and a missing new field means "not provided".
-- **Anything else is a new version:** removing or renaming a field, changing a unit, a meaning
-  or a type, or making an optional field required. The new version is a new type
-  (`SessionCompletedV2`) with a new name (`.v2`).
-- **Expand, then contract.** Publish the new version alongside the old one, wait until every
-  consumer has moved (the context map lists them), then stop publishing the old one. A
-  published name is never reused, and consumers must be able to read every version ever
-  published, because the feed can be replayed from the start (section 20.9).
-```
+> - **Versions belong to messages, not to this project.** `session-completed.v1` and
+>   `session-completed.v2` can live side by side; nothing else in the project changes because one
+>   message got a new version.
+> - **Adding an optional field is not a new version.** Consumers are tolerant readers: they ignore
+>   fields they do not know, and a missing new field means "not provided".
+> - **Anything else is a new version:** removing or renaming a field, changing a unit, a meaning
+>   or a type, or making an optional field required. The new version is a new type
+>   (`SessionCompletedV2`) with a new name (`.v2`).
+> - **Expand, then contract.** Publish the new version alongside the old one, wait until every
+>   consumer has moved (the context map lists them), then stop publishing the old one. A
+>   published name is never reused, and consumers must be able to read every version ever
+>   published, because the feed can be replayed from the start (section 20.9).
 
 Versioning per message rather than per project is what lets a context evolve one event at a time; sections 16.10 and 20.9 add the golden files and the first `.v2`.
 
@@ -443,13 +437,11 @@ Serials appear as `OHMSLC0043`, statuses as `Decommisioned`, and there is an exa
 
 *File: docs/acl/assettrack.md @ ch05-s06*
 
-```text
-8. **Priority class.** `FLEET` and `F` are Fleet; `PUBLIC` and `P` are Public, in any case.
-   **A blank priority is Public**: fleet precedence is a contract, so it has to be stated, and
-   leaving it out can only cost a fleet customer, never another driver. A misspelling such as
-   `Pubic` or `Flet` is rejected: a translator that corrects one typo will one day correct the
-   next one wrongly, and then a public driver is served before a fleet.
-```
+> 8. **Priority class.** `FLEET` and `F` are Fleet; `PUBLIC` and `P` are Public, in any case.
+>    **A blank priority is Public**: fleet precedence is a contract, so it has to be stated, and
+>    leaving it out can only cost a fleet customer, never another driver. A misspelling such as
+>    `Pubic` or `Flet` is rejected: a translator that corrects one typo will one day correct the
+>    next one wrongly, and then a public driver is served before a fleet.
 
 A plausibility rule catches a bare `11` meant as 11 kW: as 11 W it is below a connector's 1 kW minimum, so it is rejected. When a site's rows disagree on the grid connection limit, all of them are rejected; a newer `LAST_EDIT` never wins. The document closes with the outcome of every line of the committed export, **19 translated, 5 skipped, 16 rejected**, and four site configurations. Section 6.7 turns that table into test expectations.
 
@@ -591,14 +583,12 @@ Section 1.6 drafted `docs/vision.md` before anything was modeled. Tag `ch05-s08`
 
 *File: docs/vision.md @ ch05-s08*
 
-```text
-The charging session is where that power becomes a driver's charge, and it is the second half
-of the core. A session must be right even when the world is not: a charge point that loses its
-connection underground and reports its readings late, a register that jumps backwards, a car
-that pauses itself while the site is curtailed. Every reading is kept, nothing reported by a
-charge point is silently thrown away, and every session ends in a state that operations,
-Billing and the driver agree on.
-```
+> The charging session is where that power becomes a driver's charge, and it is the second half
+> of the core. A session must be right even when the world is not: a charge point that loses its
+> connection underground and reports its readings late, a register that jumps backwards, a car
+> that pauses itself while the site is curtailed. Every reading is kept, nothing reported by a
+> charge point is silently thrown away, and every session ends in a state that operations,
+> Billing and the driver agree on.
 
 Prices are now "data, not a competitive edge", and the last paragraph says everything else "is done well enough and no better": when polishing a supporting context competes with improving power sharing or session resilience, "the core wins".
 
@@ -667,13 +657,11 @@ The ADR gives the other four structures a paragraph each. The metaphor is the gr
 
 *File: docs/adr/0006-responsibility-layers-and-supervision.md @ ch05-s09*
 
-```text
-- **System Metaphor: "the grid".** Ohmline talks about each site as a small electrical grid:
-  the grid connection is the substation's capacity, sessions are loads, allocations are
-  dispatch, a curtailment is a grid emergency and a charging profile is a setpoint. The metaphor
-  helps new people reason about Site Energy. Its limit: it never replaces a glossary word in
-  code, and power does not flow like messages.
-```
+> - **System Metaphor: "the grid".** Ohmline talks about each site as a small electrical grid:
+>   the grid connection is the substation's capacity, sessions are loads, allocations are
+>   dispatch, a curtailment is a grid emergency and a charging profile is a setpoint. The metaphor
+>   helps new people reason about Site Energy. Its limit: it never replaces a glossary word in
+>   code, and power does not flow like messages.
 
 The Knowledge Level is tariffs and site configurations: policies held as data, edited by people and read by the decision layer as parameters (sections 6.7, 8.2 and 12.8). The Pluggable Component Framework would appear once, as per-vendor translation rules in the Device Gateway chosen from the boot notification; section 16.6 defers it. Evolving Order is the ADR's own status: a best guess, superseded by a new ADR when the code needs more.
 

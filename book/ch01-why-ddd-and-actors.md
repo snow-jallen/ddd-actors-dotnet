@@ -140,11 +140,9 @@ Tag `ch01-s03` adds `docs/glossary.md`, a `Term | Context | Meaning` table of 13
 
 *File: docs/glossary.md @ ch01-s03*
 
-```text
-This is the ubiquitous language of Ohmline. Use these words exactly as written here: in
-conversations, in documents, in type and member names, and in test names. When a conversation
-produces a better word, change the glossary first and the code in the same commit.
-```
+> This is the ubiquitous language of Ohmline. Use these words exactly as written here: in
+> conversations, in documents, in type and member names, and in test names. When a conversation
+> produces a better word, change the glossary first and the code in the same commit.
 
 Two of its rows settle the capacity argument: *Effective capacity* is "Grid connection limit minus active curtailment minus safety margin", owned by Site Energy, and *Grid connection limit* is "The maximum power the site may draw from the grid". Section 4.5 expands the glossary per context once there are types to name.
 
@@ -152,14 +150,12 @@ The commit also starts a habit: an Architecture Decision Record (ADR) for every 
 
 *File: docs/adr/0000-record-architecture-decisions.md @ ch01-s03*
 
-```text
-- Files are named `NNNN-short-title.md`, numbered from `0000` in order. A number is never reused.
-- Each record starts from `docs/adr/template.md` and names the book section (`chNN-sMM`) that
-  introduces it.
-- A record is written in the same commit as the change it explains.
-- Once accepted, a record is not edited, apart from its status line and links. A changed decision
-  gets a new record, and the old record's status becomes "Superseded by NNNN".
-```
+> - Files are named `NNNN-short-title.md`, numbered from `0000` in order. A number is never reused.
+> - Each record starts from `docs/adr/template.md` and names the book section (`chNN-sMM`) that
+>   introduces it.
+> - A record is written in the same commit as the change it explains.
+> - Once accepted, a record is not edited, apart from its status line and links. A changed decision
+>   gets a new record, and the old record's status becomes "Superseded by NNNN".
 
 The last rule is deliberate. ADRs are append-only, like the events the sample will persist: the past stays readable as it was, and a change of mind is a new record that points back at the old one. The commit also rewords one line of the primer, which at `ch01-s02` pointed to a glossary that did not exist yet.
 
@@ -198,18 +194,16 @@ Tag `ch01-s04` records this as Ohmline's first decision. Helland's entity become
 
 *File: docs/adr/0001-single-writer-per-aggregate.md @ ch01-s04*
 
-```text
-We will give every aggregate exactly one writer at a time.
-
-- An aggregate (a charge point, a charging session, a site's power budget, an id token) has a
-  unique identity. At any moment exactly one live instance in the whole system may change its
-  state, and every command for that identity is processed by that instance, one at a time.
-- No transaction spans two aggregates: no two-phase commit, and no database transaction that
-  writes two aggregates' state.
-- A rule that spans aggregates is carried out by messages between their writers, tracked by an
-  activity (a process manager in DDD terms), and is eventually consistent. Every such message
-  may be delivered more than once, so its receiver must handle it idempotently.
-```
+> We will give every aggregate exactly one writer at a time.
+>
+> - An aggregate (a charge point, a charging session, a site's power budget, an id token) has a
+>   unique identity. At any moment exactly one live instance in the whole system may change its
+>   state, and every command for that identity is processed by that instance, one at a time.
+> - No transaction spans two aggregates: no two-phase commit, and no database transaction that
+>   writes two aggregates' state.
+> - A rule that spans aggregates is carried out by messages between their writers, tracked by an
+>   activity (a process manager in DDD terms), and is eventually consistent. Every such message
+>   may be delivered more than once, so its receiver must handle it idempotently.
 
 A fourth bullet handles uniqueness across many entities by making the unique value an aggregate's identity; section 12.7 builds the id token that way. With one writer for charge point `OHM-SLC-0042`, the race above has nowhere to happen:
 
@@ -294,12 +288,10 @@ Tag `ch01-s06` adds ADR 0002. It puts the core in `Ohmline.SharedKernel` and the
 
 *File: docs/adr/0002-functional-core-actor-shell.md @ ch01-s06*
 
-```text
-1. receive the command from the mailbox, one at a time;
-2. call `Decide` with the current state, the command and the current time;
-3. persist the events it returns, or reply with the error;
-4. apply each persisted event with `Evolve`, then reply and send any messages that follow.
-```
+> 1. receive the command from the mailbox, one at a time;
+> 2. call `Decide` with the current state, the command and the current time;
+> 3. persist the events it returns, or reply with the error;
+> 4. apply each persisted event with `Evolve`, then reply and send any messages that follow.
 
 The current time is an *input* to `Decide`; the core never reads a clock, and new ids arrive as data too. The diagram shows both paths through the shell, live commands and recovery, sharing one `Evolve`:
 
@@ -330,14 +322,12 @@ Only values cross the boundary of the core. ADR 0002 sums up what lives where in
 
 *File: docs/adr/0002-functional-core-actor-shell.md @ ch01-s06*
 
-```text
-| Lives in the core | Lives in the shell |
-|---|---|
-| Invariants and business rules | The mailbox, which serializes commands |
-| States, commands, events, errors | Persisting events and recovering state |
-| Prices, allocations, deadlines as values | Reading the clock, running timers |
-| What should happen next, as data | Sending messages, calling other contexts |
-```
+> | Lives in the core | Lives in the shell |
+> |---|---|
+> | Invariants and business rules | The mailbox, which serializes commands |
+> | States, commands, events, errors | Persisting events and recovering state |
+> | Prices, allocations, deadlines as values | Reading the clock, running timers |
+> | What should happen next, as data | Sending messages, calling other contexts |
 
 The same commit drafts `docs/vision.md`, a *Domain Vision Statement* in Evans's sense (*Domain-Driven Design*, ch. 15 "Distillation"; [*DDD Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 42): a short statement of the core domain and its value. It opens with "Ohmline turns limited grid connections into reliable, fairly priced charging," names power allocation as the reason site owners choose Ohmline, and lists payments, hardware, maps and accounting as things to buy or keep simple. A functional core is an investment; the vision says where to make it. Section 5.8 revises it.
 

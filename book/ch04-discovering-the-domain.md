@@ -68,15 +68,13 @@ Story 02, from the duty officer and the fleet manager, is a curtailment at `slc-
 
 *File: docs/domain-stories/03-failed-capture.md @ ch04-s01*
 
-```text
-4. **Ohmline** prices the *session* from its *tariff snapshot*: USD 36.79 for energy, USD 1.00
-   session fee and USD 8.00 *idle fee*, USD 45.79 in total.
-5. **Ohmline** asks **TallyPay** to *capture* USD 45.79 from the *hold*.
-6. **TallyPay** declines: the amount is larger than the *hold*.
-7. **Ohmline** asks **TallyPay** to *capture* USD 40.00, the whole *hold*.
-8. **TallyPay** confirms the *capture*.
-9. **Ohmline** records a *debt* of USD 5.79 against the driver's account.
-```
+> 4. **Ohmline** prices the *session* from its *tariff snapshot*: USD 36.79 for energy, USD 1.00
+>    session fee and USD 8.00 *idle fee*, USD 45.79 in total.
+> 5. **Ohmline** asks **TallyPay** to *capture* USD 45.79 from the *hold*.
+> 6. **TallyPay** declines: the amount is larger than the *hold*.
+> 7. **Ohmline** asks **TallyPay** to *capture* USD 40.00, the whole *hold*.
+> 8. **TallyPay** confirms the *capture*.
+> 9. **Ohmline** records a *debt* of USD 5.79 against the driver's account.
 
 Real numbers are why this works. While the car charged, the price stayed below the USD 40.00 spend cap; the idle fee alone pushed it over the hold. No abstract requirement would have exposed that, and the story records the outcome as a debt, not an error. Its variation, in which TallyPay does not answer, adds a rule developers should hear from a billing specialist rather than learn in production: "a capture that is asked for twice must never take the money twice."
 
@@ -227,12 +225,10 @@ At design level the room asks one question of every blue sticky, which the sampl
 
 *File: docs/eventstorming/design-level.md @ ch04-s04*
 
-```text
-The process boards say *what* happens. The design-level board asks, for every blue command:
-**who decides whether it is allowed, and what must that decider remember to decide it?** The
-answer is a large yellow sticky placed between the command and its events: an aggregate. An
-aggregate is the smallest thing that can keep one of Ohmline's rules true on its own.
-```
+> The process boards say *what* happens. The design-level board asks, for every blue command:
+> **who decides whether it is allowed, and what must that decider remember to decide it?** The
+> answer is a large yellow sticky placed between the command and its events: an aggregate. An
+> aggregate is the smallest thing that can keep one of Ohmline's rules true on its own.
 
 Grouping commands by the rule they need, and rules by the memory they need, produced four aggregates:
 
@@ -306,14 +302,12 @@ The tag also adds `docs/naming-rules.md`. Commands are an imperative verb plus a
 
 *File: docs/naming-rules.md @ ch04-s05*
 
-```text
-- **One command, one intention.** `ReserveConnector` and `CancelReservation` are two commands,
-  not one `ChangeReservation` with a flag. A command that can mean two things leads to an event
-  that records neither.
-- **Events record what happened, not what changed in a table.** `ConnectorOccupied` says a car
-  was plugged in. `ConnectorStatusChanged { Status = 2 }` says only that a column moved, and
-  every reader has to work out why.
-```
+> - **One command, one intention.** `ReserveConnector` and `CancelReservation` are two commands,
+>   not one `ChangeReservation` with a flag. A command that can mean two things leads to an event
+>   that records neither.
+> - **Events record what happened, not what changed in a table.** `ConnectorOccupied` says a car
+>   was plugged in. `ConnectorStatusChanged { Status = 2 }` says only that a column moved, and
+>   every reader has to work out why.
 
 The banned names follow: `Update*`, `Set*`, `*Changed` for a whole state, `*Manager`, `*Helper`, `*Util` and a bare `Transaction`. The one exception is `SetChargingProfile`, a charger-protocol action that keeps its external name. A process manager is named after its process: `ChargingJourney`, never `ChargingProcessManager`.
 
@@ -325,14 +319,12 @@ Most names can be refactored: rename a C# type, run the tests, done. A few are w
 
 *File: docs/naming-rules.md @ ch04-s05*
 
-```text
-- **The manifest, not the C# type name, is what is stored.** Each context's serializer maps
-  every event type to its manifest explicitly (section 10.3), so a C# rename is safe and a
-  manifest rename is not.
-- **A durable name is reviewed before its first commit,** with the same care as a database
-  column. If it is wrong, add a new name next to the old one and migrate; never edit the old one
-  in place (Chapter 20).
-```
+> - **The manifest, not the C# type name, is what is stored.** Each context's serializer maps
+>   every event type to its manifest explicitly (section 10.3), so a C# rename is safe and a
+>   manifest rename is not.
+> - **A durable name is reviewed before its first commit,** with the same care as a database
+>   column. If it is wrong, add a new name next to the old one and migrate; never edit the old one
+>   in place (Chapter 20).
 
 > **Anti-pattern: changing `maxNumberOfShards`, PersistenceId formats or serializer IDs.** A charge point whose persistence id changes from `charge-point-OHM-SLC-0042` to anything else recovers as a brand-new aggregate with no history. Nothing fails; the old events are still in the journal, and nobody reads them.
 
@@ -537,21 +529,17 @@ Two rows are not what the heuristic alone predicts. Driver Accounts is supportin
 
 *File: docs/adr/0004-implementation-style-per-subdomain.md @ ch04-s08*
 
-```text
-We will not make a context event-sourced, or put it in an actor, because the rest of the sample
-is built that way.
-```
+> We will not make a context event-sourced, or put it in an actor, because the rest of the sample
+> is built that way.
 
 And it names the pitfall it exists to prevent:
 
 *File: docs/adr/0004-implementation-style-per-subdomain.md @ ch04-s08*
 
-```text
-- **The pitfall this ADR exists to prevent is "everything is an event-sourced sharded actor".**
-  A new context starts as the simplest pattern its rules allow. It moves up the table when a
-  rule, a concurrency problem or a need for history demands it, and the move is recorded as a
-  new ADR that supersedes the row above.
-```
+> - **The pitfall this ADR exists to prevent is "everything is an event-sourced sharded actor".**
+>   A new context starts as the simplest pattern its rules allow. It moves up the table when a
+>   rule, a concurrency problem or a need for history demands it, and the move is recorded as a
+>   new ADR that supersedes the row above.
 
 ### Consequences
 

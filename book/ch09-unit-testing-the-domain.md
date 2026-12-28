@@ -44,15 +44,13 @@ The rows run from the bottom of the pyramid to the top: each layer is slower to 
 
 *File: docs/testing-strategy.md @ ch09-s01*
 
-```text
-1. **Test a rule where it lives.** A rule in `Decide` is tested by calling `Decide`. Testing it
-   through an actor proves the same rule more slowly, and a failure no longer says whether the
-   rule or the shell is wrong.
-2. **Go one layer up only for what the lower layer cannot show.** An actor test that a rejected
-   command writes nothing is worth having; an actor test for every row of a decision table is not.
-3. **A bug found in a higher layer gets a test in the lowest layer that can show it**, and the
-   higher test stays only if it proves something else as well.
-```
+> 1. **Test a rule where it lives.** A rule in `Decide` is tested by calling `Decide`. Testing it
+>    through an actor proves the same rule more slowly, and a failure no longer says whether the
+>    rule or the shell is wrong.
+> 2. **Go one layer up only for what the lower layer cannot show.** An actor test that a rejected
+>    command writes nothing is worth having; an actor test for every row of a decision table is not.
+> 3. **A bug found in a higher layer gets a test in the lowest layer that can show it**, and the
+>    higher test stays only if it proves something else as well.
 
 ### xUnit v3 on Microsoft.Testing.Platform
 

@@ -595,7 +595,7 @@ connectors.Single().MaxPower.ShouldBe(new Power(22m));
 
 The 11 kW version is the same connector, so the set keeps one: the first.
 
-> **Version note:** the key-selector overload `EqualityComparer<T>.Create(Func<T, TKey>, IEqualityComparer<TKey>?)` sits beside .NET 8's `Create(Func<T?, T?, bool>, Func<T, int>?)`; the sample verified it by reflection on the .NET 11 RC3 runtime and builds against it on the released SDK, 11.0.100. The selector is also called with `null`, hence `connector?.Id`.
+> **Version note:** the key-selector overload `EqualityComparer<T>.Create(Func<T, TKey>, IEqualityComparer<TKey>?)` sits beside .NET 8's `Create(Func<T?, T?, bool>, Func<T, int>?)`; the sample builds against it on the released SDK, 11.0.100. The selector is also called with `null`, hence `connector?.Id`.
 
 > **Anti-pattern: one actor per database row.** An actor per connector turns the charge point's rules into a conversation: each check becomes an `Ask`, two commands interleave between the asks, and no single mailbox owns the rule. Inside the charge point's state, the same rule is a pattern match. Section 7.9 returns to this.
 
