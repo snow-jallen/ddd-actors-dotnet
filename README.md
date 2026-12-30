@@ -132,7 +132,7 @@ You are a C# developer who has shipped web APIs, perhaps read part of Evans, and
 ## Read it
 
 - **See it first** on the [book's website](https://snow-jallen.github.io/ddd-actors-dotnet/), which animates six of the failures the book takes apart.
-- **Download** the PDF (about 680 pages, with a clickable outline), the EPUB, or the single-page HTML from the [latest release](https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest). Every push to `main` also refreshes the [latest build](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/latest-build).
+- **Download** the PDF (about 690 pages, with a clickable outline), the EPUB, or the single-page HTML from the [latest release](https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest). Every push to `main` also refreshes the [latest build](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/latest-build).
 - **Browse** the Markdown in [`book/`](book/) right here on GitHub, where the diagrams render inline.
 - **Follow along** with the sample: `git clone --recurse-submodules https://github.com/snow-jallen/ddd-actors-dotnet.git`.
 
