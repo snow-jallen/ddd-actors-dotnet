@@ -1,11 +1,5 @@
 # Chapter 5. Bounded Contexts, Context Maps and Distillation
 
-The whiteboard in the Sessions team's room holds a class called `Session`, and it keeps growing. The Sessions team started it with a connector, a tariff snapshot and a list of meter readings. Finance IT added a hold reference, a receipt number and a captured amount. The partnerships manager came back from a call with the roaming hub and added the hub's session id, a charge detail record and a status field with the hub's own values. Then somebody asked: a car stops drawing power at 09:41 and stays plugged in until 10:05, so when did the session end?
-
-The hub says 09:41, because energy stopped. Charging says 10:05: the idle-fee grace period was running and the connector was still occupied. Billing does not care about either time; for Billing a session exists once it has a price. All three answers are correct, and no single class can hold all three without every team breaking every other team's tests.
-
-Chapter 4 found Ohmline's words. This chapter draws lines where their meaning changes, writes down what may cross each line, and turns the lines into projects, build checks and tests.
-
 > **In this chapter you will:**
 >
 > - fill in a Bounded Context Canvas and name the messages on it that are serializer-stable public contracts;
@@ -21,25 +15,95 @@ Chapter 4 found Ohmline's words. This chapter draws lines where their meaning ch
 > git checkout ch04-s08
 > ```
 
-## 5.1 Bounded contexts and the Bounded Context Canvas
+::: story
 
-The `Session` on the whiteboard fails because three groups of people use one word for three things, and the class tries to serve all of them. A base class with three subclasses only moves the argument into an inheritance hierarchy. The way out is to accept that there are three models and to say exactly where each one applies.
+## The story: 09:41 or 10:05
+
+On the third Monday of October Paula read out, on her call, a session that was still open, and Doug told her it had closed on Friday. "Mine isn't finished until the money has moved," she said.
+
+Two weeks earlier it had been "transaction". I had a page with three meanings on it from that morning, and I was not going to sit through forty minutes of the same thing about a second word. For five years I had been the person at Ohmline who says what a field means. So when the call was over I went to the whiteboard and started a class called `Session`, in black, with the three things I was sure of: a connector, a tariff snapshot and a list of meter readings. There had been snow on the peaks overnight, the first of the season, and you could see it from the window by Kevin's desk. It felt like a morning for getting something settled.
+
+Before lunch Hannah came over from Finance IT, because I had asked her to. I had never worked with her. I offered her a chair, and she said she wouldn't be long. She heard out my explanation, asked who else would be writing on the board, and asked when. Then she copied three lines off an index card, in green: a hold reference, a receipt number and a captured amount. She put the cap back on the marker between each.
+
+After lunch it was Tony. He had come straight off a call with the roaming hub, and he was delighted to find a whiteboard with room on it. The hub has its own session id, he told us, and something called a charge detail record, and its own status values, and he said "charge detail record" as if we had all been saying it for years. He wrote the lot up in red. He ran out of board and turned the last of it sideways up the margin, and stopped a finger's width below the corner Kevin had boxed off in September.
+
+While he wrote, I counted. Janet had said seven weeks on Friday. Thanksgiving came out of those, and so now did however long it took three teams to agree on what a session was. I had come in that morning meaning to have it done by lunch.
+
+"Nine fields," Kevin said from his desk. "Three colors."
+
+Hannah had come back to see what had become of her three lines. She was standing inside the door, no further.
+
+"Try it on a real one," I said. "A car stops drawing power at 09:41 and stays plugged in until 10:05. When did the session end?"
+
+"09:41," Tony said. "The energy stopped. For the hub that's the end of it."
+
+"10:05." Kevin had stayed where he was. "The grace period for the idle fee was running, and the connector was still occupied."
+
+"Billing doesn't care about either time," Hannah said. "For us a session exists once it has a price."
+
+Nobody seemed embarrassed except me. I stood there in front of my class, which that morning I had thought of as the place where the answer would go.
+
+Kevin came over then and took the black marker. Above all of it he drew a base `Session`, for whatever the three had in common, and under it a smaller one each for Charging, Billing and the hub. It was what I would have drawn, about a minute later.
+
+"When one of us wants the top box changed," Hannah said, "who approves it?"
+
+"We'd review it together," Kevin said.
+
+"The hub has hundreds of members," Tony said, quite kindly. "I don't think they come to reviews."
+
+Kevin put the marker down. He lined it up with the others in the tray.
+
+For a moment the only thing happening in the room was Tony, with his head on one side, reading his own margin.
+
+Linda had been at the back of the room the whole time. "Hannah. Could you write one page on what a session is in Finance IT, and nothing about anywhere else? By Thursday."
+
+"It'll be a short page. A reference and an amount." Hannah nodded toward my three lines. "I don't want her meter readings."
+
+"Emily, the same for Charging. Yours can say 10:05."
+
+Kevin looked up at that.
+
+"And mine?" Tony said.
+
+"Is roaming something Ohmline has built?"
+
+"It's something I've had four calls about."
+
+"The hub's page belongs to the hub."
+
+Tony took it well. He takes most things well. He went off to his next call, and Hannah went back to Finance IT with her card.
+
+So I had a page to write by Thursday. Another was coming from Finance IT that was not going to match it, and there was a whiteboard in three colors, which I could at least do something about. When only Kevin was left I picked up the eraser.
+
+"Leave it up."
+
+"It's wrong."
+
+"It's why you're writing a page." He had gone back to his desk and was looking at the board over the top of his screen. "Your page will have rules on it. Where does everything else go?"
+
+I hadn't thought about everything else. I had one hand on the eraser still.
+
+"Pick a place before I need one. Or I pick, and you know where I'll put it."
+
+:::
+
+## 5.1 Bounded contexts and the Bounded Context Canvas
 
 ### The idea: one model per boundary
 
-A **bounded context** is the boundary inside which one model, and one ubiquitous language, applies without ambiguity. [Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 14 "Maintaining Model Integrity", section "Bounded Context") asks for the boundary to be explicit in three ways: who works on the model, which part of the application uses it, and its physical form; his *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)* (2015, "Bounded Context", p. 2) puts it as setting boundaries "in terms of team organization, usage within specific parts of the application, and physical manifestations such as code bases and database schemas". Inside the boundary, "session" has exactly one meaning; outside it, the same word may mean something else, and nobody assumes otherwise.
+A **bounded context** is the boundary inside which one model, and one ubiquitous language, applies without ambiguity ([Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), 2003, ch. 14 "Maintaining Model Integrity", section "Bounded Context"). Make it explicit in team organization, application parts, code bases and database schemas (*[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, 2015, "Bounded Context", p. 2).
 
-A bounded context is not a subdomain: a subdomain is part of the problem (section 4.7), a bounded context part of the solution. The two often line up, as they mostly do in Ohmline, but need not. Nor is a bounded context a microservice; section 5.7 puts four contexts into one cluster.
+A subdomain is part of the problem (section 4.7), a bounded context part of the solution; they often, not always, line up. Nor is a bounded context a microservice: section 5.7 puts four in one cluster.
 
-Scott Wlaschin ([*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), 2018, ch. 3 "A Functional Architecture", section "Communicating Between Bounded Contexts") pictures each bounded context with an input gate and an output gate: inside, everything is in the context's own types; across the boundary travels a plain data shape, checked at the gate. In this book that shape is a message.
+A context's own types stay inside it. What crosses the boundary is plain data, in this book a message, checked at an input or output gate (Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), 2018, ch. 3 "A Functional Architecture", section "Communicating Between Bounded Contexts").
 
 ### The canvas
 
-The ddd-crew's **[Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas#section-definitions)** (version 5) describes a context on one page, in eleven fields: name, purpose, strategic classification, domain roles, inbound communication, outbound communication, ubiquitous language, business decisions, assumptions, verification metrics and open questions. The classification reuses the business-model roles and evolution stages from section 4.7. The domain roles are archetypes from the ddd-crew's [model traits worksheet](https://github.com/ddd-crew/bounded-context-canvas/blob/master/resources/model-traits-worksheet.md) such as *execution model*, *enforcer*, *gateway* and *audit model*. (The Tariffs canvas also lists "Knowledge Level", which is Evans's pattern rather than an archetype (*DDD Reference*, "Knowledge Level", p. 51); section 5.9 explains it.)
+The ddd-crew's **[Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas#section-definitions)** (version 5) has eleven fields: name, purpose, strategic classification (section 4.7), domain roles, inbound communication, outbound communication, ubiquitous language, business decisions, assumptions, verification metrics and open questions. Domain roles are archetypes such as *gateway* or *enforcer* ([model traits worksheet](https://github.com/ddd-crew/bounded-context-canvas/blob/master/resources/model-traits-worksheet.md)).
 
 ### The code: six canvases
 
-Tag `ch05-s01` adds one canvas per context in `docs/canvases/`: `bc-charging.md`, `bc-site-energy.md`, `bc-tariffs.md`, `bc-driver-accounts.md`, `bc-billing.md` and `bc-device-gateway.md`. The Charging canvas settles the whiteboard argument in its Ubiquitous language section:
+Tag `ch05-s01` adds a canvas for every context except Roaming, which is only planned. Charging's says:
 
 *File: docs/canvases/bc-charging.md @ ch05-s01*
 
@@ -49,9 +113,7 @@ Tag `ch05-s01` adds one canvas per context in `docs/canvases/`: `bc-charging.md`
 > which Ohmline does not control. Three models, three meanings, one word: that is why there are
 > three boundaries.
 
-Billing's canvas agrees from the other side, and Roaming, a planned context, has no canvas yet.
-
-The most consequential fields are the two communication tables. Each row names a collaborator, a message, its kind (command, query, event, or event as a reply) and the project that carries its type. The Charging canvas opens its inbound table with the rule that governs them all:
+Its communication tables give each message's collaborator, kind (command, query, event, or event as a reply) and the project carrying its type, under one rule:
 
 *File: docs/canvases/bc-charging.md @ ch05-s01*
 
@@ -59,11 +121,11 @@ The most consequential fields are the two communication tables. Each row names a
 > for the charge point's own words, in the Device Gateway's protocol), it crosses a serializer, and
 > it changes only by adding a new version next to the old one (sections 10.3 and 20.2).
 
-That sentence is the bridge from strategic design to the actor shell. A message in a canvas table is told to a shard region, serialized between nodes or written to a feed, so its name and shape are durable vocabulary in the sense of section 4.5. The canvas is also the inventory of everything that will need a manifest, a golden file and a versioning rule.
+So each message needs a manifest (section 4.5), a versioning rule and a golden file: a stored copy of its exact JSON that a test compares against (section 10.3).
 
 ### Consequences
 
-A canvas is a hypothesis, not a specification: its assumptions and verification metrics ("zero connectors ever recorded with two sessions at once") exist to be checked against production. Two pitfalls are common: drawing a context per entity, which splits one consistency rule across two models, and filling in canvases once for a slide deck. The communication tables stay useful only while they match the `Contracts` projects, which is why every row names one.
+A canvas is a hypothesis: check its assumptions against production and its tables against the `Contracts` projects. Avoid a context per entity: it splits one consistency rule across two models.
 
 > **Try it**
 >
@@ -77,11 +139,7 @@ A canvas is a hypothesis, not a specification: its assumptions and verification 
 
 ## 5.2 Modules made physical: architecture styles and the solution layout
 
-At `ch05-s01` the solution has exactly two projects that belong to any context: `Ohmline.Charging.Contracts` and `Ohmline.Charging.Domain` from section 4.6. Before the first decider is written, a charge point's actor, a projection for the site live board and an HTTP endpoint for reservations each need a home that keeps them out of the model.
-
 ### The idea: four styles, one rule
-
-Four architecture styles compete for that decision:
 
 | Style | Source | What sits in the centre | Direction of dependencies |
 |---|---|---|---|
@@ -90,13 +148,11 @@ Four architecture styles compete for that decision:
 | Onion | [Jeffrey Palermo (2008)](https://jeffreypalermo.com/2008/07/the-onion-architecture-part-1/) | The domain model, wrapped in layers with more behaviour | Inwards only ("all coupling is toward the center") |
 | Clean | [Robert C. Martin (2012)](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html#:~:text=The%20Dependency%20Rule) | Entities, then use cases | Inwards only ("The Dependency Rule") |
 
-Classic layering lets the domain call the infrastructure below it. The other three invert that: the model sits in the centre and depends on nothing, and everything touching the outside world is an adapter that depends on it. Martin's own post lists hexagonal and onion architecture among its sources and says that these architectures "all vary somewhat in their details" but "are very similar"; the inward rule is why.
-
-That rule decides where actors go. **Actors are adapters, not domain.** A persistent actor receives messages from outside (a driving adapter for the decider) and writes to the journal through a persistence plugin (a driven adapter); the decider knows neither. The shell also takes on the application work that Evans keeps out of domain objects (*[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, "Layered Architecture", p. 10, which frees them from "storing themselves, managing application tasks, and so forth"): it loads state by recovery, asks the domain to decide, saves the result with `PersistAll` and replies.
+The last three share the inward rule: the model depends on nothing, and everything touching the outside world is an adapter depending on it. So **actors are adapters, not domain.** A persistent actor receives messages (a driving adapter) and writes to the journal through a plugin (a driven adapter); the decider knows neither. The actor does what Evans keeps out of domain objects, such as storage and managing application tasks (*[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, "Layered Architecture", p. 10).
 
 ### Modules you can compile
 
-Evans (2003, ch. 5 "A Model Expressed in Software", section "Modules (a.k.a. Packages)"; *DDD Reference*, "Modules", p. 15) defines **Modules** as packages chosen to tell the story of the system: high cohesion inside, low coupling between, names from the ubiquitous language. In .NET, a project is the strongest module available, because the compiler enforces its edges. Ohmline uses one folder per bounded context and one project per role inside it:
+**Modules** are packages named from the ubiquitous language, with high cohesion and low coupling (Evans 2003, ch. 5 "A Model Expressed in Software", section "Modules (a.k.a. Packages)"; *DDD Reference*, "Modules", p. 15). In .NET the strongest module is a project, whose edges the compiler enforces. Ohmline has a folder per context and a project per role:
 
 | Project | Role | References |
 |---|---|---|
@@ -106,11 +162,11 @@ Evans (2003, ch. 5 "A Model Expressed in Software", section "Modules (a.k.a. Pac
 | `*.ReadModels` | Projections from the journal | Own `Domain` and `Contracts`, `Ohmline.ActorShell` |
 | `*.Api` | HTTP endpoints that turn requests into commands | Own `Contracts`, `Ohmline.ActorShell` |
 
-The project is also where a C# 15 `closed` hierarchy ends. Section 3.4 showed that a closed type cannot be extended from another assembly (CS9382). `closed` seals the case set and `internal` hides the helpers that are not part of the language, so only `Ohmline.Charging.Domain` can add a charge point event, and every exhaustive switch over those events, in any project, stays exhaustive.
+A C# 15 `closed` type cannot be extended from another assembly (CS9382, section 3.4), so only `Ohmline.Charging.Domain` can add a charge point event, and switches over those events stay exhaustive.
 
 ### The code: the empty skeleton
 
-Tag `ch05-s02` adds the projects for every context, Billing's contracts and web host, the Device Gateway's pure protocol project and web host, and `Ohmline.ActorShell` for the reusable parts of the shell. Each project file says what it is for:
+Tag `ch05-s02` adds the projects, web hosts for Billing and the Device Gateway, and `Ohmline.ActorShell` for shared shell code. Charging's `Actors` project references only what the table allows:
 
 ```xml
 <!-- File: src/Charging/Ohmline.Charging.Actors/Ohmline.Charging.Actors.csproj @ ch05-s02 -->
@@ -130,11 +186,11 @@ Tag `ch05-s02` adds the projects for every context, Billing's contracts and web 
 </Project>
 ```
 
-There are no package references yet; `Ohmline.ActorShell` receives Akka.NET in section 10.1. `Ohmline.Charging.Api` references Charging's `Contracts` but not its `Domain` ("It speaks Charging's contracts, not its domain"). Nothing references an `Actors`, `ReadModels` or `Api` project, which keeps them replaceable, and other contexts (`Ohmline.Billing`, `Ohmline.DeviceGateway.Ocpp`) reach Charging only through its `Contracts`. `Ohmline.slnx` gains a solution folder per context. The web hosts `Ohmline.Billing` and `Ohmline.DeviceGateway` each have a five-line `Program.cs`, because a Web SDK project needs an entry point (CS5001); Chapter 16 fills both.
+Nothing references an `Actors`, `ReadModels` or `Api` project, so they stay replaceable.
 
 ### Consequences
 
-The solution grows from 11 projects to 30, most of them empty. That costs restore time and a layout to learn, and buys a home for every later listing. A smaller system could fold `Actors`, `ReadModels` and `Api` into one project per context; the split that matters is between the model and everything else. Nothing yet stops someone adding `Akka` to a `Domain` project, which the next section fixes.
+Going from 11 projects to 30 costs restore time and a layout to learn. A smaller system could fold `Actors`, `ReadModels` and `Api` together, but never the model.
 
 > **Try it**
 >
@@ -149,18 +205,16 @@ The solution grows from 11 projects to 30, most of them empty. That costs restor
 
 ## 5.3 Keeping the core pure, enforced
 
-It is late on a Friday, and the session decider needs power from the site budget. The quickest route: add `<PackageReference Include="Akka" />` to `Ohmline.Charging.Domain`, take an `IActorRef` and `Ask`. The build passes, the reviewer is skimming, and three months later no session rule can be tested without an `ActorSystem`.
-
 ### The idea: an isolated core the build defends
 
-Section 5.2's inward rule is the strictest form of what Evans calls isolating the domain ([2003, ch. 4 "Isolating the Domain"](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217)). A rule kept only in a diagram erodes, and the cheapest place to defend this one is the dependency graph, with two checks that see different things:
+A decider that takes an `IActorRef` cannot be tested without an `ActorSystem`. Two checks defend the inward rule, the strictest form of [Evans's isolated domain (2003, ch. 4 "Isolating the Domain")](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217); each sees what the other cannot:
 
-- **A build target** reads the project file before the compiler runs. It catches a forbidden `PackageReference` the moment it is added, even if no code uses it yet.
-- **A reflection test** reads the compiled assembly's references. It sees what the code really uses, including a package that arrives transitively through another project, and can apply a stricter rule. It cannot see an unused package, because the compiler drops unused references.
+- **A build target** reads the project file before compilation, so it catches a forbidden `PackageReference` no code uses yet.
+- **A reflection test** reads the compiled assembly's references. It sees every package the code uses, even one that arrives through another project, but not unused ones, which the compiler drops.
 
 ### The code: `build/DomainPurity.targets`
 
-Tag `ch05-s03` makes `Directory.Build.targets`, which MSBuild imports after each project file, import `build/DomainPurity.targets`. By then every `PackageReference` is known:
+At tag `ch05-s03`, `Directory.Build.targets`, which MSBuild imports after each project file, imports this target:
 
 ```xml
 <!-- File: build/DomainPurity.targets @ ch05-s03 -->
@@ -198,11 +252,11 @@ Tag `ch05-s03` makes `Directory.Build.targets`, which MSBuild imports after each
   </Target>
 ```
 
-The four forbidden families become one case-insensitive regular expression. The target runs immediately before `CoreCompile`, only in projects whose name ends in `.Domain`, also catches the ASP.NET Core framework reference, and joins every offender into one error. With `Akka`, `akka.hosting`, `Shouldly` and the ASP.NET Core framework temporarily added to `Ohmline.Charging.Domain`, the build stops with `error OHM0001: Ohmline.Charging.Domain references Akka, akka.hosting, Microsoft.AspNetCore.App.`, followed by the rule and the advice. `Shouldly` passes: the target blocks infrastructure, not every package.
+Matching ignores case, and one `OHM0001` error names every offender. `Shouldly` would pass: only infrastructure is blocked.
 
 ### The code: `tests/Ohmline.ArchitectureTests`
 
-The test project references every domain and contracts project by wildcard (`../../src/**/Ohmline.*.Domain.csproj`, and the same for `*.Contracts.csproj`), and reads the list of projects to check from `Ohmline.slnx`, so a new context is covered from its first commit. The rules are predicates over assembly names, with an extension property (section 3.7) over `GetReferencedAssemblies()`:
+The tests read the project list from `Ohmline.slnx`, so a new context is covered from its first commit. The rules are predicates over assembly names:
 
 ```csharp
 // File: tests/Ohmline.ArchitectureTests/DependencyRules.cs @ ch05-s03
@@ -217,7 +271,7 @@ The test project references every domain and contracts project by wildcard (`../
         File.Exists(Path.Combine(RuntimeFolder, assembly + ".dll"));
 ```
 
-`IsRuntime` asks whether a file of that name sits next to `System.Private.CoreLib` in the shared framework; a NuGet package never does. That makes the stricter rule (a domain project may use no package at all) a one-line query:
+`RuntimeFolder` is the shared framework's folder, which never holds a NuGet package. This test is stricter than the build target, because it allows a domain project no packages at all:
 
 ```csharp
 // File: tests/Ohmline.ArchitectureTests/DomainPurityTests.cs @ ch05-s03
@@ -233,9 +287,9 @@ The test project references every domain and contracts project by wildcard (`../
     }
 ```
 
-`ContractsPurityTests` checks that every `Contracts` project references only the shared kernel and the runtime.
+`ContractsPurityTests` allows `Contracts` projects only the shared kernel and the runtime.
 
-A check that has never failed proves little, and today the domain projects are nearly empty, so the purity tests pass trivially. `DependencyRulesTests` therefore feeds the predicates known bad and good names, and `DomainPurityTargetTests` tests the targets file itself: it writes a throwaway project that imports the real `build/DomainPurity.targets`, runs `dotnet msbuild -t:CoreCompile` on it and reads the output.
+These checks pass trivially on nearly empty projects, so `DependencyRulesTests` feeds the predicates known bad and good names, and `DomainPurityTargetTests` builds a throwaway project with the real targets file:
 
 ```csharp
 // File: tests/Ohmline.ArchitectureTests/DomainPurityTargetTests.cs @ ch05-s03
@@ -250,11 +304,9 @@ A check that has never failed proves little, and today the domain projects are n
     }
 ```
 
-Nothing is restored or compiled, so the four probes take about a second together. Removing `Akka` from the forbidden list makes this test fail, so it guards the rule rather than restating it.
-
 ### Consequences
 
-The core is now pure by construction, as far as references go. The checks cannot see everything that makes code impure: `DateTime.UtcNow` or a static mutable field in a decider uses only the runtime. Those are kept out by the decider's shape (section 7.6) and the tests of Chapter 9.
+The checks see only references, not `DateTime.UtcNow` or a static mutable field in a decider; the decider's shape (section 7.6) and Chapter 9's tests keep those out.
 
 > **Try it**
 >
@@ -269,25 +321,25 @@ The core is now pure by construction, as far as references go. The checks cannot
 
 ## 5.4 Context mapping I: teams and flows
 
-The canvases say which messages cross each boundary, but not who has to adapt when one changes. The Sessions team wants to rename a field in the event Billing reads; Finance IT reports to the finance director and plans its quarter around an audit; the Gateway team wants a new connector status next week. Every line between two contexts is also a line between two teams, and Melvin Conway's observation ("[How Do Committees Invent?](https://www.melconway.com/Home/Committees_Paper.html)", 1968) applies: organizations that design systems "are constrained to produce designs which are copies of the communication structures of these organizations".
+A line between two contexts is also a line between two teams, because organizations produce designs that copy their communication structures (Melvin Conway, "[How Do Committees Invent?](https://www.melconway.com/Home/Committees_Paper.html)", 1968).
 
 ### The idea: map what is, then name it
 
-Evans (2003, ch. 14 "Maintaining Model Integrity", section "Context Map") introduced the **context map**: the bounded contexts that exist and the relationships between them, as they are today rather than as anyone wishes (the *DDD Reference*, "Context Map", p. 29: "Map the existing terrain. Take up transformations later."). The ddd-crew's [context-mapping guide](https://github.com/ddd-crew/context-mapping#team-relationships) names three **team relationships**, and the sample's map gives every line one before choosing a pattern, because the team relationship decides which patterns are possible:
+A **context map** shows the bounded contexts and their relationships as they are, not as you want them (Evans 2003, ch. 14 "Maintaining Model Integrity", section "Context Map"; *DDD Reference*, "Context Map", p. 29). First give every line one of three [**team relationships**](https://github.com/ddd-crew/context-mapping#team-relationships), which decides the possible patterns:
 
-- **Mutually dependent:** both teams must deliver for either to succeed, so they plan together.
-- **Upstream/downstream:** the upstream team's decisions affect the downstream team, not the other way round.
-- **Free:** a change on one side does not affect the other at all.
+- **Mutually dependent:** both teams must deliver for either to succeed.
+- **Upstream/downstream:** the upstream team's decisions affect the downstream team, not the reverse. Whichever way data flows, upstream owns the model downstream must accept or translate.
+- **Free:** neither side's changes affect the other.
 
-"Upstream" is about meaning, not the direction of data: the upstream context owns the model the downstream one must accept or translate. Three patterns describe this section's relationships:
+Three patterns describe this section's relationships:
 
-- **Partnership** (marked with an asterisk in Evans's *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=37)*, 2015, p. 30; the contents page, p. iii, explains the asterisk as "New term introduced since the 2004 book"): two mutually dependent teams coordinate planning and integration, and succeed or fail together.
-- **Customer/Supplier:** the downstream team is a customer whose needs go onto the upstream team's backlog, with an agreed contract.
-- **Conformist:** the downstream team adopts the upstream model as it is, because translating would cost more than it saves or because the upstream will not listen.
+- **Partnership** (*[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=37)*, 2015, p. 30): two mutually dependent teams plan and integrate together.
+- **Customer/Supplier:** the downstream team's needs go onto the upstream backlog, with an agreed contract.
+- **Conformist:** the downstream team adopts the upstream model as is, because translating costs more than it saves or upstream will not listen.
 
 ### The code: `docs/context-map.md`
 
-Tag `ch05-s04` records a two-hour workshop with one person from each team, the head of operations and a facilitator, in four passes: contexts and external systems, an arrow per message family, a team relationship per pair, then a pattern per relationship. It names five teams: Sessions (Charging), Gateway, Energy (Site Energy), Pricing and Accounts (Tariffs, Driver Accounts) and Finance IT (Billing). The map has 14 nodes:
+Tag `ch05-s04` records a workshop in four passes: contexts and external systems, an arrow per message family, a team relationship per pair, a pattern per relationship. Five teams own the six existing contexts.
 
 *File: docs/context-map.md @ ch05-s04*
 
@@ -322,17 +374,17 @@ flowchart LR
     DA -.-|"Separate Ways"| CRM
 ```
 
-Arrows point downstream, rounded boxes are systems Ohmline does not own, the two-headed arrow is the Partnership, and a dotted line means "no integration". The shared kernel is left out, because an edge from every context would hide everything else; it is the first row of the file's 15-row relationship table, which gives each relationship its team relationship, pattern and what flows.
+Arrows point downstream, rounded boxes are systems Ohmline does not own, and dotted lines mean "no integration". The shared kernel, used everywhere, is not drawn. Sections 5.5 and 5.6 define the other labels.
 
-**Partnership: Charging and the Device Gateway.** A session starts only when a charge point says so, and a charge point earns money only if a session follows. A new measurand needs changes on both sides in the same release, so the two teams share planning and a release train, and the gateway translates straight into Charging's commands instead of keeping a model of its own. Neither team can ship a protocol change alone.
+**Partnership: Charging and the Device Gateway.** A new measurand (a quantity the charge point reports) changes both in one release, so they share planning and a release train.
 
-**Customer/Supplier, in both directions.** Charging decides what a session is, so for `SessionCompleted` it is upstream of Billing: Billing's needs (the session id, the price breakdown, the token) go onto the Sessions team's backlog, and Charging promises not to break the event. The hold API is a separate row the other way round: Finance IT owns it, and the Sessions team is the customer asking for what the charging journey needs, such as idempotency keys. One pair of contexts can have a relationship per flow.
+**Customer/Supplier, both ways.** Charging is upstream of Billing for `SessionCompleted`, which it promises not to break; Billing is upstream for the hold API, through which Charging asks for a card hold. One pair can have a relationship per flow.
 
-**Conformist: the roaming hub.** The hub has hundreds of members and will not change its protocol for one of them. When Ohmline builds its Roaming context, that context will adopt the hub's model, sessions and charge detail records included, and translate to Charging's language at its own boundary. That is the third "session" from section 5.1. Billing conforms to the accounting package's import format in the same way.
+**Conformist: the roaming hub.** The hub will not change its protocol for one member, so Roaming will adopt its model and translate for Charging at its own boundary.
 
 ### Consequences
 
-The Partnership is the most expensive line on the map and is kept for the one pair that cannot work apart. The common pitfall is drawing the map you want. A "customer" whose requests are never scheduled is really a Conformist, and should either accept that or build an Anticorruption Layer.
+Partnership is the most expensive line; keep it for pairs that cannot work apart. A "customer" whose requests are never scheduled is a Conformist, and should accept that or build an Anticorruption Layer.
 
 > **Try it**
 >
@@ -346,19 +398,17 @@ The Partnership is the most expensive line on the map and is kept for the one pa
 
 ## 5.5 Context mapping II: Shared Kernel, Open Host Service and Published Language
 
-Every context needs kilowatts, money and a way to name a charge point, and Chapter 3 already put `Result` and `GuidV7` into `Ohmline.SharedKernel`. A shared project is the cheapest place to add a type and the most expensive place to change one. Without rules it becomes `Common`: a dumping ground every context depends on and nobody can change.
-
 ### The idea: what is shared, and how others are served
 
-A **Shared Kernel** is a deliberately small subset of the model that teams agree to share and not to change without consulting each other (Evans 2003, ch. 14, section "Shared Kernel"; the *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, p. 31, says it "shouldn't be changed without consultation with the other team"). It is safe only under explicit governance.
+A **Shared Kernel** is a deliberately small subset of the model that teams agree to share, and change only after consultation (Evans 2003, ch. 14, section "Shared Kernel"; *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, p. 31). Adding a type is cheap and changing one expensive, so it needs governance.
 
-Two more patterns describe one upstream serving many downstreams. An **Open Host Service** (OHS) is one protocol open to every integrator, instead of a translator per consumer; a **Published Language** (PL) is the documented exchange language it speaks. Charging's integration events have one consumer today, Billing, so the Open Host Service is a cheap bet: Billing needs a documented, versioned feed anyway, and Roaming will read the same one instead of asking for its own integration.
+An **Open Host Service** (OHS) is one protocol for every integrator, not a translator per consumer; a **Published Language** (PL) is the documented exchange language it speaks.
 
 ### The code: governance you can review
 
-Tag `ch05-s05` adds `src/Ohmline.SharedKernel/GOVERNANCE.md`. Only units (`Energy`, `Power`, `Current`, `Voltage`), money (`Money`, `Currency`, `RoundingPolicy`) and cross-context identifiers (`SiteId`, `ChargePointId`, `SessionId` and the like) belong in the kernel, plus small building blocks such as `Result<T, E>`. Never allowed: actors, any context's messages or errors, serialization code, clocks or I/O, and any type only one context uses. Kernel types end up inside persisted events, so `Energy` is kWh forever and a written member is never renamed. The kernel has its own semantic version (1.0.0), and a change one team needs and another opposes stays out: the first team copies the type into its own context.
+Tag `ch05-s05` adds `src/Ohmline.SharedKernel/GOVERNANCE.md`. Only units (`Energy`, `Power`, `Current`, `Voltage`), money (`Money`, `Currency`, `RoundingPolicy`), cross-context identifiers (such as `SiteId` and `SessionId`) and building blocks such as `Result<T, E>` belong in the kernel. Actors, any context's messages or errors, serialization code, clocks, I/O and types only one context uses are never allowed. Kernel types end up in persisted events, so `Energy` is kWh forever and a written member is never renamed. The kernel has its own semantic version (1.0.0). If one team opposes a change, the team needing it copies the type into its own context.
 
-A rule that every team reviews needs a mechanism, and `.github/CODEOWNERS` maps paths to the teams on the context map. Its owners are addresses at the reserved `ohmline.example` domain, so no real account is asked for a review; a real repository names GitHub teams.
+`.github/CODEOWNERS` maps paths to teams (placeholder addresses here):
 
 *File: .github/CODEOWNERS @ ch05-s05*
 
@@ -374,11 +424,11 @@ A rule that every team reviews needs a mechanism, and `.github/CODEOWNERS` maps 
 /src/Ohmline.SharedKernel/                  kernel-reviewers@ohmline.example
 ```
 
-GitHub requires only one owner's approval per path, even when a line names two teams, so `kernel-reviewers@` stands for one reviewer per team and the author waits for one from each: a convention, not a rule GitHub enforces. A new test, `SharedKernelPurityTests`, checks the kernel's own rule: it references the runtime and nothing else.
+GitHub requires only one owner's approval per path, even when a line names two teams, so waiting for every kernel team is only a convention. `SharedKernelPurityTests` checks that the kernel references only the runtime.
 
 ### The code: Charging's Published Language
 
-`src/Charging/Ohmline.Charging.Contracts/README.md` gives the project two audiences. Commands for senders inside the cluster carry internal manifests such as `charging.{kebab-type-name}.v{N}`. The `Integration/` folder, filled in section 16.1, is the Published Language, with names such as `ohmline.charging.session-completed.v1`, served by the Open Host Service `GET /feeds/charging` (section 16.2). Wire names are declared with `[JsonDerivedType]` and never derived from a C# name, fields carry their unit in their name (`EnergyKwh`), and no type from `Ohmline.Charging.Domain` ever appears in a published message. Its versioning rules:
+In Charging's `Contracts` project, commands inside the cluster carry internal manifests such as `charging.{kebab-type-name}.v{N}`. The `Integration/` folder (section 16.1) is the Published Language, with names such as `ohmline.charging.session-completed.v1`, served by the Open Host Service `GET /feeds/charging` (section 16.2). Wire names are declared with `[JsonDerivedType]`, never derived from C# names; fields carry their unit (`EnergyKwh`); no `Ohmline.Charging.Domain` type is published. The project's README sets the versioning rules:
 
 *File: src/Charging/Ohmline.Charging.Contracts/README.md @ ch05-s05*
 
@@ -395,11 +445,9 @@ GitHub requires only one owner's approval per path, even when a line names two t
 >   published name is never reused, and consumers must be able to read every version ever
 >   published, because the feed can be replayed from the start (section 20.9).
 
-Versioning per message rather than per project is what lets a context evolve one event at a time; sections 16.10 and 20.9 add the golden files and the first `.v2`.
-
 ### Consequences
 
-The review rule keeps the kernel small, at the price that a genuinely shared change waits for five teams. The Published Language costs discipline: Charging may never quietly reshape an event another service has stored.
+The cost is review: a truly shared kernel change waits for five teams.
 
 > **Try it**
 >
@@ -414,17 +462,15 @@ The review rule keeps the kernel small, at the price that a genuinely shared cha
 
 ## 5.6 Context mapping III: Anticorruption Layer, Separate Ways and Big Ball of Mud
 
-Site Energy cannot compute an effective capacity without each site's grid connection limit, and the only record of those limits is AssetTrack, the registry Ohmline bought years ago. Its nightly export spells the bus depot `SLC-DEPOT`, `slc depot` and `SLC_DEPOT`, writes power as `200 kW`, `200000W` and `0.4 MW`, and leaves the priority blank whenever someone was in a hurry. Nobody can fix AssetTrack from inside Ohmline, and nobody can stop using it.
-
 ### The idea: quarantine the mud
 
-**Big Ball of Mud** is Brian Foote and Joseph Yoder's name ("[Big Ball of Mud](http://www.laputan.org/mud/)", PLoP '97, 1997) for a system that is "haphazardly structured, sprawling, sloppy"; Evans's 2015 *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)* ("Big Ball of Mud", p. 38) adds it to the context map, with the advice to "Draw a boundary around the entire mess" and to "Be alert to the tendency for such systems to sprawl into other contexts". What stops the spread is an **Anticorruption Layer** (ACL): a translation layer, owned by the downstream context, that turns the upstream's model into the downstream's terms (Evans 2003, ch. 14, section "Anticorruption Layer"; *DDD Reference*, p. 34). In this book it is a pure function (section 6.7), and it can be specified before it is written.
+A **Big Ball of Mud** is a "haphazardly structured, sprawling, sloppy" system (Brian Foote and Joseph Yoder, "[Big Ball of Mud](http://www.laputan.org/mud/)", PLoP '97, 1997). On a context map, the advice is to "Draw a boundary around the entire mess" (Evans, *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, 2015, "Big Ball of Mud", p. 38). An **Anticorruption Layer** (ACL), owned by the downstream context, translates the upstream's model into the downstream's terms (Evans 2003, ch. 14, section "Anticorruption Layer"; *DDD Reference*, p. 34). In this book it is a pure function (section 6.7).
 
-The cheapest pattern of all is **Separate Ways**: two contexts do not integrate, because the integration would cost more than it earns. It is a decision, not an omission, so it goes on the map.
+**Separate Ways** means two contexts do not integrate, because it would cost more than it earns. It is a decision, so it goes on the map.
 
 ### The code: the export and its translation rules
 
-Tag `ch05-s06` commits `tools/legacy-assets/assettrack-export.csv`: 40 rows, one per connector, with the site's fields repeated on every row, which is how they come to disagree. Among the mess:
+Tag `ch05-s06` commits `tools/legacy-assets/assettrack-export.csv`, the nightly export of AssetTrack, a registry Ohmline can neither fix nor stop using, and the only record of each site's grid connection limit. Its 40 rows, one per connector, repeat site fields, so rows can disagree. The table shows some of the mess:
 
 | Column | Values found |
 |---|---|
@@ -433,7 +479,7 @@ Tag `ch05-s06` commits `tools/legacy-assets/assettrack-export.csv`: 40 rows, one
 | `TZ` | `America/Denver`, `America/Denvr`, `Mountain`, `US/Mountain` |
 | `PRIO` | `FLEET`, `F`, `fleet`, `P`, blank, `Pubic`, `Flet` |
 
-Serials appear as `OHMSLC0043`, statuses as `Decommisioned`, and there is an exact duplicate row. `docs/acl/assettrack.md` is the contract for section 6.7's translator. Its boundary rules: the translator is a pure function; AssetTrack's words stop at the boundary (`ASSET_ID` survives only in rejection reports); and **the translator never guesses**. Every row ends in exactly one outcome: translated, skipped (retired, a test record or an exact duplicate) or rejected with a reason. Eleven ordered rules follow. A number without a unit is in watts, AssetTrack's own unit, and `"3,7 kW"` is rejected because the comma could be a decimal comma or a thousands separator. The priority rule shows the reasoning best:
+`docs/acl/assettrack.md` specifies Site Energy's translator. AssetTrack's words stop at the boundary (`ASSET_ID` survives only in rejection reports), and **the translator never guesses**: every row is translated, skipped (retired, a test record or an exact duplicate) or rejected with a reason. A number without a unit is in watts, AssetTrack's own unit; `"3,7 kW"` is rejected because the comma could mark decimals or thousands. Eleven rules apply in order, including:
 
 *File: docs/acl/assettrack.md @ ch05-s06*
 
@@ -443,18 +489,18 @@ Serials appear as `OHMSLC0043`, statuses as `Decommisioned`, and there is an exa
 >    `Pubic` or `Flet` is rejected: a translator that corrects one typo will one day correct the
 >    next one wrongly, and then a public driver is served before a fleet.
 
-A plausibility rule catches a bare `11` meant as 11 kW: as 11 W it is below a connector's 1 kW minimum, so it is rejected. When a site's rows disagree on the grid connection limit, all of them are rejected; a newer `LAST_EDIT` never wins. The document closes with the outcome of every line of the committed export, **19 translated, 5 skipped, 16 rejected**, and four site configurations. Section 6.7 turns that table into test expectations.
+A bare `11` meant as 11 kW is read as 11 W, below a connector's 1 kW minimum, and rejected. If a site's rows disagree on the grid connection limit, all are rejected; a newer `LAST_EDIT` never wins.
 
 ### The other Big Ball of Mud, and two Separate Ways
 
-The charge points are the second Big Ball of Mud. Each vendor's firmware speaks its own dialect of the protocol: energy in Wh or kWh, its own status names, fields that appear only in some versions. The Device Gateway is the ACL in front of them (section 16.6), built on the same rules: a pure translator, outcomes instead of exceptions, recorded frames as fixtures. The same tag records the two Separate Ways on the context map:
+The charge points are the second Big Ball of Mud: each vendor's firmware speaks its own dialect, and the Device Gateway is their ACL (section 16.6). The context map has two Separate Ways:
 
-- **The marketing CRM.** Integrating it would send drivers' personal data to an agency for no charging benefit; marketing exports anonymous figures by hand once a month instead.
-- **Roaming in the first release.** Until the Roaming context exists, drivers from other operators pay by card at the charge point.
+- **The marketing CRM.** Integration would send drivers' personal data to an agency for no charging benefit.
+- **Roaming in the first release.** Until the Roaming context exists, other operators' drivers pay by card at the charge point.
 
 ### Consequences
 
-Writing the rules first turns edge-case arguments into review comments, and the outcome table hands section 6.7 its tests. Rejecting has a cost: 16 of 40 rows need a person to fix them in AssetTrack. That pressure is intended; a wrong safety margin silently fed into a power budget would cost far more.
+A person must fix the 16 rejected rows, but a wrong limit silently fed into a power budget would cost far more.
 
 > **Try it**
 >
@@ -468,15 +514,13 @@ Writing the rules first turns edge-case arguments into review comments, and the 
 
 ## 5.7 The executable context map and deployment topology
 
-A context map drawn in a workshop goes stale the next morning. Six months on, someone adds a reference from `Ohmline.Charging.Actors` to `Ohmline.SiteEnergy.Domain` to reuse an allocation type, and the wall still shows a clean Customer/Supplier line. A second decision is also open: which contexts share a process and an Akka.NET cluster.
-
 ### The idea: every line is an artifact
 
-The map stays honest if each relationship is something in the repo that a build or a test can see: a contracts project, an ACL project, a shard-region proxy, an HTTP feed. Tag `ch05-s07` adds a 14-row table to `docs/context-map.md` that names one per relationship. The Partnership, for example, is the gateway's protocol project translating into `Ohmline.Charging.Contracts` plus shard-region proxies; Charging to Billing is the `Integration/` folder, `GET /feeds/charging` and contract tests; the marketing CRM is "Deliberately nothing". Most artifacts arrive in later chapters; the project references between those that exist at `ch05-s07` are already checked.
+A context map stays honest if a build or test sees each relationship. Tag `ch05-s07` adds a table to `docs/context-map.md` naming an artifact for each, such as a contracts project; most arrive in later chapters.
 
 ### The code: `ContextBoundaryTests`
 
-The rule behind every row is the same: a project in one context's folder may reach another context only through that context's `Contracts`. The test reads the project files, so it sees references that no code uses yet:
+A project may reach another context only through its `Contracts`. The test reads project files, so it sees references no code uses yet:
 
 ```csharp
 // File: tests/Ohmline.ArchitectureTests/ContextBoundaryTests.cs @ ch05-s07
@@ -501,13 +545,13 @@ The rule behind every row is the same: a project in one context's folder may rea
         file.Replace('\\', '/').Split('/') is ["src", var context, _, _] ? context : null;
 ```
 
-`ContextOf` uses a list pattern to recognize `src/<Context>/<Project>/<file>`; the shared kernel and the actor shell sit outside any context and are shared by design. Web SDK hosts are exempt, because composing contexts is their job. The theory has 18 rows at this tag, and the forbidden reference above fails it with `should be empty but had ["src/SiteEnergy/Ohmline.SiteEnergy.Domain/Ohmline.SiteEnergy.Domain.csproj"]`.
+The shared kernel and the actor shell sit outside any context. Web SDK hosts, which compose contexts, are exempt.
 
 ### The code: ADR 0005, one cluster and one service
 
-`docs/adr/0005-deployment-topology.md` weighs a cluster per context (a common default, and the best isolation), one cluster for everything, and one cluster with roles plus Billing outside it. Starting a charge crosses four contexts in seconds: in one cluster each step is a message to a shard region, across clusters an HTTP call with its own retries. But one cluster couples rolling updates and is one failure domain. Billing has no actors, its own team and release cycle, and a payment provider whose slowness must not reach the cluster.
+ADR 0005 rejects a cluster per context, a common default with the best isolation, because starting a charge crosses four contexts in seconds: in one cluster each step is a message to a shard region, across clusters an HTTP call with its own retries. The price is coupled rolling updates and one failure domain.
 
-The decision: one Akka.NET cluster, `ohmline` (also the `ActorSystem` name), with role `charging` on `Ohmline.Node` for Charging, Site Energy, Tariffs and Driver Accounts, and role `gateway` on `Ohmline.DeviceGateway`, which hosts connection actors and shard-region proxies but no entities. Billing is an ordinary web service with its own database:
+The decision: one Akka.NET cluster, `ohmline` (also the `ActorSystem` name). Role `charging` hosts Charging, Site Energy, Tariffs and Driver Accounts; role `gateway` hosts connection actors but no entities. Billing is an ordinary web service with its own database that meets the cluster only over HTTP: it has no actors, its own team and release cycle, and a payment provider whose slowness must not reach the cluster.
 
 *File: docs/adr/0005-deployment-topology.md @ ch05-s07*
 
@@ -535,9 +579,7 @@ flowchart LR
     Node --> NG
 ```
 
-Charge points connect only to gateway nodes, and the gateway forwards through proxies, so entities always live on `charging` nodes. Billing reaches the cluster only over HTTP, in both directions.
-
-In Akka.NET terms, a role is a label a node announces when it joins (`ClusterOptions.Roles` in [Akka.Cluster.Hosting](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Cluster.Hosting/README.md)). A shard region with `ShardOptions.Role` set to `charging` keeps its entities on nodes with that role, and a gateway node reaches them through `WithShardRegionProxy`, which routes without hosting. Sections 12.1 and 16.7 configure both.
+A role is a label a node announces when it joins (`ClusterOptions.Roles` in [Akka.Cluster.Hosting](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Cluster.Hosting/README.md)). A shard region with `ShardOptions.Role` set to `charging` keeps its entities on those nodes; a gateway node reaches them through `WithShardRegionProxy`, which routes without hosting (sections 12.1 and 16.7).
 
 > **Sidebar: The distributed Big Ball of Mud**
 >
@@ -545,7 +587,7 @@ In Akka.NET terms, a role is a label a node announces when it joins (`ClusterOpt
 
 ### Consequences
 
-Every context in the cluster shares its rolling updates, so their messages need manifests and golden files from the first persisted event (section 10.3), and each release must read the previous release's messages (section 21.7). The ADR accepts that coupling because the Partnership and the journey already couple these teams. It also says when to split: first a role of its own on its own nodes, then a cluster or service of its own, in a new ADR.
+Because clustered contexts share rolling updates, their messages need manifests and golden files from the first persisted event (section 10.3), and each release must read the previous one's messages (section 21.7). The ADR accepts that: the Partnership and the charging journey (a process manager, Chapter 15) already couple these teams. To split a context, first give it a role on its own nodes, then, in a new ADR, its own cluster or service.
 
 > **Try it**
 >
@@ -557,13 +599,111 @@ Every context in the cluster shares its rolling updates, so their messages need 
 >
 > The diff shows `4 files changed, 217 insertions(+), 3 deletions(-)`. The test run reports `total: 184`: 18 new rows of `A_context_reaches_other_contexts_only_through_their_contracts`, one per context project that is not a host.
 
+::: story
+
+## The story: What to tell the board
+
+The depot's grid limit is 200 kW. I had been saying that number since September, and on the last Wednesday of October I found out where it was written down, which was in AssetTrack and nowhere else. Doug had the nightly export open on his second screen in charging operations: forty rows, one for each connector. He stood behind Kevin and me and read down the columns with no expression at all.
+
+"Power. `200 kW`. `200000W`. `0.4 MW`. Priority. `Flet`. `Pubic`." He didn't slow down for it. "Time zone, `America/Denvr`."
+
+I said what anybody would. `Flet` is Fleet. We fix the typos on the way in.
+
+"And the typo none of us has seen?" Kevin said. "The code meets it next month, makes up its own mind, and a car charges ahead of a bus. A guess is a decision nobody made."
+
+So nothing was going to be guessed, and we went down all forty rows on that understanding. A blank priority stopped us.
+
+"Rejected," I said. "By your rule."
+
+"Public," Doug said.
+
+"That's a guess."
+
+"It isn't. Fleet goes first because a contract says so, so somebody has to have said it. Blank is Public. Put down that I said so."
+
+Kevin put it down. In the end nineteen rows came through, five were set aside, and sixteen were rejected. The sixteen went to Doug.
+
+"They should," he said. "Nobody is going to run a depot on a number I never saw."
+
+Late on Thursday Janet asked me up to her office. There was a man in the other chair, and it took me a second, because the one time I had been in a room with Russ he was leaving it. He stood up when I came in. When he sat down again he had a sheet of paper on his knee, and I knew it. It was the list Kevin printed in September, the one Janet folded and kept.
+
+"Suppose I find you a third developer," Janet said. "What does she read first?"
+
+I turned my laptop round on her desk. "Thirty-one projects. Most of them are empty, so she'd be quick."
+
+Nobody smiled. Russ asked whether he might ask something. He is a very polite man. "Seven weeks. What have they bought that I could put on an asset register?"
+
+"Six canvases," I said.
+
+He wrote it down.
+
+I went on, because stopping there was worse, and I heard each thing as it left my mouth.
+
+A map of who waits for whom. We had drawn it on Tuesday afternoon, in a two-hour workshop with a chair for each of the five teams and one for Janet. Janet had asked whether this was about who reports to whom, because she had a chart for that. Who waits for whom, Linda told her. "I don't have a chart for that," Janet said, and Hannah said, "No. I looked." I was on the map myself. That same morning I had walked over to Finance IT to tell Hannah I was renaming one field, and she had turned to her wall calendar and asked which quarter I wanted it in. I said I was thinking Thursday. This was Thursday, and the field had the name it had always had.
+
+A build that refuses the wrong reference. The first thing it ever refused, as `OHM0001`, was Kevin's own commit from ten to six the Friday before, which I had approved from the stairs with my coat on.
+
+And the thirty-one projects, which were still on the screen between us. The piece Janet can't buy was one folder among them, `Ohmline.SiteEnergy.Domain`. I scrolled to it. It looked like the thirty others.
+
+"The names are all accurate," I said.
+
+Janet looked at the folder for longer than there was anything in it to look at. "They're also all the same size."
+
+Russ smoothed the list on his knee. "This has prices on it," he said to Janet, mildly, the way you might mention that a thing came with a warranty.
+
+Janet didn't answer him. "The page I asked you for in September. I want it written again. When Hannah wants a week of you and Doug wants the same week, I get the phone call, and I'd like a page that takes it." She stood up. "Tomorrow is my early shift at the depot. Come to me, and bring Kevin. The buses start coming back at 07:40."
+
+Russ folded the list lengthwise and put it in his inside pocket.
+
+Friday was the day before Halloween. There was frost on the hatchback when I came out to it, and I drove west looking through a cleared patch the size of a dinner plate. I parked in my usual place outside the fence. The sun wasn't over the mountains yet, and the yard still had its lamps on. Janet stood by the office door with a legal pad held flat against her chest, watching the night buses come back. Kevin had beaten me there. He had left about a bus length between himself and Janet.
+
+Rachel was working down the row with her clipboard. A bus backed in, its driver climbed down with the cable, and by the time the cable was home she was at that charger, setting it by hand. Then she walked to the next. She had done it on most mornings since September. I had watched it once from an upstairs window. At ground level you could hear it, the backup alarms and then her shoes on the concrete between them. A hold lasted fifteen minutes now. She and the fleet manager had settled that the week before, on the number Kevin typed because he needed one.
+
+"Seven weeks gone," Janet said. She didn't turn her head. "Five until Northgate reviews the depot. What do I tell the board you have?"
+
+I gave it to her shorter than I had the afternoon before. It did not improve outdoors. "Six canvases. A context map. Thirty-one projects. A build that refuses the wrong reference."
+
+"And 184 tests," Kevin said. "Forty-seven check that the pieces stay apart. The other 137 we had already."
+
+"I can't put a test count in front of the board." A bus swung in past us, and she waited for the noise to go by. "If 07:40 happens again on Tuesday, what answers it?"
+
+"The old system, with Kevin's patch from September. And Rachel."
+
+"The patch closes one sequence," Kevin said. "The one we found."
+
+He had moved up next to me while I was talking, with his hands under his arms against the cold. He said the next thing looking straight down the row.
+
+"A hundred and eighty-four tests, and not one of them would have failed that morning."
+
+I had been hunting for a gentler way to put that. He had saved me the trouble, about his own count, and I was grateful and annoyed in roughly equal parts.
+
+I had driven out there meaning to explain the map. What I said was something else. "The next thing we write is the rule that failed at 07:40. Nothing goes ahead of it."
+
+It stayed in the air for a moment with my breath. I had not asked myself what would have to wait behind it, or whether we knew enough yet to write it at all.
+
+Janet turned and looked straight at me, for the first time that morning. "The page is one page. Tonight."
+
+I nodded.
+
+"The rest is a condition. I have money for Linda's last five weeks, or I have money for the list Kevin gave me in September. I don't have both. If anything goes ahead of that rule, I cancel her weeks and it's the list."
+
+I knew whose arithmetic that was. I had watched him fold it and put it in his pocket. Five weeks of Linda. It had never occurred to me that she was a line somebody could cancel.
+
+"Nothing on that list stops 07:40," Kevin said.
+
+"No." Janet had not taken her eyes off me. "But the board can read a purchase order. They'll ask me when."
+
+A bus backed into the last bay. Rachel was there before its door opened.
+
+:::
+
 ## 5.8 Distillation
 
-The sample now has six contexts, 31 projects and a context map with 14 nodes, and a newcomer could spend a month in it without meeting the code that makes Ohmline worth paying for. Distillation says out loud which part that is, so the best people and the most careful tests go there.
+Distillation says which part of the system makes it worth paying for, so the best people and most careful tests go there.
 
 ### The idea: seven patterns for finding the core
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 15 "Distillation"; *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, part V, pp. 39–46) gives seven **distillation** patterns. Section 4.7 applied the first two when it classified subdomains. Each lands somewhere in Ohmline:
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 15 "Distillation"; *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, part V, pp. 39–46) gives seven **distillation** patterns; section 4.7 applied the first two.
 
 | Pattern | Evans's idea | In Ohmline |
 |---|---|---|
@@ -575,11 +715,11 @@ The sample now has six contexts, 31 projects and a context map with 14 nodes, an
 | Segregated Core | Separate core concepts from supporting ones to strengthen the core | Pure `Domain` projects (section 5.3); the allocator kept apart from the ACLs that feed it |
 | Abstract Core | Express the most fundamental concepts as abstractions the rest is written against | `IDecider`, `Result<T, E>`, `IValueObject<TSelf, TValue>`, units and identifiers |
 
-Two rows stretch Evans's meaning. His Segregated Core separates core *concepts* from supporting ones inside the model; purity checks separate the model from infrastructure, a different cut, so the allocator's separation from the ACLs is the closer match. His Abstract Core models the *domain's* key interactions abstractly; `IDecider` and `Result` are technical abstractions, and only the units and identifiers are domain concepts.
+Two rows stretch Evans's meaning. His Segregated Core separates *concepts* inside the model, not the model from infrastructure, so the allocator is the closer match. His Abstract Core abstracts the *domain*, so only the units and identifiers fit; `IDecider` and `Result` are technical.
 
 ### The code: the final vision and the highlighted core
 
-Section 1.6 drafted `docs/vision.md` before anything was modeled. Tag `ch05-s08` keeps its opening sentence ("Ohmline turns limited grid connections into reliable, fairly priced charging") and its paragraph on site power allocation, and promotes the session into the core:
+Tag `ch05-s08` revises the vision of section 1.6, promoting the session into the core:
 
 *File: docs/vision.md @ ch05-s08*
 
@@ -590,13 +730,13 @@ Section 1.6 drafted `docs/vision.md` before anything was modeled. Tag `ch05-s08`
 > charge point is silently thrown away, and every session ends in a state that operations,
 > Billing and the driver agree on.
 
-Prices are now "data, not a competitive edge", and the last paragraph says everything else "is done well enough and no better": when polishing a supporting context competes with improving power sharing or session resilience, "the core wins".
+Prices are "data, not a competitive edge", and when a supporting context competes with the core for effort, "the core wins".
 
-The new `docs/highlighted-core.md` draws the core as one Mermaid picture (a session requests power, the `SitePowerBudget` runs the `FairShareAllocator`, a `PowerAllocation` reaches the charge point as a charging profile, meter readings flow back, and the `PriceCalculator` prices the result) and flags its elements with the sections that will build them: the budget and allocator (7.8), the session (7.7), meter readings (6.5), who suspended the charge (8.6) and the property tests (9.4). Flagged elements get two reviewers and a test for every rule. The charge point aggregate, the journey and the read models are deliberately not flagged: they record, coordinate or show core decisions, but do not make them.
+`docs/highlighted-core.md` flags the core's elements: the budget and allocator (section 7.8), the session (7.7), meter readings (6.5), who suspended the charge (8.6) and the property tests (9.4). Flagged elements get two reviewers and a test for every rule. The charge point aggregate, the journey and the read models are not flagged: they record, coordinate or show core decisions, but do not make them.
 
 ### Consequences
 
-The highlighted core turns review effort into policy, and its last rules keep the core small: a rule enters the core only if it changes how power is shared or how a session is decided, and a mechanism that gains a second user becomes its own Cohesive Mechanism rather than a branch inside a decider.
+Two rules keep the core small: a rule enters it only if it changes how power is shared or how a session is decided, and a mechanism that gains a second user becomes its own Cohesive Mechanism rather than a branch inside a decider.
 
 > **Try it**
 >
@@ -610,17 +750,15 @@ The highlighted core turns review effort into policy, and its last rules keep th
 
 ## 5.9 Large-scale structure
 
-Every Akka.NET system is a tree of actors in which each parent supervises its children, and nothing in Akka.NET says what the levels should mean. Left alone, Ohmline's tree could grow a supervisor per site that "restarts the session with less power" when an allocation fails, or a parent per charge point with a child per connector pretending to be an aggregate. Both hide business rules where no decider test can reach them.
+In Akka.NET each parent actor supervises its children, but nothing says what the levels should mean.
 
 ### The idea: structure for the whole system, used lightly
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 16 "Large-Scale Structure"; *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, part VI, pp. 47–52) gives five **large-scale structure** patterns. **Evolving Order** lets the structure change with the system instead of fixing it up front. A **System Metaphor**, borrowed from Extreme Programming (the *Reference* names "the Extreme Programming practice of 'metaphor'"), is a shared analogy for reasoning about the whole. **Responsibility Layers** cast natural strata in the domain as broad responsibilities, and fit every object, aggregate and module into one layer. A **Knowledge Level**, which Evans takes from Martin Fowler's *[Analysis Patterns](https://www.informit.com/store/analysis-patterns-reusable-object-models-9780201895421)* (1997, ch. 2 "Accountability", section "Accountability Knowledge Level"), holds rules as data that the operational part reads as parameters. A **Pluggable Component Framework** lets interchangeable components plug into an abstract core.
-
-These are the least practised part of DDD, and most teams skip them. ADR 0006 uses them lightly, as vocabulary and review rules, not as frameworks.
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 16 "Large-Scale Structure"; *[DDD Reference](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)*, part VI, pp. 47–52) gives five **large-scale structure** patterns. **Evolving Order** lets the structure change with the system instead of fixing it up front. A **System Metaphor**, borrowed from Extreme Programming, is a shared analogy for the whole. **Responsibility Layers** cast natural strata in the domain as broad responsibilities, and fit every object, aggregate and module into one. A **Knowledge Level**, which Evans takes from Martin Fowler's *[Analysis Patterns](https://www.informit.com/store/analysis-patterns-reusable-object-models-9780201895421)* (1997, ch. 2 "Accountability", section "Accountability Knowledge Level"), holds rules as data that the operational part reads as parameters. A **Pluggable Component Framework** lets interchangeable components plug into an abstract core.
 
 ### The code: ADR 0006
 
-Tag `ch05-s09` adds `docs/adr/0006-responsibility-layers-and-supervision.md`. It gives the actor hierarchy three layers: **operations** (supervisors operate: guardians, shard regions, the singleton manager, backoff supervisors), **decision** (entities decide, on `DeciderActor`, plus the charging journey) and **analysis** (projections analyze):
+Most teams skip these patterns; ADR 0006, added at tag `ch05-s09`, uses them as vocabulary and review rules, not as frameworks. It gives the actor hierarchy three layers: **operations** (supervisors), **decision** (entities and the charging journey) and **analysis** (projections):
 
 *File: docs/adr/0006-responsibility-layers-and-supervision.md @ ch05-s09*
 
@@ -647,13 +785,13 @@ flowchart TB
     Journal --> Projections
 ```
 
-Arrows out of the operations layer are supervision. Decisions reach the analysis layer only through the journal, never by direct message, so a projection can be stopped, rebuilt or added without any entity noticing. This applies Evans's pattern loosely: his layers divide the *domain model*, while these divide the runtime tree. The supervision rules follow: the tree stops at guardian, region, shard and entity; entities have no children; and domain errors are replies (ADR 0002), so no supervisor strategy encodes a business rule.
+Arrows out of the operations layer are supervision. Decisions reach the analysis layer only through the journal, never by direct message, so a projection can be stopped, rebuilt or added without any entity noticing. (Evans's layers divide the *domain model*; these divide the runtime tree.) The supervision rules: the tree stops at guardian, region, shard and entity; entities have no children; and domain errors are replies (ADR 0002), so no supervisor strategy encodes a business rule.
 
 > **Anti-pattern: a god supervisor**
 >
 > A supervisor that inspects failures and decides what the business does next ("retry with less power", "move the session to another connector") is a decider hiding in the operations layer, testable only with an `ActorSystem`. ADR 0006 sends such rules back to a decider or the journey and keeps supervision strategies short and boring.
 
-The ADR gives the other four structures a paragraph each. The metaphor is the grid:
+The metaphor is the grid:
 
 *File: docs/adr/0006-responsibility-layers-and-supervision.md @ ch05-s09*
 
@@ -663,11 +801,11 @@ The ADR gives the other four structures a paragraph each. The metaphor is the gr
 >   helps new people reason about Site Energy. Its limit: it never replaces a glossary word in
 >   code, and power does not flow like messages.
 
-The Knowledge Level is tariffs and site configurations: policies held as data, edited by people and read by the decision layer as parameters (sections 6.7, 8.2 and 12.8). The Pluggable Component Framework would appear once, as per-vendor translation rules in the Device Gateway chosen from the boot notification; section 16.6 defers it. Evolving Order is the ADR's own status: a best guess, superseded by a new ADR when the code needs more.
+The Knowledge Level is tariffs and site configurations: policies held as data, edited by people and read by the decision layer as parameters (sections 6.7, 8.2 and 12.8). The Pluggable Component Framework would be per-vendor translation rules in the Device Gateway; section 16.6 defers it. Evolving Order is the ADR's own status: a new ADR supersedes it when the code needs more.
 
 ### Consequences
 
-A reviewer can now ask of any new actor which layer it is in and whether it only looks down. Business rules stay in deciders, within reach of Chapter 9's tests, and projections can be rebuilt freely (Chapters 13 and 20) because the decision layer does not know they exist.
+Ask of any new actor which layer it is in and whether it only looks down.
 
 > **Try it**
 >
@@ -703,14 +841,3 @@ Bounded Context; Bounded Context Canvas V5; Modules; Layered / Hexagonal / Clean
 4. **Extend.** Starting from `ch05-s07`, add a test to `ContextBoundaryTests` that fails when a `*.Domain` project references another context's `Contracts`, which the layout allows only on the customer side of a relationship. Decide which references are allowed today, and check that the test fails when you add `Ohmline.Tariffs.Contracts` to `Ohmline.SiteEnergy.Domain`.
 5. **Break it.** At `ch05-s03`, add `<PackageReference Include="Akka" />` to `src/Charging/Ohmline.Charging.Domain/Ohmline.Charging.Domain.csproj` and run `dotnet build Ohmline.slnx`. Expect `error OHM0001: Ohmline.Charging.Domain references Akka.` followed by the rule and the advice. Replace it with `<PackageReference Include="Shouldly" />` and build again: the purity target lets it through, and the architecture tests cannot see it while no code uses the package. Only review catches it now.
 6. **Break it.** At `ch05-s07`, add a `ProjectReference` from `Ohmline.Charging.Actors` to `src/SiteEnergy/Ohmline.SiteEnergy.Domain/Ohmline.SiteEnergy.Domain.csproj` and run the tests. Expect `A_context_reaches_other_contexts_only_through_their_contracts` to fail for `Ohmline.Charging.Actors`, with `should be empty but had` naming the Site Energy domain project.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design Reference: Definitions and Pattern Summaries*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (Domain Language, 2015). The context-mapping, distillation and large-scale structure patterns in Evans's words (parts IV to VI), including Partnership and Big Ball of Mud, which it marks as new since the book.
-- Eric Evans, [*Domain-Driven Design: Tackling Complexity in the Heart of Software*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (Addison-Wesley, 2003). Chapters 14 to 16: "Maintaining Model Integrity", "Distillation" and "Large-Scale Structure".
-- ddd-crew, [*The Bounded Context Canvas*](https://github.com/ddd-crew/bounded-context-canvas) (V5). The template, its section definitions and the domain-role examples in its model traits worksheet.
-- ddd-crew, [*Context Mapping*](https://github.com/ddd-crew/context-mapping). The patterns, the three team relationships, best practices for drawing maps and a starter kit for remote context-mapping sessions.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (O'Reilly, 2021). Chapter 4, "Integrating Bounded Contexts", for the integration patterns, and chapter 8, "Architectural Patterns", for layered architecture, ports and adapters and CQRS compared.
-- Alistair Cockburn, ["Hexagonal (Ports & Adapters) Architecture"](https://alistair.cockburn.us/hexagonal-architecture/) (2005). Ports and adapters from their author.
-- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018). Chapter 3, "A Functional Architecture", for bounded contexts with gates at their edges, and chapter 11, "Serialization", for DTOs.
-- Brian Foote and Joseph Yoder, ["Big Ball of Mud"](http://www.laputan.org/mud/) (PLoP '97, 1997). Why such systems exist, and seven patterns for living with them, from Big Ball of Mud itself to Sweeping It Under the Rug and Reconstruction.

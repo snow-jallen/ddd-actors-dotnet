@@ -138,13 +138,28 @@ EOF
   html_extra+=(--include-in-header="$header")
 fi
 
+# Story track styles (tools/story.css), for all three formats.
+story_css="$root/tools/story.css"
+story_header="$out/.story-style.html"
+story_html=()
+story_epub=()
+if [[ -f "$story_css" ]]; then
+  { printf '<style>\n'; cat "$story_css"; printf '</style>\n'; } > "$story_header"
+  story_html+=(--include-in-header="$story_header")
+  # An explicit --css replaces pandoc's default EPUB stylesheet, so the default goes in first.
+  # E-readers are offline: the EPUB copy drops the web-font import and falls back to a serif.
+  "$pandoc" --print-default-data-file=epub.css > "$out/.epub-default.css"
+  grep -v '^@import' "$story_css" > "$out/.story-epub.css"
+  story_epub+=(--css="$out/.epub-default.css" --css="$out/.story-epub.css")
+fi
+
 # The front matter's first heading is the title page, so HTML gets only a <title>.
 "$pandoc" "${common[@]}" --standalone --metadata "pagetitle=$title" "${html_extra[@]}" \
-  "${cover_html[@]}" -o "$out/book.html" "$md"
+  "${story_html[@]}" "${cover_html[@]}" -o "$out/book.html" "$md"
 printf 'build-book: build/book.html\n'
 
 "$pandoc" "${common[@]}" --metadata "title=$title" --metadata "subtitle=$subtitle" \
-  "${epub_cover[@]}" -o "$out/book.epub" "$md"
+  "${epub_cover[@]}" "${story_epub[@]}" -o "$out/book.epub" "$md"
 printf 'build-book: build/book.epub\n'
 
 # ---------------------------------------------------------------------------------------------
@@ -270,7 +285,7 @@ cat > "$print_header" <<EOF
 EOF
 
 "$pandoc" "${common[@]}" --standalone --metadata "pagetitle=$title" \
-  --include-in-header="$print_header" -o "$print_html" "$md"
+  --include-in-header="$print_header" "${story_html[@]}" -o "$print_html" "$md"
 
 profile="$(mktemp -d)"
 trap 'rm -rf "$profile"' EXIT

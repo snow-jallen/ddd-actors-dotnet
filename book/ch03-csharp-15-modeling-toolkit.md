@@ -1,11 +1,5 @@
 # Chapter 3. The C# 15 Modeling Toolkit
 
-At 07:40 the live board in the depot office at `slc-depot` shows connector `OHM-SLC-0042/1` in green. A van driver from a delivery firm plugs in. At 07:52 the bus due on that connector arrives to find it taken, and leaves for its route twenty minutes late with a third of a battery.
-
-Nothing crashed. The prototype stored a connector's status as a string, and a month earlier someone had added `"Reserved"` so that fleet buses could hold a connector. The board's rendering code ended in a `default:` branch that painted anything it did not recognize as available. The compiler had no way to object, because a string can hold any status, including ones that do not exist yet.
-
-The fix is not more care. It is a type whose cases the compiler knows, so that adding `Reserved` breaks the build at every switch that has not decided what a reservation means. C# 15, which ships with .NET 11, finally has such types: unions and closed hierarchies. This chapter learns them, and the other language features the book relies on, by writing tests against the compiler and the runtime. It also finds where those features stop working, which turns out to be the moment a value leaves the process: in an Akka.NET mailbox or in JSON.
-
 > **In this chapter you will:**
 >
 > - pin down language behaviour with learning tests that fail first when a new SDK changes it;
@@ -21,15 +15,109 @@ The fix is not more care. It is a type whose cases the compiler knows, so that a
 > git checkout ch02-s09
 > ```
 
+::: story
+
+## The story: Green
+
+I had Rachel's number in my phone, and a note on a page to ask her something, and by the last Wednesday of September I had used neither. She used mine.
+
+"Forty-two, connector one." No hello. "It was held for the 07:52 bus. A van took it at 07:40."
+
+I was at my desk in the Sessions room with a coffee still too hot to drink. I asked what I'd have asked anybody. "Was anything down?"
+
+"No. Everything worked. That's why I'm calling."
+
+She gave me the rest in order, which I have learned since is how she gives everything. At 07:40 the live board in the depot office showed `OHM-SLC-0042/1` in green, so she had no reason to look at it twice, and out in the yard a delivery firm's van plugged into it. At 07:52 the bus that was due on that connector came in and found the van. The bus went out on its route twenty minutes late, with a third of a battery.
+
+The board got its colors from the prototype, and the prototype was Kevin's. I put Rachel on speaker and carried the phone across the room to his desk, and there was some spring in the walk.
+
+"Held how?" Kevin said.
+
+"Dispatch sets it. They have for a month. On the box in my electrical room with TEMPORARY on it." She stopped. I think she was deciding whether to say the next part. "The cleaners dust it now."
+
+Kevin took that without moving. I had stopped watching him anyway. A month. For a month dispatch had been holding connectors with a word of mine. On Friday Linda had asked what that word did when somebody else's card tapped the connector. The answer was that it did nothing, and I had written myself a note to ask Rachel what it ought to do. The note was for Thursday. This was Wednesday.
+
+"That's mine," I said. "I added it."
+
+It was the one-line ticket. The prototype stored a connector's status as a string, so I had given it one more, `"Reserved"`, and the driver app a color to go with it, and closed the ticket feeling useful. I never went near the part that decides who may start a charge. I never asked one person at the depot what a held connector was supposed to refuse, and for five days I had known that I hadn't.
+
+"And I approved it," Kevin said. "Four minutes. It was one string."
+
+I would have preferred him to leave it all with me. He had the board's code open already. He scrolled to the bottom of a switch on the status and turned the screen my way. The last branch was `default:`, and it painted anything it didn't recognize as available.
+
+"So the board was handed a word it had never heard," he said, "and painted it green."
+
+That part was new. On Friday we had known that my label stopped nobody. Neither of us had thought to ask what it looked like on Rachel's wall.
+
+"And the start check asks whether the connector's occupied," I said.
+
+"And it wasn't." He opened a search box. "I'll find every place that reads the status and fix each one. It's an afternoon."
+
+"And the next word somebody adds?"
+
+That was Rachel. For a second I had forgotten she was there, on the desk between us.
+
+"Then we search again."
+
+"Did anybody search this time?"
+
+Kevin looked at `default:` for a while. "No. Nobody knew there was anything to look for."
+
+"I don't want an afternoon," I said, louder than I meant to. "I want a type where the compiler knows every case. Somebody adds a word, and nothing builds until every switch has said what it does about it."
+
+"C# 15 has those. I've read four posts about them, and two say things the other two don't." He leaned toward the phone. "Rachel, I'm not putting your depot on something I've only read about."
+
+"I'd rather you didn't. Emily, you're on my shift tomorrow. Come before the buses do."
+
+She hung up. I had been working up to an apology, and I stood there holding the phone with most of it still in me.
+
+Thursday was the first cold morning of the fall. I had only seen the depot in the afternoon, when it is a parking lot with cables. Before sunrise the yard lamps were on and the bays were mostly empty, and the chargers stood in their row with the screens lit. I left the hatchback on the street side of the fence and walked in with my breath going ahead of me. Halfway along the row, in front of connector one of `OHM-SLC-0042`, stood an orange traffic cone. Beside the cone stood a woman a good deal shorter than her voice.
+
+I had practiced in the car. It came out the way those things do regardless: that I was sorry about the bus, that the ticket had only been one line, that I'd had a note to ask her about it and had been saving it for my shift, which was today, so in a way.
+
+I stopped there. Rachel had let me get to the end.
+
+"Dispatch held it again last night," she said. "A van driver can't see my board. A cone they can see." She squared it up with the side of her shoe. "It has worked every day so far."
+
+"How many days is that?"
+
+"One."
+
+At 07:40 the night buses began coming back, and for a while there was nothing for me to do except stay out of the way. I stood by the office door with my hands up my sleeves and watched her work the row. Nobody had told the drivers who I was. One of them nodded to me anyway, on the chance that I mattered.
+
+At 07:52 the bus came in. Rachel walked out in front of it, picked the cone up, and stood with it on her hip while the driver backed into the bay.
+
+Between arrivals we sat in the depot office. She made tea, and put a second mug in front of me without asking how I took it. I turned over one of her shift sheets and drew a connector the way the prototype kept one. A status, which is a string. A session id, which may be empty. An error code, which may be empty. Then I asked what she had seen out there with her own eyes.
+
+She gave it to me on her fingers. Free. Occupied, with a session. Faulted, with a code.
+
+"Free, with a session," I said.
+
+"Then it isn't free."
+
+"Faulted, with a session and no code."
+
+"No." She pulled the sheet round and studied my drawing. "Can my board show me that?"
+
+"Nothing stops it."
+
+She looked up at the wall screen, where that morning every connector was the color it ought to be. I looked at the top of my page for the day. "Reserved: ask Rachel" had been sitting there since Friday.
+
+"A connector that's held," I said. "What should it refuse?"
+
+"They're the fleet's buses. Ask me with the fleet manager in the room and you'll get an answer you can keep."
+
+:::
+
 ## 3.1 Learning tests: pinning down a language
 
-Every feature in this chapter is new or recent: C# 15 shipped with .NET 11, SDK `11.0.100`, in November 2026. Posts written against the previews describe behaviour that has since changed; one widely read Preview 7 post, Andrew Lock's ["The pain of serializing unions and closed class hierarchies with System.Text.Json"](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (section "InferClosedTypePolymorphism is great…sometimes"), reported that System.Text.Json failed on nested closed hierarchies, which works on the released SDK. The documentation is also thinner than the features, and some details, such as what a union's `ToString()` prints, are quicker to ask the compiler than to look up. Libraries are moving as fast as the language: section 3.9 pins down what Akka.NET 1.5 does with unions on the wire, and its version note records what 1.6 changes.
+C# 15 shipped with .NET 11 (SDK `11.0.100`) in November 2026. Preview-era posts can be wrong: Andrew Lock's Preview 7 post ["The pain of serializing unions and closed class hierarchies with System.Text.Json"](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (section "InferClosedTypePolymorphism is great…sometimes") reported that System.Text.Json failed on nested closed hierarchies, which works on the released SDK.
 
-The tool for this is the *learning test*. Kent Beck catalogues it in [*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533) (2002; ch. 26, "Red Bar Patterns", "Learning Test", pp. 136–137): before you rely on an external package, write a test that shows your understanding of its API is correct. James Grenning's chapter on boundaries in Robert C. Martin's [*Clean Code*](https://www.pearson.com/en-us/subject-catalog/p/clean-code/P200000009088/9780132350884) (2008; ch. 8, "Boundaries", section "Learning Tests Are Better Than Free", p. 118) adds the economics: the tests cost what the exploration would have cost anyway, and when the package changes, a learning test fails before production code does. Here the "package" is the C# compiler and the .NET runtime. When the sample moved from the release candidate (RC3) to the released SDK, this project ran first: every learning test passed and every compiler error it records was the same, so nothing in this chapter changed.
+So write Kent Beck's *learning test* ([*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533), 2002; ch. 26, "Red Bar Patterns", "Learning Test", pp. 136–137): a test that checks your understanding of an external API before you rely on it. James Grenning, in Robert C. Martin's [*Clean Code*](https://www.pearson.com/en-us/subject-catalog/p/clean-code/P200000009088/9780132350884) (2008; ch. 8, "Boundaries", section "Learning Tests Are Better Than Free", p. 118), adds that they cost no more than exploring and, when the package changes, fail before production code does.
 
 ### The LanguageLab project
 
-Tag `ch03-s01` adds `learn/Ch03.LanguageLab.Tests` to the solution under `/learn/`. Like the Chapter 2 learning projects, it gets xUnit v3 and Shouldly from `learn/Directory.Build.props`. Its one package reference, `Microsoft.Extensions.TimeProvider.Testing` 11.0.1, brings its `PackageVersion` into `Directory.Packages.props` now, although section 3.8 is the first to use it. By the end of the chapter the project holds one test class per section:
+Tag `ch03-s01` adds `learn/Ch03.LanguageLab.Tests`, whose one package reference is `Microsoft.Extensions.TimeProvider.Testing` 11.0.1 (section 3.8). By the end of the chapter it holds:
 
 | Test class | Section | Pins down |
 |---|---|---|
@@ -43,11 +131,11 @@ Tag `ch03-s01` adds `learn/Ch03.LanguageLab.Tests` to the solution under `/learn
 
 ### Records, the starting point
 
-Records (C# 9) and record structs (C# 10) are where Ohmline's values begin, so the first tests pin down what they generate: a constructor, init-only properties, value equality, a `with` copy and a readable `ToString()`. `installed with { Model = "VX-50" }` returns a new `ChargerInfo` and leaves `installed` untouched.
+Records (C# 9) and record structs (C# 10) generate a constructor, init-only properties, value equality, a readable `ToString()` and a `with` copy that leaves the original untouched.
 
-`ChargerInfo` is a record class: a reference type, so assigning it copies a reference, but `==` compares members. `ConnectorKey` is a `readonly record struct`, a value type with the same generated members, so assigning it copies the value. One test sets up section 3.2: `default(ConnectorKey).ChargePointId` is `null`, although the property's type is a non-nullable `string`. A struct can always exist without any constructor having run.
+Assigning a record class such as `ChargerInfo` copies a reference, but `==` compares members; assigning a record struct such as `ConnectorKey` copies the value. A struct can exist without running any constructor: `default(ConnectorKey).ChargePointId` is `null`, although its type is non-nullable.
 
-The last test is the one that will matter most in later chapters:
+Value equality stops at the members' own `Equals`:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/RecordEqualityTests.cs @ ch03-s01
@@ -63,7 +151,7 @@ public void Given_records_with_equal_immutable_arrays_then_they_are_not_equal()
 }
 ```
 
-Value equality stops at the members' own `Equals`, and `ImmutableArray<T>` compares the array reference. Events and state in this book hold `ImmutableArray`s, so a test comparing two events with `ShouldBe` can fail although every price matches; later tests compare collections with `SequenceEqual` or Shouldly's collection assertions.
+This book's events and state hold `ImmutableArray`s: compare them with `SequenceEqual` or Shouldly's collection assertions, not `ShouldBe` on the whole record.
 
 > **Try it**
 >
@@ -78,9 +166,9 @@ Value equality stops at the members' own `Equals`, and `ImmutableArray<T>` compa
 
 ## 3.2 Records, with, and validation with the field keyword
 
-The site power budget hands out power allocations in kW. A negative allocation is nonsense, and it is worse than nonsense in a sum, because it quietly frees capacity that does not exist. Evans calls a type like this a *value object* ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 5 "A Model Expressed in Software", section "Value Objects"; summarized in the [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 12): it has no identity and is treated as immutable, so two instances with the same value are interchangeable. Wlaschin's [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (2018; chapter "Integrity and Consistency in the Domain", section "The Integrity of Simple Values") adds the property this section is about: a *constrained type* refuses to hold an invalid value. If a `Kilowatts` can never be negative, no code that receives one has to check.
+`Kilowatts` must refuse negative values, which would free nonexistent capacity in a sum of allocations. `Kilowatts` is what Evans calls a *value object* ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 5 "A Model Expressed in Software", section "Value Objects"; summarized in the [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 12): it has no identity and is immutable, so equal instances are interchangeable. Wlaschin's [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (2018; chapter "Integrity and Consistency in the Domain", section "The Integrity of Simple Values") adds the *constrained type*, which cannot hold an invalid value, so its receivers need not check.
 
-The obvious place for the check is the constructor. But a with-expression does not call the constructor: it copies the value and assigns the changed properties through their `init` accessors. A guard has to live in the `init` accessor to cover both paths, which used to mean a hand-written backing field. The `field` keyword (C# 14) names the compiler-generated backing field inside an accessor:
+A with-expression skips the constructor: it assigns the changed properties of a copy through their `init` accessors. A guard there covers both paths; the `field` keyword (C# 14) names the compiler-generated backing field:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/Kilowatts.cs @ ch03-s02
@@ -104,7 +192,7 @@ public readonly record struct Kilowatts
 }
 ```
 
-`Kilowatts` is deliberately not positional: the constructor assigns through the property, so one guard covers both paths:
+The constructor assigns through the property, so both paths throw:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/FieldKeywordTests.cs @ ch03-s02
@@ -119,7 +207,7 @@ public void Given_a_valid_value_when_copied_with_a_negative_change_then_the_guar
 
 ### The guard most people write first
 
-Most developers first put the guard in the property initializer of a positional record:
+A common first attempt guards a positional record's property initializer:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/InitializerGuardedKilowatts.cs @ ch03-s02
@@ -131,13 +219,13 @@ public readonly record struct InitializerGuardedKilowatts(decimal Value)
 }
 ```
 
-`new InitializerGuardedKilowatts(-1m)` throws, but an initializer runs only in the constructor. `power with { Value = -5m }` goes through the plain `init` accessor, and a test shows the copy holding -5. The bug survives every constructor test you write.
+An initializer runs only in the constructor: `new InitializerGuardedKilowatts(-1m)` throws, but `power with { Value = -5m }` yields -5, and no constructor test catches it.
 
 ### What no accessor can guard
 
-A struct has a value that no code of yours produces: `default`. `default(Kilowatts)`, `new Kilowatts()` and each slot of `new Kilowatts[2]` are zero, and neither the constructor nor the `init` accessor ran for any of them. For power, zero is valid, so nothing goes wrong. `ConnectorNumber`, built the same way with the guard `value >= 1`, shows the case where it matters: `default(ConnectorNumber).Value` is 0, and `new ConnectorNumber(0)` throws.
+`default(Kilowatts)`, `new Kilowatts()` and each slot of `new Kilowatts[2]` are zero: neither your constructor nor the `init` accessor ran. Zero is valid for power, but not for `ConnectorNumber`, guarded by `value >= 1`, whose default is still 0.
 
-Hence the sample's rule. Use a `readonly record struct` with a `field`-validated `init` where `default` is valid or is checked at the boundary, as for units of measure. Where a default instance must never exist, use a `sealed record` with a private constructor, whose only default is `null`, which nullable reference types track. Section 6.1 builds `Energy`, `Power`, `Current` and `Voltage` on the first shape.
+The rule: use a `readonly record struct` with a `field`-validated `init` where `default` is valid or checked at the boundary, as for units of measure. Where a default must never exist, use a `sealed record` with a private constructor: its only default is `null`, which nullable reference types track.
 
 > **Try it**
 >
@@ -152,9 +240,9 @@ Hence the sample's rule. Use a `readonly record struct` with a `field`-validated
 
 ## 3.3 Union types: closed sets of existing types
 
-Back to the depot board. A connector is available, or occupied by a charging session, or faulted with an error code; only an occupied connector has a session id, and only a faulted one has an error code. A class with a `Status` string and two nullable fields can also represent "available, with a session id and an error code". Yaron Minsky's advice to [*make illegal states unrepresentable*](https://blog.janestreet.com/effective-ml-revisited/) ("Effective ML Revisited", Jane Street blog, 2011), which Wlaschin's book builds on, asks for a type with exactly the three shapes. Functional languages call it a sum type; Wlaschin calls it a *choice type* (*Domain Modeling Made Functional*, chapter "Understanding Types", section "Composition of Types").
+A connector is available, occupied (with a session id) or faulted (with an error code). A `Status` string and two nullable fields also allow an available connector with a session id and an error code. To [*make illegal states unrepresentable*](https://blog.janestreet.com/effective-ml-revisited/) (Yaron Minsky, "Effective ML Revisited", Jane Street blog, 2011), use a type with exactly those shapes: a sum type, or Wlaschin's *choice type* (*Domain Modeling Made Functional*, chapter "Understanding Types", section "Composition of Types").
 
-C# 15 has one. A `union` declaration lists existing types, its *cases*, and a value of the union holds exactly one of them:
+A C# 15 `union` value holds one of a list of existing types, its *cases*:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/ConnectorStatus.cs @ ch03-s03
@@ -168,15 +256,15 @@ public sealed record Occupied(string SessionId);
 public sealed record Faulted(string ErrorCode);
 ```
 
-There is no `case` keyword and no way to declare a case inside the union. The cases are ordinary types, usually `sealed record`s, and need not be related: a union can list `int`, a record from another module, or another union. The sample keeps a union and its cases in one file named after the union.
+Cases are ordinary types, usually `sealed record`s, declared outside the union, and need not be related: `int`, another module's record and another union all qualify. The sample keeps a union and its cases in one file named after the union.
 
 ### What the compiler generates
 
-`Given_a_union_declaration_then_the_compiler_emits_a_struct_holding_an_object` checks the lowering by reflection rather than taking the specification's word for it. A union is a struct marked `[Union]` that implements `System.Runtime.CompilerServices.IUnion`, with one constructor per case and a single `object? Value` property. Each constructor doubles as an implicit conversion, so `ConnectorStatus status = new Occupied("session-a");` compiles. A value-type case is boxed. Equality compares `Value`, so two unions holding equal records are equal. And `ToString()` prints only the type name, `Ch03.LanguageLab.Tests.ConnectorStatus`, so log `status.Value`, which prints `Occupied { SessionId = session-a }`.
+A union is a struct marked `[Union]` that implements `System.Runtime.CompilerServices.IUnion`. Its single `object? Value` property boxes a value-type case. Each case has a constructor that doubles as an implicit conversion: `ConnectorStatus status = new Occupied("session-a");` compiles. Equality compares `Value`. `ToString()` prints only the type name, so log `status.Value`.
 
 ### Exhaustive switches and the default trap
 
-Patterns on a union test its contents, and a switch expression with one arm per case is *exhaustive*: the compiler knows there is no fourth case. The tests use two helpers:
+Patterns on a union test its contents. A switch expression with one arm per case is *exhaustive*:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/UnionTests.cs @ ch03-s03
@@ -197,11 +285,11 @@ private static string DescribeWithoutNullArm(ConnectorStatus status) => status s
 };
 ```
 
-Why the `null` arm? A union is a struct, so `default(ConnectorStatus)` exists, and it holds no case: `Value` is `null` and `status is null` is `true`. `DescribeWithoutNullArm` then throws `SwitchExpressionException` ("Non-exhaustive switch expression failed to match its input"), and the clean build proves that the compiler does not warn, because every case type is non-nullable. Default unions arrive through uninitialized fields, array slots and, as section 3.9 shows, deserialization. The house rule is a `null =>` arm on every switch a default can reach, never a `_ =>` discard, which would also swallow the next case someone adds.
+Because a union is a struct, `default(ConnectorStatus)` holds no case: `Value` is `null`, `status is null` is `true`, and `DescribeWithoutNullArm` throws `SwitchExpressionException`, with no compiler warning. Default unions come from uninitialized fields, array slots and deserialization (section 3.9). Put a `null =>` arm on every switch a default can reach, never a `_ =>` discard: it matches everything, so when the union gains a case the compiler no longer reports the switch, and the new case falls into the discard.
 
 ### Unions inside unions
 
-The board must also say that a whole charger is offline. `StatusReport` is a union of `ConnectorStatus` and `ChargerOffline`. Conversions do not chain: `Occupied` converts to `ConnectorStatus` and `ConnectorStatus` to `StatusReport`, but the compiler applies only one user-defined conversion. The tests write the explicit hop and the matching pattern:
+`StatusReport` is a union of `ConnectorStatus` and `ChargerOffline`. The compiler applies only one user-defined conversion, so `Occupied` needs an explicit hop through `ConnectorStatus`, as does the pattern:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/UnionTests.cs @ ch03-s03
@@ -210,7 +298,7 @@ StatusReport report = (ConnectorStatus)new Occupied("session-a");
 (report is ConnectorStatus and Occupied { SessionId: "session-a" }).ShouldBeTrue();
 ```
 
-Patterns do not reach into a nested union, so `report is Occupied` is a compile error. Nor is a union its own case: `status is ConnectorStatus` fails, because no case *is* a `ConnectorStatus`. `UnionCompileErrors.cs` keeps these inside `#if DEMO_COMPILE_ERRORS`, with a switch that forgets `Faulted` and one over a `Faulted?` input without a `null` arm. The real errors, trimmed:
+`report is Occupied` does not compile, nor does `status is ConnectorStatus`: no case *is* a `ConnectorStatus`. `UnionCompileErrors.cs` keeps these inside `#if DEMO_COMPILE_ERRORS`, with one switch that forgets `Faulted` and one over a `Faulted?` that forgets `null`. The build reports all five:
 
 ```text
 $ dotnet build learn/Ch03.LanguageLab.Tests -p:DefineConstants=DEMO_COMPILE_ERRORS
@@ -223,7 +311,7 @@ $ dotnet build learn/Ch03.LanguageLab.Tests -p:DefineConstants=DEMO_COMPILE_ERRO
 
 ### Making exhaustiveness a build error
 
-CS8509 and CS8655 are warnings by default. The sample sets `TreatWarningsAsErrors`, but that is the first setting a developer turns off locally to get past an unrelated warning, so tag `ch03-s03` pins these in the root `Directory.Build.props`:
+CS8509 and CS8655 are warnings by default; tag `ch03-s03` makes them errors even with `TreatWarningsAsErrors` off:
 
 ```diff
 # git diff ch03-s02 ch03-s03 -- Directory.Build.props
@@ -234,7 +322,7 @@ CS8509 and CS8655 are warnings by default. The sample sets `TreatWarningsAsError
      <IsPackable>false</IsPackable>
 ```
 
-With `-p:TreatWarningsAsErrors=false` the demo build still reports `error CS8509` and `error CS8655`; with the line removed as well, they drop to warnings. `nullable` adds every nullable-reference warning. For DDD this line is the payoff of the chapter: when section 8.6 splits a session's `Suspended` state in two, the build lists every decision to revisit. One limit remains: only switch *expressions* are checked, so the sample writes decision tables as expressions, never as `switch` statements.
+`nullable` adds every nullable-reference warning. Only switch *expressions* are checked, so never write a decision table as a `switch` statement.
 
 > **Try it**
 >
@@ -250,11 +338,9 @@ With `-p:TreatWarningsAsErrors=false` the demo build still reports `error CS8509
 
 ## 3.4 Closed hierarchies and the union-versus-closed decision
 
-Not every closed set looks like `ConnectorStatus`. The commands Ohmline sends to a charge point (remote start, remote stop, set or clear a charging profile) all name the charge point they are for. They are sent to actors, which in Akka.NET means passing an `object` that a handler picks out by type. And they are declared in one assembly and handled in another, because the charging context and the device gateway share the protocol.
+The commands Ohmline sends to a charge point share data (the charge point id), go to actors, whose handlers match by type, and are declared in one assembly and handled in another.
 
-The classic C# shape, an abstract base record with sealed derived records, carries shared data in the base and works with `Receive<TBase>`. It has never had exhaustiveness: any assembly may derive another case, so a switch elsewhere needs a `_ =>` arm, which hides the next real addition as the depot board's `default:` did.
-
-C# 15's `closed` modifier closes the gap. Only the declaring assembly may derive directly from a closed class or record, so the compiler knows every case, everywhere:
+An abstract base record carries shared data and works with `Receive<TBase>`, but any assembly may derive another case, so a switch needs a `_ =>` arm, which hides the next addition. With C# 15's `closed` modifier, only the declaring assembly may derive directly from the type, so the compiler knows every case:
 
 ```csharp
 // File: learn/Ch03.ClosedLib/ChargerCommand.cs @ ch03-s04
@@ -281,9 +367,9 @@ public sealed record ClearChargingProfile(string ChargePointId, int ConnectorNum
     : ChargingProfileCommand(ChargePointId, ConnectorNumber);
 ```
 
-The protocol is a simplified subset in the style of OCPP 1.6J. `Ch03.ClosedLib` is a separate project on purpose, so that the tests switch over these types from another assembly. A closed record lowers to an abstract class marked with `System.Runtime.CompilerServices.IsClosedTypeAttribute`, which a test checks.
+A closed record lowers to an abstract class marked with `System.Runtime.CompilerServices.IsClosedTypeAttribute`.
 
-From the other assembly, a switch with one arm per leaf needs no discard and, because the input is a non-nullable reference, no `null` arm. A pattern on an intermediate closed level covers all of its leaves:
+A switch in another assembly, here the test project, needs only one arm per *leaf*, a record at the bottom of the hierarchy. A pattern on an intermediate closed level covers all its leaves:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/ClosedHierarchyTests.cs @ ch03-s04
@@ -303,7 +389,7 @@ private static bool IsSafeToRetry(ChargerCommand command) => command switch
 };
 ```
 
-For contrast, `ChargerNotification` is a plain `abstract record` with two sealed leaves. The test file derives a third, `file sealed record DiagnosticsUploaded`, which is legal because the base is open, and it lands in the switch's `_ => "something new"` arm. That is why the compiler insists on the discard; without it, CS8509 reports "the pattern '_' is not covered". Deriving from the closed base in another assembly, or misusing the modifier, gives three declaration errors:
+Deriving from the closed base in another assembly, or misusing the modifier, fails:
 
 ```text
 $ dotnet build learn/Ch03.LanguageLab.Tests \
@@ -313,13 +399,13 @@ $ dotnet build learn/Ch03.LanguageLab.Tests \
 ...(31,31): error CS9384: 'AbstractAndClosed': a closed type cannot be marked abstract ...
 ```
 
-The second symbol in that command records a discovery the learning tests made. Once any type declaration is in error, the compiler reports nothing from method bodies, so these three errors hid every demo from section 3.3. They sit behind `DECLARATION_ERRORS`, nested inside `#if DEMO_COMPILE_ERRORS`; `%3B` is an escaped `;` that keeps MSBuild from splitting the property.
+These need a second symbol (`%3B` is an escaped `;`) because, once a type declaration is in error, the compiler reports nothing from method bodies and would hide section 3.3's errors.
 
-Closing is not transitive. A leaf that is neither `sealed` nor `closed` can be derived from in another assembly, and the new type is then silently covered by that leaf's arm. Seal every leaf and close every intermediate level.
+Closing is not transitive: another assembly can derive from a leaf that is neither `sealed` nor `closed`, and that leaf's arm silently covers the new type. Seal every leaf and close every intermediate level.
 
 ### Choosing between the two
 
-Both constructs give exhaustive switches. They differ once a value leaves the function that made it, as section 3.9's tests show:
+Both give exhaustive switches; they differ once a value leaves the function that made it, as section 3.9 tests:
 
 | Concern | `union` | `closed record` |
 |---|---|---|
@@ -330,7 +416,7 @@ Both constructs give exhaustive switches. They differ once a value leaves the fu
 | System.Text.Json discriminator | none | `[JsonDerivedType]` or inferred |
 | Memory | struct plus a boxed case | one reference |
 
-ADR 0003, added at this tag, turns the table into house style. Its decision reads:
+ADR 0003 records the decision:
 
 *File: docs/adr/0003-unions-vs-closed-records.md @ ch03-s04*
 
@@ -342,7 +428,7 @@ ADR 0003, added at this tag, turns the table into house style. Its decision read
 > `Result<T, E>`, effects, parse and translation results, actor-side protocol unions, and the
 > inputs of a process manager that listens to several contexts.
 
-The question to ask of any closed set is where its values travel:
+Having two constructs adds one question to every review: where do the set's values travel?
 
 ```mermaid
 flowchart TD
@@ -353,7 +439,7 @@ flowchart TD
     closedRecord --> wire["Explicit manifests from section 10.3"]
 ```
 
-The two meet at the shell. A decider returns a union such as `Result<ImmutableArray<ChargePointEvent>, ChargePointError>`; the shell persists the events, which are closed records, and maps the error union to a closed-record reply (sections 7.4 and 10.2). Two constructs cost one more question in every review; the ADR answers it.
+The shell unwraps the union a decider returns, persists the events, which are closed records, and maps the error union to a closed-record reply (sections 7.4 and 10.2).
 
 > **Try it**
 >
@@ -368,9 +454,9 @@ The two meet at the shell. A decider returns a union such as `Result<ImmutableAr
 
 ## 3.5 Errors as values: a Result union
 
-A driver asks to start charging on connector 3 of a charge point that has two. That is not a bug; it is Tuesday. An exception does not appear in a method's signature, so callers cannot see which expected failures to handle, and no `catch` is checked for completeness. Wlaschin returns errors as values, in a type that is either a success or a failure, and chains steps so that the first failure skips the rest: [railway-oriented programming](https://fsharpforfunandprofit.com/rop/) (*Domain Modeling Made Functional*, chapter "Implementation: Working with Errors"). .NET teams have used libraries such as [OneOf](https://github.com/mcintyre321/OneOf) or [ErrorOr](https://github.com/error-or/error-or) for this; with unions it takes about fifty lines.
+Asking for connector 3 of a charge point that has two is an expected failure, not a bug. Exceptions do not appear in a method's signature, and no `catch` is checked for completeness. Wlaschin returns success or failure as a value and chains steps so the first failure skips the rest: [railway-oriented programming](https://fsharpforfunandprofit.com/rop/) (*Domain Modeling Made Functional*, chapter "Implementation: Working with Errors"). Libraries such as [OneOf](https://github.com/mcintyre321/OneOf) or [ErrorOr](https://github.com/error-or/error-or) do this in .NET; with unions it takes about fifty lines.
 
-This is the first product code. Tag `ch03-s05` creates `src/Ohmline.SharedKernel`, whose project file has no package references and a comment saying why: the shared kernel is pure. Section 5.5 discusses the Shared Kernel pattern; for now it holds types every context will use, starting with `Result`:
+Tag `ch03-s05` creates `src/Ohmline.SharedKernel`, for types every context will use, with no package references (section 5.5):
 
 ```csharp
 // File: src/Ohmline.SharedKernel/Result.cs @ ch03-s05
@@ -394,7 +480,7 @@ public static class Result
 // ...
 ```
 
-Why `Ok<T>` and `Err<E>` rather than `union Result<T, E>(T, E)`? Because `Result<string, string>` would then have two constructors accepting a `string`, and no conversion could tell success from failure. `Result.Ok(...)` and `Result.Fail(...)` return the case, and the implicit conversion turns it into the method's `Result`. The operations live in a C# 14 *extension block* (section 3.7); read `extension<T, E>(Result<T, E> result)` as "these members appear on every `Result<T, E>`":
+Without the wrappers, a `Result<string, string>` could not tell success from failure. `Result.Ok(...)` and `Result.Fail(...)` return the case, which converts implicitly. The operations live in an *extension block* (section 3.7), whose members appear on every `Result<T, E>`:
 
 ```csharp
 // File: src/Ohmline.SharedKernel/Result.cs @ ch03-s05
@@ -426,13 +512,11 @@ Why `Ok<T>` and `Err<E>` rather than `union Result<T, E>(T, E)`? Because `Result
     // ...
 ```
 
-`Map` transforms a success and passes an error through. `Bind` runs a next step that can itself fail. `Match` turns either outcome into one value. In `Err<E> err => err`, the case converts implicitly to the new `Result<TNext, E>`, so an error crosses every step unwrapped. A default `Result` is a bug, so the `null` arms throw rather than guess.
-
-The new `tests/Ohmline.SharedKernel.Tests` reads like a small validation pipeline. `ParseConnectorNumber("3").Bind(number => OnChargePoint(number, 2))` holds the error "Connector 3 does not exist; the charge point has 2.", and when the parse fails, a counter shows the bound step never ran.
+`Map` transforms a success and passes an error through. `Bind` runs a next step that can itself fail. `Match` turns either outcome into one value. A default `Result` is a bug, so the `null` arms throw.
 
 ### One explicit hop
 
-Most of Ohmline's error sets are unions, such as `StartError(ConnectorBusy, TokenRejected)` in the tests. Returning `new ConnectorBusy(1)` as a `Result<string, StartError>` would chain conversions, which section 3.3 showed the compiler refuses. Naming the error type once converts the argument to `StartError`, and `Err<StartError>` then converts to the `Result`:
+When the error set is itself a union, such as `StartError(ConnectorBusy, TokenRejected)`, returning `new ConnectorBusy(1)` as a `Result<string, StartError>` would chain conversions, which the compiler refuses. Name the error type once:
 
 ```csharp
 // File: tests/Ohmline.SharedKernel.Tests/ResultTests.cs @ ch03-s05
@@ -442,11 +526,9 @@ private static Result<string, StartError> Start(bool connectorBusy) =>
         : Result.Ok("session-a");
 ```
 
-`ResultCompileErrors.cs` keeps the wrong versions: the bare case, and `Result.Fail(new ConnectorBusy(1))`, which infers `E` as `ConnectorBusy`. Both give CS0029. `Unit` completes the picture: a `readonly record struct` with one value, printed as `()`, so `Result<Unit, E>` is an operation with nothing to return, and `Result.Ok()` produces it.
+The bare case and `Result.Fail(new ConnectorBusy(1))`, which infers `E` as `ConnectorBusy`, both give CS0029. `Unit` has one value, so `Result<Unit, E>`, made by `Result.Ok()`, is an operation with nothing to return.
 
 > **Version note:** on the .NET 11 compiler (SDK 11.0.100), an explicit type argument for a method in a generic extension block must name the block's type parameters as well. `r.Map<string>(x => x.ToString())` fails with CS1061, while `r.Map<int, string, string>(...)` and the inferred `r.Map(x => x.ToString())` compile. The sample always lets the compiler infer.
-
-The tag also adds `tests/Directory.Build.props`, which makes every project under `tests/` an xUnit v3 executable with Shouldly, as `learn/Directory.Build.props` does for learning projects.
 
 > **Try it**
 >
@@ -461,9 +543,7 @@ The tag also adds `tests/Directory.Build.props`, which makes every project under
 
 ## 3.6 Static abstract members and generic math
 
-Chapter 6 adds a dozen value objects, from `Energy` to `TokenUid`, each with the same two doors: a `TryCreate` that returns a `Result` for outside input, and a `Create` that throws for constants and test data, where an invalid value is a bug. Generic code needs them too: a serializer converter must turn a raw `decimal` back into whichever value object a property holds.
-
-An ordinary interface cannot require a static method. Static abstract members (C# 11) can, and a static virtual member can also supply a default body. Tag `ch03-s06` writes the contract once:
+Every value object needs the same two factories: a `TryCreate` that returns a `Result` for outside input, and a `Create` that throws, for constants and test data. A static abstract member (C# 11) lets an interface require a static method; a static virtual member also supplies a default body:
 
 ```csharp
 // File: src/Ohmline.SharedKernel/IValueObject.cs @ ch03-s06
@@ -487,9 +567,9 @@ public interface IValueObject<TSelf, TValue>
 }
 ```
 
-The self-referencing constraint lets the interface name the implementing type. `ValidationError` is a placeholder record with a `Message`; section 6.2 replaces it with a union. A test-only `StateOfCharge` (0 to 100 %) implements the contract with a private constructor and a `TryCreate`.
+The self-referencing constraint lets the interface name the implementing type. `ValidationError` is a placeholder record until section 6.2. The tests implement the contract with `StateOfCharge` (0 to 100 %).
 
-One surprise is pinned by a compile-error demo: `StateOfCharge.Create(80)` does not compile, because the default body of `Create` is not a member of the implementing type. The CS1929 message misleads, suggesting an unrelated `FileSystemAclExtensions.Create`. A static virtual member is reached through a type parameter constrained to the interface:
+`StateOfCharge.Create(80)` does not compile (CS1929, with a misleading message), because the default body of `Create` is not a member of the implementing type. Reach a static virtual member through a type parameter constrained to the interface:
 
 ```csharp
 // File: tests/Ohmline.SharedKernel.Tests/ValueObjectTests.cs @ ch03-s06
@@ -499,7 +579,7 @@ private static TSelf Create<TSelf, TValue>(TValue value)
 
 ### Generic math for quantities
 
-.NET 7 used the same mechanism to describe arithmetic, with `IAdditionOperators`, `IAdditiveIdentity`, `IComparisonOperators` and their relatives in `System.Numerics`. A quantity that implements them works with algorithms written once for any number. `Kilowatts` gains three:
+`System.Numerics` (.NET 7) describes arithmetic with the same mechanism. A quantity that implements its interfaces works with algorithms written once for any number:
 
 ```diff
 # git diff ch03-s05 ch03-s06 -- learn/Ch03.LanguageLab.Tests/Kilowatts.cs
@@ -540,7 +620,7 @@ private static TSelf Create<TSelf, TValue>(TValue value)
  }
 ```
 
-`IComparisonOperators` also requires `==` and `!=`, which the record struct already generates. `GenericMath.Sum<T>` starts at `T.AdditiveIdentity`; `GenericMath.Clamp<T>` uses only `<` and `>`. The tests sum allocations of 38, 38 and 22 kW to 98 kW, sum `decimal`s and `int`s with the same method, and clamp a request into a connector's 5 to 50 kW: 2 kW becomes 5, 80 kW becomes 50. `Kilowatts` plus `Kilowatts` giving `Kilowatts` is Evans's [*Closure of Operations*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (*Domain-Driven Design*, ch. 10 "Supple Design"; *Domain-Driven Design Reference*, p. 24); section 6.1 extends it across dimensions, where power times time is energy.
+`IComparisonOperators` also requires `==` and `!=`, which the record struct already generates. `GenericMath.Sum<T>`, which starts at `T.AdditiveIdentity`, sums `Kilowatts`, `decimal`s and `int`s; `GenericMath.Clamp<T>` uses only `<` and `>`. `Kilowatts` plus `Kilowatts` giving `Kilowatts` is Evans's [*Closure of Operations*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (*Domain-Driven Design*, ch. 10 "Supple Design"; *Domain-Driven Design Reference*, p. 24).
 
 > **Try it**
 >
@@ -553,9 +633,107 @@ private static TSelf Create<TSelf, TValue>(TValue value)
 >
 > The diff shows `8 files changed, 191 insertions(+)`. The run reports `total: 96`, `failed: 0`: 5 new tests in `ValueObjectTests` and 7 in `GenericMathTests`.
 
+::: story
+
+## The story: Fifteen minutes
+
+Kevin spent what was left of that week writing down what he believed about the language, one belief to a test, in a new project beside the old ones in `learn`. His second belief was wrong. He copied a perfectly good power value with `with { Value = -5m }`, and the copy came back holding minus five, having gone nowhere near the check he had written to stop it. He ran it twice before he told me. By then the margin of Rachel's shift sheet was a type, `ConnectorStatus`, with her three cases in it under the prototype's names.
+
+On Friday I came back from lunch and found him sitting very still. A test was running on one screen. His phone was propped against the other, showing a stopwatch.
+
+"Is it stuck?"
+
+"It's waiting. A hold runs out after fifteen minutes. I'm testing that it does."
+
+"So the test takes..."
+
+"Fifteen minutes. Then I change a line and run it again."
+
+I watched the stopwatch with him for a few seconds. It is hard not to. "Who said fifteen?"
+
+"I did. I needed a number."
+
+So nobody at the depot had been asked about that either. I added it to the things I had to ask Rachel, and fixed the part I could reach from where I stood, which was the waiting. I handed the code a clock that a test can set. Kevin moved it on 14 minutes, and the hold had not run out. He moved it one minute more, and it had. Both answers were back before he could lift his hand from the keys. He reached over and stopped the stopwatch at 14:31.
+
+"I was nearly there," he said, and canceled the run. He had been sitting like that since before I went to lunch. I didn't ask how many times.
+
+By half past three we had 121 tests and none failing, and I had begun to think about my weekend. I had been right about the type on Wednesday, and I wanted to finish the week the same way. "That's it, then. Unions for the status, the errors, every command. ADR 0003 gets one sentence and we're gone by five."
+
+"ADR 0003 is a question, and it's mine. Does a thing arrive as what I sent? Nothing in those tests has been sent anywhere."
+
+He turned on the setting that pushes every message through the serializer, as though each one had crossed a network, and told a small actor that a connector was occupied by `session-a`. Then he asked the actor what it had been told.
+
+The status came back empty. No session, no case. No error either.
+
+"The board would paint that green," I said.
+
+"It left as occupied and arrived as nothing. And no exception."
+
+Two days after the bus, I had been about to write a second way of doing that into a decision record and go home. I looked at the clock over the door and let five o'clock go.
+
+"You were right not to take my word for it."
+
+"I didn't take mine either."
+
+He said it to the screen and went on typing. I fetched my chair and brought it round to his side of the desk.
+
+Sixteen tests later we had the answer, and it ran to more than a sentence. A union for a value that stays inside the process. A closed record for anything that gets sent.
+
+Linda looked in a little before five, read the ADR standing up, and asked what we had.
+
+"137 tests," Kevin said. "Last Friday it was 46."
+
+I pointed out the one small project that sat outside `learn`, the first code either of us had written that was meant to stay. I wanted her to like it.
+
+"So you have tools. And a runtime, from last week. Whose words are in them?"
+
+I opened the status type to show her and ended up reading it myself, top to bottom, with her question in my head. `Available`, `Occupied` and `Faulted` had come over from the prototype, which made them Kevin's. Rachel says "free". `"Reserved"` was mine, and Rachel says "held". Fifteen minutes was Kevin, needing a number.
+
+"Ours," I said.
+
+Linda didn't say whether that was a good answer or a bad one. "Where do the people who would know talk to each other?"
+
+"The operations call. Mondays at 09:00. Paula runs it from a list."
+
+"Could I listen?"
+
+"You'd have to ask Paula. It's her call."
+
+"Then I'll ask Paula."
+
+On Sunday at six the phone rang, as it does.
+
+"It's your dad."
+
+I gave him the week, or a version of it. A bus had gone out late on Wednesday on account of a label in the software. A connector that was being kept for the bus had shown up as free, and a van took it. The woman who runs the early shift had phoned to tell us. Told that way it had nobody's name in it.
+
+"Anybody hurt."
+
+"No. It left twenty minutes late, on a third of a battery."
+
+"It make its run on that."
+
+I didn't know. It had not crossed my mind to ask anybody. "I think so."
+
+The phone cord slapped the wall at his end, which is him sitting down. "What'd the woman at the depot do."
+
+"She put out a traffic cone."
+
+Nothing came down the line. The last of the sun was on the neighbor's carport. I moved the pens around in the insulator on the sill, one at a time, and kept my mouth shut, which with my father takes some effort.
+
+"I'd like her," he said.
+
+I didn't tell him whose label it was. Then there was a click and my mother was on the bedroom extension, wanting to know whether I'd be home for Thanksgiving, because she was ordering the bird that week and it made a difference to the size.
+
+"Yes," I said.
+
+"I'll let you two talk," she said, and the line stayed open.
+
+:::
+
 ## 3.7 Extension members and extension indexers
 
-`new Kilowatts(22m)` buries the number in ceremony. Power times a duration is energy, but neither `Kilowatts` nor `TimeSpan` should know about the other. And the question asked of a meter history, "what did the register say at 07:53?", deserves an index. Extension methods could only add instance methods; C# 14's *extension blocks* add properties, static members and operators, and C# 15 adds indexers:
+Extension methods could only add instance methods. C# 14's *extension blocks* also add properties, static members and operators, and C# 15 adds indexers:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/ChargingExtensions.cs @ ch03-s07
@@ -592,9 +770,9 @@ public static class ChargingExtensions
 }
 ```
 
-The first block names its receiver, so its members are instance members: `22m.kW` is a `Kilowatts`, and `(-1m).kW` still throws, because it goes through the constructor and the guard. The second block names only a type, so its members are static: `Kilowatts.FromWatts(7_400m)` reads as if `Kilowatts` had declared it, and the operator makes `38m.kW * TimeSpan.FromMinutes(30)` equal to 19 kWh. Ticks keep the arithmetic exact in `decimal`. The third block is the C# 15 indexer. On the same history, `history[1]` is the built-in `int` indexer and `history[PluggedInAt.AddSeconds(90)]` is the extension, which returns the sample from minute one, or `null` before the first sample.
+The first block names its receiver, so its members are instance members; `(-1m).kW` still throws, because it goes through the guard. The second names only a type, so its members are static: you call `Kilowatts.FromWatts(7_400m)`, and `38m.kW * TimeSpan.FromMinutes(30)` is 19 kWh. Ticks keep the arithmetic exact in `decimal`. The third is the indexer: `history[1]` is still the built-in `int` one, and `history[PluggedInAt.AddSeconds(90)]` is the extension, which returns the last sample taken by then, or `null` before the first.
 
-The closing comment is a preview, not code: `ChargerProtocol` does not exist yet. An `IActorRef` accepts any `object`, and section 3.9 shows what goes wrong when that object is a union; section 10.2 builds the real `Send`. The cost of extension members is discoverability: a reader who sees `power * duration` has to find the class that declared the operator, so the sample keeps them next to the types they serve.
+Extension members cost discoverability: a reader of `power * duration` has to find the class that declared the operator, so keep them next to the types they serve.
 
 > **Try it**
 >
@@ -609,7 +787,7 @@ The closing comment is a preview, not code: `ChargerProtocol` does not exist yet
 
 ## 3.8 Patterns that read like rules; time and identity
 
-Domain experts state rules as shapes and thresholds: "if the last reading is lower than the one before it, the meter went backwards"; "an idle fee applies when the car is plugged in, draws no power, and has been idle for more than fifteen minutes". Patterns keep those shapes. List patterns (C# 11) match a sequence by its elements:
+List patterns (C# 11) match a sequence by its elements:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/PatternTests.cs @ ch03-s08
@@ -626,11 +804,11 @@ private static bool IdleFeeApplies(ChargingSnapshot snapshot) =>
     snapshot is { PluggedIn: true, Power.Value: 0m, IdleFor.TotalMinutes: > 15 };
 ```
 
-`Classify` is exhaustive without a discard. The guarded arm does not count toward exhaustiveness, but the last arm covers every history of two or more readings. `IdleFeeApplies` uses extended property patterns, and a theory pins the boundary: 16 idle minutes charge a fee, exactly 15 do not. Section 6.5 uses list patterns on real meter readings, and section 8.4 sets pattern-based rules beside classic specification objects.
+`Classify` needs no discard: the guarded arm does not count toward exhaustiveness, but the last arm covers two or more readings. `IdleFeeApplies` uses extended property patterns; exactly 15 idle minutes are free.
 
-Relational patterns are checked too. `Describe(Kilowatts power)` switches on `power.Value` with arms for `0m`, `> 0m and < 22m`, `>= 22m and < 150m` and `>= 150m`. The compiler does not know about the `init` guard, so those arms leave negative decimals uncovered and the switch is not exhaustive. The sample adds a `< 0m` arm that throws `UnreachableException`, which states the assumption instead of hiding it in a discard.
+The compiler cannot see the `init` guard, so a switch on `power.Value` needs a `< 0m` arm. Throw `UnreachableException` there; a discard would hide the assumption.
 
-Two smaller C# 15 features complete the set. A *labeled break* leaves nested loops at once; `FindFirstFault` scans each charge point's connectors and stops the whole search at the first fault:
+C# 15's *labeled break* leaves nested loops at once, here at the first faulted connector:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/PatternTests.cs @ ch03-s08
@@ -649,11 +827,11 @@ foreach (var (chargePointId, connectors) in site)
 }
 ```
 
-The test finds the fault at `OHM-SLC-0042/1` after inspecting 3 connectors, so a second fault at `OHM-SLC-0043` is never reached. Section 7.8's allocator uses the same construct. *Collection expression arguments* pass constructor arguments with `with(...)`: `HashSet<string> tokens = [with(StringComparer.OrdinalIgnoreCase), "04A1B2C3", "04a1b2c3"];` holds one token UID, and `[with(capacity: 60), ...]` presizes a list for an hour of minute samples.
+C# 15's *collection expression arguments* pass constructor arguments: `HashSet<string> tokens = [with(StringComparer.OrdinalIgnoreCase), "04A1B2C3", "04a1b2c3"];` holds one token UID.
 
 ### Time and identity
 
-A reservation expires after 15 minutes. Code that reads `DateTime.UtcNow` to decide that can be tested only by waiting. [`TimeProvider`](https://learn.microsoft.com/en-us/dotnet/standard/datetime/timeprovider-overview) (.NET 8) is the abstraction for the clock, timers and delays, and `FakeTimeProvider` from `Microsoft.Extensions.TimeProvider.Testing` moves only when a test advances it:
+Code that reads `DateTime.UtcNow` can be tested only by waiting. [`TimeProvider`](https://learn.microsoft.com/en-us/dotnet/standard/datetime/timeprovider-overview) (.NET 8) abstracts the clock, timers and delays; `FakeTimeProvider`, its test double, moves, fires timers and completes a `Task.Delay` only when a test advances it. `ReservationTimer` accepts either:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/ReservationTimer.cs @ ch03-s08
@@ -666,9 +844,9 @@ public sealed class ReservationTimer(TimeProvider clock, TimeSpan holdFor)
 }
 ```
 
-`TimeTests` starts the fake at 2026-11-04 07:52 UTC, advances 14 minutes (not expired), then one more (expired). The same fake fires a one-minute timer three times when advanced three minutes, and completes a 15-minute `Task.Delay` without waiting. `ReservationTimer` is a learning type: from section 7.4, deciders receive the time as data in a `DecisionContext`, and only the shell asks `TimeProvider`.
+From section 7.4, deciders receive the time as data; only the shell asks `TimeProvider`.
 
-Identifiers come from the clock too. A version 7 GUID ([RFC 9562, section 5.7](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7)) starts with a 48-bit Unix timestamp in milliseconds, so new ids sort roughly in creation order, which suits journals and database indexes. [`Guid.CreateVersion7`](https://learn.microsoft.com/en-us/dotnet/api/system.guid.createversion7) (.NET 9) accepts the timestamp, and the shared kernel's first identity type makes the clock mandatory:
+A version 7 GUID ([RFC 9562, section 5.7](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7)) starts with a 48-bit Unix millisecond timestamp, so ids sort roughly in creation order, which suits journals and database indexes. [`Guid.CreateVersion7`](https://learn.microsoft.com/en-us/dotnet/api/system.guid.createversion7) (.NET 9) accepts the timestamp; the shared kernel makes the clock mandatory:
 
 ```csharp
 // File: src/Ohmline.SharedKernel/Identity/GuidV7.cs @ ch03-s08
@@ -678,7 +856,7 @@ public static class GuidV7
 }
 ```
 
-`GuidV7Tests` reads the first 12 hex digits back as the fake clock's milliseconds, shows two ids from one instant still differ, and shows ids 1 ms apart sort in order. Within one millisecond the tail is random, so order is *not* guaranteed there, and neither the tests nor your code may assume it. Section 6.4 wraps these GUIDs in `SessionId` and `JourneyId`.
+Ids from one millisecond differ, but *never* assume their order.
 
 > **Try it**
 >
@@ -693,15 +871,15 @@ public static class GuidV7
 
 ## 3.9 Serialization reality check: unions and closed records on the wire and in the mailbox
 
-Ohmline's values will not stay in one process: commands cross a cluster, events stay in a journal for years, and integration events go out as JSON. Before section 10.3 writes a serializer, tag `ch03-s09` tests what System.Text.Json and Akka.NET 1.5.76 do with the two constructs.
+Tag `ch03-s09` tests what System.Text.Json and Akka.NET 1.5.76 do with unions and closed records.
 
 ### System.Text.Json
 
-System.Text.Json in .NET 11 writes a union as its bare case, with no discriminator. `JsonSerializer.Serialize<ConnectorStatus>(new Occupied("session-a"))` produces `{"SessionId":"session-a"}`. Reading it back throws a `JsonException`, because all three cases are JSON objects: "JSON value type 'Object' is ambiguous for union type 'Ch03.LanguageLab.Tests.ConnectorStatus' because multiple case types can use this value type."
+System.Text.Json in .NET 11 writes a union as its bare case, with no discriminator: a `ConnectorStatus` holding `Occupied` becomes `{"SessionId":"session-a"}`. Reading that back throws a `JsonException`, because all three cases are JSON objects and nothing says which one this is.
 
-A union whose cases are different kinds of JSON token round-trips: `ConfigurationValue(int, bool, string)` reads `60`, `true` and `"Voltaro"` back as the right case. For object cases, `[JsonUnion(TypeClassifier = typeof(JsonUnionTypeStructuralClassifier))]` picks the case from property names. It works for `StartBlocker(Occupied, Faulted)`, where each case has a property the other lacks, and `{}` then fails to read. It does not work for `ConnectorStatus`: `Available` has no properties, so the classifier can never pick it, and it refuses the whole union with `NotSupportedException` at first use, even for writing. The source generator agrees in advance: a `[JsonSerializable(typeof(ConnectorStatus))]` context reports SYSLIB1227, "case types 'Available', 'Occupied', 'Faulted' all serialize as JSON value type 'Object'". Unions are not a wire format.
+Only cases that are different kinds of JSON token, as in `ConfigurationValue(int, bool, string)`, round-trip unaided. For object cases, `[JsonUnion(TypeClassifier = typeof(JsonUnionTypeStructuralClassifier))]` picks the case by property names, so each needs one the others lack. `Available` has none, so `ConnectorStatus` throws `NotSupportedException` at first use, even for writing; the source generator reports SYSLIB1227 at build time. Unions are not a wire format.
 
-Closed records are, with one setting. Without it, the serializer writes only the declared type's members:
+Closed records are, with one setting. Without it, leaf members are dropped:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/SerializationRealityTests.cs @ ch03-s09
@@ -714,7 +892,7 @@ json.ShouldBe("""{"ChargePointId":"OHM-SLC-0042"}""");
 
 > **Warning:** the session id is gone, and nothing failed. A closed record serialized through its base type without polymorphism loses every leaf field. Turn on `InferClosedTypePolymorphism` in the `JsonSerializerOptions` or on the base type, or list `[JsonDerivedType]`s.
 
-With `InferClosedTypePolymorphism = true`, a `SetChargingProfile` two closed levels down is written as `{"$type":"SetChargingProfile","LimitKw":32,"ConnectorNumber":1,"ChargePointId":"OHM-SLC-0042"}` and reads back equal. The discriminator is the type name, so renaming the record breaks every document already stored. Explicit discriminators fix that:
+Inferred polymorphism round-trips even a leaf two closed levels down, but its discriminator, `$type`, is the type name, so renaming the record breaks every stored document. Explicit discriminators, chosen once and kept forever, fix that:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/TariffEvent.cs @ ch03-s09
@@ -726,11 +904,11 @@ public closed record TariffEvent(string TariffId);
 public sealed record TariffPublished(string TariffId, decimal PricePerKwh) : TariffEvent(TariffId);
 ```
 
-`TariffPublished("peak", 0.42m)` becomes `{"$event":"tariffs.tariff-published.v1","PricePerKwh":0.42,"TariffId":"peak"}`, a name chosen once and kept forever. Section 10.3 applies the same idea through a manifest registry, so the domain types carry no attributes.
+Section 10.3 uses a manifest registry instead, so the domain types carry no attributes.
 
 ### The Akka.NET mailbox
 
-`Tell` takes an `object`, and Akka.NET picks a `Receive<T>` handler by its runtime type; no union conversion happens in either direction. `HandlerReportingActor` replies with the name of the handler that matched:
+Akka.NET picks a `Receive<T>` handler by the message's runtime type, with no union conversion:
 
 ```csharp
 // File: learn/Ch03.LanguageLab.Tests/HandlerReportingActor.cs @ ch03-s09
@@ -744,9 +922,9 @@ public HandlerReportingActor()
 }
 ```
 
-Telling a `ConnectorStatus` variable boxes the union struct, so the first handler does not match and the answer is `Receive<ConnectorStatus>: occupied by session-a`. Telling `status.Value!` sends the `Occupied` record, which reaches `Receive<Occupied>`. By the same rule, a bare `Occupied` told to an actor that registered only `Receive<ConnectorStatus>` goes unhandled, because a boxed `Occupied` is not a `ConnectorStatus`. A closed-record leaf such as `RemoteStop` is a `ChargerCommand`, so the base handler receives it with no ceremony.
+`Tell` takes an `object`, so telling a `ConnectorStatus` variable boxes the union struct, and only `Receive<ConnectorStatus>` matches. Telling `status.Value!`, an `Occupied`, reaches only `Receive<Occupied>`, and goes unhandled without it. A closed leaf such as `RemoteStop` reaches its base's handler, `Receive<ChargerCommand>`.
 
-Serialization is where the union breaks. `Sys.Serialization.FindSerializerFor(status)` returns Akka.NET 1.5's default `NewtonSoftJsonSerializer`. The bytes it writes contain `"SessionId":"session-a"`, but `FromBinary` returns a `ConnectorStatus` whose `Value` is `null`, without an exception. A closed record round-trips. The last test shows what this means for a running actor by creating a second actor system with `akka.actor.serialize-messages = on`, which sends every message through its serializer as if it crossed the network:
+Akka.NET 1.5's default `NewtonSoftJsonSerializer` round-trips a closed record but reads a union back with a `null` `Value` and no exception. With `akka.actor.serialize-messages = on`, every message is serialized as if it crossed the network:
 
 ```mermaid
 sequenceDiagram
@@ -760,11 +938,11 @@ sequenceDiagram
     Act-->>Test: reply ending in "empty"
 ```
 
-The actor answers `Receive<ConnectorStatus>: empty`, and only because of its `null` arm; without it, the switch would throw inside the actor. This is section 3.3's `default` trap arriving through the mailbox, and it is why every actor test in the sample runs with `serialize-messages` on (section 10.4): otherwise the first cluster deployment finds the bug.
+Without its `null` arm, the actor's switch would throw. Run every actor test with this setting (section 10.4), or the first cluster deployment finds the bug.
 
 > **Anti-pattern: persisting or telling a union wrapper.** A union told, asked, replied with or persisted arrives in the wrong handler, or empty after serialization. Send `.Value`, a closed-record case, through a typed `Send` (section 10.2). Branch `wrong/ch10-s02-union-on-the-wire` shows the reply version of the failure.
 
-The tag also adds `docs/house-style.md`, which collects this chapter's rules, each naming the test that pins it down. Its serialization section opens with the rule the rest of the book depends on:
+`docs/house-style.md` collects this chapter's rules, each naming its test, including:
 
 *File: docs/house-style.md @ ch03-s09*
 
@@ -806,14 +984,3 @@ Value Objects (smart constructors, unions); Invariants; Supple design: Closure o
 3. **Extend.** Starting from `ch03-s05`, add `MapError<ENext>(Func<E, ENext> map)` to the extension block in `Result.cs`. Write a test in `ResultTests` that turns the `string` error of `ParseConnectorNumber("two")` into a `StartError` and one that shows a success passes through untouched.
 4. **Break it.** At `ch03-s03`, add `public sealed record Reserved(string TokenUid);` and list it as a fourth case of `ConnectorStatus`. Build, and expect `error CS8509` at both switches in `UnionTests`, each naming the pattern `Ch03.LanguageLab.Tests.Reserved` as not covered. This is the depot board's bug, caught before it ships.
 5. **Break it.** At `ch03-s09`, remove the `[JsonPolymorphic(InferClosedTypePolymorphism = true)]` attribute from `ConnectorEvent`. Expect `Given_inferred_polymorphism_on_the_type_when_written_then_the_type_name_is_used` to fail at its `ShouldStartWith` assertion, because the JSON no longer starts with a `$type` and the token UID has vanished from it.
-
-## Further reading
-
-- Microsoft, [*What's new in C# 15*](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15) (2026). The official list of the features this chapter tests.
-- Microsoft, [*Union types (C# reference)*](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union) (2026). Declaration, conversions and pattern rules.
-- .NET team, [*Unions* feature specification](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/proposals/csharp-15.0/unions) (2026). The lowering and the exact conversion and pattern rules; the [*Closed hierarchies* specification](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/proposals/csharp-15.0/closed-hierarchies) sits beside it.
-- Microsoft, [*Serialize union types with System.Text.Json*](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/union-types) (2026). Type classifiers and their limits.
-- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018), chapters "Understanding Types", "Integrity and Consistency in the Domain" and "Implementation: Working with Errors". Choice types, constrained types and errors as values, the ideas C# 15 makes idiomatic.
-- Eric Evans, [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015), "Value Objects" (p. 12) and "Closure of Operations" (p. 24). Value objects and Closure of Operations in Evans's own words.
-- Kent Beck, [*Test-Driven Development: By Example*](https://www.informit.com/store/test-driven-development-by-example-9780321146533) (Addison-Wesley, 2002), ch. 26 "Red Bar Patterns", pp. 136–137. The Learning Test pattern.
-- Andrew Lock, [*The pain of serializing unions and closed class hierarchies with System.Text.Json*](https://andrewlock.net/exploring-the-dotnet-11-preview-7-the-pain-of-serializing-unions-and-closed-class-hierarchies-with-system-text-json/) (2026). Preview-era problems to compare with the released .NET 11.

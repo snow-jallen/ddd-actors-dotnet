@@ -1,11 +1,5 @@
 # Interlude C. MVVM, Binding and Navigation
 
-Your team has a rule to add to the driver prototype. Ohmline will not hold more than USD 150 on a driver's card, and a hold under USD 5 costs more in card fees than it is worth, so the spend cap on *Start charging* must lie between the two. The change is three lines in the page's click handler. Checking it takes longer. Someone boots the emulator, deploys the app, opens *Find a charger*, taps a charge point at the bus depot, types `4.99` and taps the button. Then `151`, then `forty`, then an empty box. A quarter of an hour later the rule works, and nothing will tell you when someone breaks it next month.
-
-The same afternoon a classmate notices that the page sends an empty connector id to the server when nobody picked a connector. The fix is one more `if`, and one more round on the emulator.
-
-Both problems have one cause. In the code-behind pages from Interlude A, a screen's rules, its state and its controls live in one class, and only a running app can create that class. This interlude moves the rules and the state into **view models**, plain C# classes in a core library like the one in section 19.4. The pages bind to them, and a test project checks them in about a second.
-
 > **In this interlude you will:**
 >
 > - move the *Start charging* rules out of a click handler into a view model that a plain `net11.0` test can create;
@@ -23,15 +17,73 @@ Both problems have one cause. In the code-behind pages from Interlude A, a scree
 >
 > The core and its tests need only the .NET 11 SDK. The head needs the `maui-android` workload, an Android SDK and a JDK (section A.1).
 
+::: story
+
+## The story: Forty
+
+On the Thursday of that week, the day before Janet said seven weeks, I had as good as promised to be in the Mobile team's corner, and I wasn't. Nicole had asked me for an hour early in the week, and I said yes. A day later she asked again, and I said yes again. Both hours went to the Sessions room, where Kevin and I were arguing about a hyphen. It was an important hyphen. It was going to be written down with the data and never changed, and I would have explained that to Nicole if I had gone over there to explain anything. Two yeses, and no hour. I assume both went inside the cover of her notebook, under the one from September.
+
+So this is Sam's account. Sam gave it to me the next morning at the support desk, between calls and without one adjective, and I have had to supply the places where I ought to have been.
+
+It began with an email from Paula, four sentences long. Ohmline will not hold more than USD 150 on a driver's card. A hold under USD 5 costs more in card fees than it is worth. The spend cap on "Start charging" lies between the two. Please do not round.
+
+In the driver prototype that came to three lines in the page's click handler, and Nicole had them written before Sam had finished adjusting the chair. The chair went with the one desk in that corner that had an emulator on it, and Sam was on loan for the day to sit in it.
+
+Checking the three lines was the long part. The emulator had to boot, which Sam says is about a kettle's worth of time, and Nicole spent it watching her three lines as if one of them might move. The app had to be put onto it. Then Sam worked down the sticky note on the edge of the monitor: open "Find a charger", tap a charge point at the bus depot, type `4.99`, tap the button. The page said "Enter a spend cap from 5 to 150 USD". Then `151`. The third line of the note said "not a number", and Sam typed `forty`.
+
+"I meant any letters," Nicole said.
+
+"It's what they say on the phone. Nobody has ever said four zero to me."
+
+Last came an empty box. That made a quarter of an hour, and the rule worked.
+
+Doug came by that afternoon to take a look at the thing. He typed 40, left the connector box empty, and tapped.
+
+"Which one have I started?"
+
+Nicole had to read her own handler to tell him. The page would have sent the server an empty connector id. So it was one more `if`, a fifth line on the sticky note, and another round for Sam, emulator and all.
+
+Kevin stopped on his way past. He had heard Nicole say "driver prototype".
+
+"Another prototype." Sam says there was no expression on him at all. "Who notices when somebody breaks that next month? A test?"
+
+"A test can't make the page. And the rule is inside the page."
+
+"When do drivers get it?"
+
+"The trial is the first week of April."
+
+Kevin worked it out where he stood. "Twenty-five weeks of people changing that handler. A quarter of an hour of Sam each time."
+
+"I haven't agreed to that," Sam said.
+
+Sam gave me that line twice, in case I should ever be in a position to pass it on.
+
+I stopped Sam there and asked whether Nicole had said anything about me. I had spent the walk over working out what I would say to her, and most of it was about the hyphen. I am not sure what I wanted to hear. That she had been angry, I think. I'd have known what to do with angry. Sam took longer over that than over anything else I asked.
+
+"She didn't ask a third time."
+
+What she did, she did without me. She told Kevin she would move the rules out of the page, to somewhere a test could reach them without booting anything. It meant more files and nothing new to show the dispatcher, and she said so herself before he could.
+
+"And is a phone where Paula's limits belong?" Kevin asked.
+
+"When there's a second place to put them, I'll have an opinion."
+
+Sam says she looked across at the desk facing hers as she said it. The chair there was pushed in. It was where the API used to sit.
+
+:::
+
+## C.1 Code-behind and why it does not scale
+
+The sample has three projects:
+
 | Project | Target | Holds |
 |---|---|---|
 | `IntC.DriverMvvm.Core` | `net11.0` | `NearbyCharger`, two view models, the ports `IChargingApi` and `INavigator` |
 | `IntC.DriverMvvm.Core.Tests` | `net11.0` | xUnit v3 and Shouldly tests with two fakes |
 | `IntC.DriverMvvm.App` | `net11.0-android` | Pages, `AppShell`, `MauiProgram`, two adapters |
 
-## C.1 Code-behind and why it does not scale
-
-The head keeps one code-behind page, `Before/CodeBehindPage`, that no route opens. It is *Start charging* as Interlude A left it, with the spend-cap rule added in the obvious place:
+`Before/CodeBehindPage`, which the app never opens, is Interlude A's *Start charging* plus a spend cap of USD 5 to 150:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.App/Before/CodeBehindPage.xaml.cs @ int-c
@@ -60,15 +112,15 @@ private async void OnStartClicked(object? sender, EventArgs e)
 }
 ```
 
-The handler reads controls, applies a business rule, calls the server, and manages the button and the message. Together these cause three problems.
+Keeping everything in one class causes three problems:
 
-**The rule cannot be tested.** To run `OnStartClicked`, a test must create the page, and a page needs MAUI's runtime, which runs only in an app. A plain `net11.0` test project cannot even reference a head that targets `net11.0-android`.
+- **The rule cannot be tested.** The page needs MAUI's runtime, and a `net11.0` test project cannot reference a `net11.0-android` head.
+- **State lives in the controls,** not in an object.
+- **Every rule needs another handler.** Here an empty connector id still reaches the server.
 
-**The state lives in the controls.** The spend cap is `SpendCapEntry.Text`, and whether the button works is `StartButton.IsEnabled`. No object describes what the screen shows.
+Any exception but `HttpRequestException` escaping this `async void` handler crashes the app.
 
-**Every rule needs more wiring.** Enabling the button only for a valid cap means another handler on the entry's `TextChanged`, and the empty connector id slips through. An exception other than `HttpRequestException` escaping this `async void` handler crashes the app.
-
-**Model-View-ViewModel** (MVVM) splits a screen in three. The *model* is the data and the server behind it: `NearbyCharger` and `IChargingApi`. The *view* is the XAML page. The *view model* holds the screen's state as properties and its actions as commands, and knows no controls. **Data binding** connects view and view model: the page declares that an `Entry` shows `SpendCapText`, and the binding engine copies values between them. The view models go into the core, the split section 19.4 made for `Ohmline.Mobile`:
+**Model-View-ViewModel** (MVVM) separates the *model* (data and server), the *view* (the XAML page) and the **view model**, a plain C# class that holds the screen's state as properties and its actions as commands, and knows no controls. **Data binding** copies values between view and view model:
 
 ```mermaid
 flowchart LR
@@ -90,13 +142,11 @@ flowchart LR
     tests --> vm
 ```
 
-Arrows point from the code that depends to the code it depends on. The head's adapters implement ports the core declares, so tests reach the view model without MAUI. The cost is more files and one more indirection between a control and the code behind it, and a binding to the wrong name fails quietly unless the build checks it (section C.3).
+The head's adapters implement the core's ports (section 19.4), so tests need no MAUI. The cost is more files and indirection, and bindings that fail quietly on a wrong name unless the build checks them.
 
 ## C.2 Observable properties and commands
 
-A binding can only follow a value that announces its changes. In .NET the announcement is `INotifyPropertyChanged`: one event, `PropertyChanged`, carrying the name of the property that changed. Written by hand, each property needs a backing field, an equality check and a call that raises the event.
-
-CommunityToolkit.Mvvm 8.4.2 writes them for you. `ObservableObject` implements the interface, and **source generators**, compiler plugins that add code during the build, expand short declarations:
+A binding follows changes only if its object implements `INotifyPropertyChanged`, whose `PropertyChanged` event names the changed property. In CommunityToolkit.Mvvm 8.4.2, `ObservableObject` implements it and **source generators**, compiler plugins that add code during the build, write the setters:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core/Charging/StartChargingViewModel.cs @ int-c
@@ -119,13 +169,13 @@ public sealed partial class StartChargingViewModel(IChargingApi api) : Observabl
     public partial string SpendCapText { get; set; } = "40";
 ```
 
-Each `[ObservableProperty]` sits on a **partial property**: you declare it, and the generator writes its body. The generated setter returns if the value is unchanged. Otherwise it stores the value through the `field` keyword of section 3.2, calls `OnSpendCapTextChanged` and raises `PropertyChanged`.
+You declare each **partial property**; the generator writes its body. When the value changes, the setter stores it in `field` (section 3.2), calls `OnSpendCapTextChanged` and raises `PropertyChanged`.
 
 > **Version note:** CommunityToolkit.Mvvm 8.4 added partial properties, which need C# 13 or later. With `net11.0`'s default of C# 15 they build with no warnings under the sample's `TreatWarningsAsErrors`; with `LangVersion` 12 the same code fails with CS8703. The older field form, `[ObservableProperty] private string? _message;`, also built without warnings in a scratch project with the same settings, and the toolkit's documentation still shows it.
 
 ### Commands
 
-A button executes an `ICommand`, which has three members: `Execute`, `CanExecute` and the event `CanExecuteChanged`. The button disables itself while `CanExecute` returns false, and asks again whenever the event fires. `[RelayCommand]` generates the command from a method:
+A button runs its `ICommand`'s `Execute`, is disabled while `CanExecute` returns false, and asks again on `CanExecuteChanged`. `[RelayCommand]` generates the command from a method:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core/Charging/StartChargingViewModel.cs @ int-c
@@ -150,9 +200,9 @@ private async Task StartChargingAsync(CancellationToken cancellationToken)
 private bool CanStartCharging() => SelectedConnector is not null && ReadSpendCap() is not null;
 ```
 
-The generator drops `Async`, so the page binds to `StartChargingCommand`. The method returns a `Task`, so the command is an `IAsyncRelayCommand` that passes a `CancellationToken` through. Its `AllowConcurrentExecutions` option defaults to false, so `CanExecute` stays false while one execution is pending: a second tap cannot start a second request. `IsRunning` is true meanwhile, and the page binds a spinner to it.
+The generated `StartChargingCommand` drops `Async`. A `Task` method gives an `IAsyncRelayCommand` and can take a `CancellationToken`. While it runs, `IsRunning` is true and, because `AllowConcurrentExecutions` defaults to false, `CanExecute` is false, so a second tap sends nothing.
 
-`CanExecute` names the guard, but a command cannot know when the guard's answer might change. `[NotifyCanExecuteChangedFor]` makes the setters of `SelectedConnector` and `SpendCapText` raise the command's `CanExecuteChanged`, so the button asks again as the driver types. Both rules from the opening now sit in `CanStartCharging` and `ReadSpendCap`, and the view model never mentions a button.
+`ReadSpendCap` returns the amount when `SpendCapText` parses to a number from 5 to 150, both included, and null otherwise. A command cannot know when its guard's answer might change, so `[NotifyCanExecuteChangedFor]` makes the setters of `SelectedConnector` and `SpendCapText` raise `CanExecuteChanged`, and the button asks again as the driver types. The view model never mentions a button.
 
 > **Try it**
 >
@@ -166,7 +216,7 @@ The generator drops `Async`, so the page binds to `StartChargingCommand`. The me
 
 ## C.3 Bindings: one-way, two-way and compiled
 
-A binding connects a **target**, a bindable property of a control such as `Entry.Text`, to a **source**, a property of the object in the control's `BindingContext`. Controls inherit the page's `BindingContext`, so the page sets it once, in its constructor, to the view model that dependency injection hands it. Here is *Start charging*, with no `x:Name` and no event handler:
+A binding connects a **target**, a control's bindable property such as `Entry.Text`, to a **source**, a property of the control's `BindingContext`. Controls inherit the page's `BindingContext`, which its constructor sets to the injected view model:
 
 ```xaml
 <!-- File: learn/IntC.DriverMvvm/IntC.DriverMvvm.App/Pages/StartChargingPage.xaml @ int-c -->
@@ -195,15 +245,15 @@ A binding connects a **target**, a bindable property of a control such as `Entry
 </ContentPage>
 ```
 
-The page declares neither MAUI's default XML namespace nor `x:`. MAUI 11's implicit XAML namespaces supply both, as in the pages `dotnet new maui` creates.
+MAUI 11's implicit XAML namespaces supply the default namespace and `x:`.
 
-A binding's mode sets which way data flows. A `Label`'s `Text` is **one-way**: the target is updated whenever `PropertyChanged` names the source. `Entry.Text`, `Switch.IsToggled` and `Picker.SelectedItem` default to **two-way**: when the driver types, the binding writes the text back into `SpendCapText`, whose setter raises `CanExecuteChanged`. **One-time** bindings read the source only when the binding context changes, and **one-way-to-source** bindings only write back.
+A **one-way** binding, the default for `Label.Text`, updates the target on `PropertyChanged`. **Two-way**, the default for `Entry.Text`, `Switch.IsToggled` and `Picker.SelectedItem`, also writes input back. **One-time** reads the source only when the binding context changes; **one-way-to-source** only writes back.
 
 ### Compiled bindings
 
-Without type information, a binding path is a string that the engine looks up by reflection at run time. A wrong name leaves the control empty, with a message in the debug output that nobody reads on a phone. `x:DataType` tells the XAML compiler the binding context's type, so it resolves every path at build time and generates code that reads the property directly. Microsoft's documentation measures such bindings at about eight times faster to resolve.
+By default paths are looked up by reflection at run time, and a wrong name leaves the control empty with only a debug message. `x:DataType` names the context's type, so the build checks paths and generates direct reads, which Microsoft's documentation measures as about eight times faster to resolve.
 
-The head keeps a demonstration page, `Demos/MisspelledBindingPage.xaml`, compiled only on request. It binds an `Entry` to `SpendCap`, which `StartChargingViewModel` does not have:
+`Demos/MisspelledBindingPage.xaml`, compiled only on request, binds to a missing property:
 
 ```text
 $ dotnet build learn/IntC.DriverMvvm/IntC.DriverMvvm.App/IntC.DriverMvvm.App.csproj -f net11.0-android -p:DemoCompileErrors=true
@@ -213,7 +263,7 @@ $ dotnet build learn/IntC.DriverMvvm/IntC.DriverMvvm.App/IntC.DriverMvvm.App.csp
     1 Error(s)
 ```
 
-Read to the end: the binding "will use slower reflection-based binding at runtime". MAUIG2045 is a warning, and the sample's `TreatWarningsAsErrors` makes it an error. With `-p:TreatWarningsAsErrors=false` the build succeeds with `1 Warning(s)`, and the broken binding ships.
+MAUIG2045 is a warning; without the sample's `TreatWarningsAsErrors`, the broken binding ships.
 
 > **Version note:** Microsoft's compiled-bindings page says invalid binding expressions are reported as build errors, and lists warnings XC0022 to XC0025 for bindings that cannot be compiled. With MAUI 11.0.0 and its XAML source generator, the sample's builds report a misspelled path as warning MAUIG2045 instead. Keep warnings as errors in your own system's head.
 
@@ -232,7 +282,7 @@ Read to the end: the binding "will use slower reflection-based binding at runtim
 
 ## C.4 Collections and templates
 
-*Find a charger* shows a list that changes: the first load fills it, and the *Only show free connectors* switch hides charge points whose connectors are all in use. `PropertyChanged` fires when a property is assigned a new list, not when items are added to the list it holds. `ObservableCollection<T>` raises a second event, `CollectionChanged`, for every `Add`, `Remove` and `Clear`, and a list control updates only the rows that changed. So the view model keeps one collection for its whole life and refills it in place:
+Assigning a property a new list raises `PropertyChanged`; adding to the list does not. `ObservableCollection<T>` raises `CollectionChanged` for every `Add`, `Remove` and `Clear`, and a list control updates only the changed rows, so *Find a charger* refills one collection in place:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core/Chargers/FindChargerViewModel.cs @ int-c
@@ -256,9 +306,9 @@ private void Show()
 }
 ```
 
-The generated setter calls the partial method `OnOnlyAvailableChanged`, so toggling the switch refilters. `Clear` and one `Add` per item raise one event each, which costs nothing for a dozen charge points; for hundreds, assign a new collection and raise `PropertyChanged` once. Collection changes belong on the UI thread. In the app a command starts there and each `await` resumes there, as long as no view model adds `ConfigureAwait(false)`.
+The generated setter calls `OnOnlyAvailableChanged`, so toggling the page's switch refilters the list. For hundreds of items, assign a new collection: one event instead of one per `Add`. Change collections on the UI thread, where a command starts and each `await` resumes unless a view model adds `ConfigureAwait(false)`.
 
-`CollectionView` draws each item with a `DataTemplate`, whose binding context is the item, so the template declares its own `x:DataType`:
+`CollectionView` draws each item with a `DataTemplate`, whose binding context is the item:
 
 ```xaml
 <!-- File: learn/IntC.DriverMvvm/IntC.DriverMvvm.App/Pages/FindChargerPage.xaml @ int-c -->
@@ -283,15 +333,15 @@ The generated setter calls the partial method `OnOnlyAvailableChanged`, so toggl
 </CollectionView>
 ```
 
-Without its `x:DataType`, the template would inherit the page's type, `FindChargerViewModel`, and resolve its paths against the wrong class. Removing it gives four MAUIG2045 warnings, one per label, such as `Property "ChargePointId" not found on "global::IntC.DriverMvvm.Core.Chargers.FindChargerViewModel"`. The labels bind to computed properties of the `NearbyCharger` record, such as `AvailabilityText` (`1 of 2 connectors available`); a value converter in the head would do the same job where no test reaches it.
+Without its own `x:DataType`, the template inherits the page's, and its four labels raise MAUIG2045. `AvailabilityText` is computed in `NearbyCharger`, not in a value converter (a class in the head that transforms a bound value), because no test reaches the head.
 
-The *Choose* button needs the page's view model, not the row's item, so its `RelativeSource` walks up to the nearest ancestor whose binding context is a `FindChargerViewModel`. MAUI 11 compiles such a binding when its `AncestorType` resolves, and the head builds with no XC0025 warning. `{Binding .}` passes the row's `NearbyCharger` as the command's parameter.
+*Choose* is on the page's view model, so `RelativeSource` finds the nearest ancestor whose binding context is a `FindChargerViewModel`; MAUI 11 compiles this when the `AncestorType` resolves. `{Binding .}` passes the item.
 
-`EmptyView` is shown when `ItemsSource` is null or empty: before the first load, and when the filter hides everything. A view or a template can replace the string when the empty state needs a button. How the list, its empty view and the spinner look on a phone was not checked on an emulator for this interlude; the [EmptyView documentation](https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/collectionview/emptyview) shows the expected results.
+`EmptyView`, a string, view or template, shows when `ItemsSource` is null or empty. The list, empty view and spinner were not checked on an emulator; the [EmptyView documentation](https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/collectionview/emptyview) shows the expected results.
 
 ## C.5 Shell routes and navigation parameters
 
-**Shell** gives a MAUI app URI-based navigation: each page has a **route**, and `Shell.Current.GoToAsync(route)` pushes the page registered for it. The root page is a `ShellContent` in `AppShell.xaml` with the route `Routes.FindCharger`. *Start charging* is a detail page, never shown on its own, so it is registered in code:
+**Shell** navigates by URI: `Shell.Current.GoToAsync(route)` pushes the page registered for that **route**. The root page is a `ShellContent` in `AppShell.xaml`; a detail page is registered in code:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.App/AppShell.xaml.cs @ int-c
@@ -303,11 +353,11 @@ public AppShell()
 }
 ```
 
-`MauiProgram` registers both pages and view models as transient services. According to the .NET MAUI dependency-injection documentation, during Shell navigation MAUI "will create that page and inject any dependencies into its constructor", so each visit gets a new `StartChargingViewModel`.
+Pages and view models are registered as transient. The .NET MAUI dependency-injection documentation says that Shell navigation "will create that page and inject any dependencies into its constructor", so each visit gets a new view model.
 
-Primitive values can travel in the query string, but the next screen needs the whole `NearbyCharger`. `GoToAsync` also accepts objects. A `Dictionary<string, object>` is kept for the page's lifetime and applied again when the driver navigates back to it; a `ShellNavigationQueryParameters` is single use. The receiving page, or its `BindingContext`, gets the values through `[QueryProperty]`, which the documentation says is not trim safe, or through `IQueryAttributable`.
+Primitive values can travel in the query string. Objects travel in a `Dictionary<string, object>`, kept for the page's lifetime and applied again on navigating back, or in a single-use `ShellNavigationQueryParameters`. The page or its `BindingContext` receives them through `IQueryAttributable` or `[QueryProperty]`, which the documentation says is not trim safe.
 
-`Shell` and `IQueryAttributable` are MAUI types, which the core may not reference. So the core declares the port it needs, and the view model navigates through it:
+The core may not reference `Shell`, so it navigates through a port:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core/Navigation/INavigator.cs @ int-c
@@ -328,7 +378,7 @@ private Task ChooseAsync(NearbyCharger? charger) =>
 private static bool CanChoose(NearbyCharger? charger) => charger is { IsAvailable: true };
 ```
 
-This command and its guard take the row's charge point as a parameter, so a full charge point's *Choose* button is disabled. `Routes` keeps route names and parameter keys as constants in the core. The head's adapter chooses the single-use form:
+`Routes` holds route names and parameter keys as constants. The head's adapter uses the single-use form:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.App/Platform/ShellNavigator.cs @ int-c
@@ -339,7 +389,7 @@ public sealed class ShellNavigator : INavigator
 }
 ```
 
-`StartChargingPage` implements `IQueryAttributable` with one line that passes the values to `StartChargingViewModel.ApplyParameters`. That method fills `Connectors` with the free connectors' ids, such as `OHM-SLC-0042/1`, and selects the first. The path from tap to filled screen:
+`StartChargingPage` implements `IQueryAttributable` and passes the values to the view model's `ApplyParameters`, which fills `Connectors` with the free connectors' ids and selects the first:
 
 ```mermaid
 sequenceDiagram
@@ -355,11 +405,11 @@ sequenceDiagram
     StartChargingPage->>StartChargingViewModel: ApplyParameters(query)
 ```
 
-Only the middle three participants depend on MAUI, so everything a test needs to check happens in the view models at either end. The diagram follows the Shell documentation; this navigation has not been tapped through on an emulator. Passing the whole record is convenient, but it does not survive Android ending the app's process in the background, which passing an id and reloading would (exercise 5).
+The diagram follows the Shell documentation; this navigation was not run on an emulator. If Android ends the app's process in the background, the passed record is lost; an id would survive (exercise 5).
 
 ## C.6 Testing a view model without an emulator
 
-`IntC.DriverMvvm.Core.Tests` is a plain `net11.0` project; `learn/Directory.Build.props` makes it an xUnit v3 test executable with Shouldly. `FakeChargingApi` stands in for the server: two charge points, or an `HttpRequestException`, and a `TaskCompletionSource` that holds a start request open. `RecordingNavigator` stands in for Shell:
+`FakeChargingApi` returns two charge points or throws `HttpRequestException`, and can hold a start request open until the test sets `StartAnswer`. `RecordingNavigator` replaces Shell:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core.Tests/RecordingNavigator.cs @ int-c
@@ -375,7 +425,7 @@ internal sealed class RecordingNavigator : INavigator
 }
 ```
 
-The tests check three things the page relies on. First, change notifications, because a binding updates only when `PropertyChanged` names its property:
+The tests check change notifications:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core.Tests/FindChargerViewModelTests.cs @ int-c
@@ -390,7 +440,7 @@ changed.ShouldBe([nameof(FindChargerViewModel.OnlyAvailable)]);
 screen.Chargers.ShouldBe([FakeChargingApi.Depot]);
 ```
 
-Second, `CanExecute`. A theory feeds six spend caps, from `40` to `forty`, to `StartChargingCommand.CanExecute`; another test counts `CanExecuteChanged` events; and this one checks that a second tap cannot start a second request:
+They check `CanExecute` with six spend caps, a count of `CanExecuteChanged` events, and a second tap:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core.Tests/StartChargingViewModelTests.cs @ int-c
@@ -404,7 +454,7 @@ screen.StartChargingCommand.CanExecute(null).ShouldBeTrue();
 _api.StartRequests.ShouldBe([("OHM-SLC-0042/1", 40m)]);
 ```
 
-Third, navigation, checked by route and parameter rather than by what appears on screen:
+They check navigation by route and parameter, not by what appears on screen:
 
 ```csharp
 // File: learn/IntC.DriverMvvm/IntC.DriverMvvm.Core.Tests/FindChargerViewModelTests.cs @ int-c
@@ -415,7 +465,7 @@ route.ShouldBe(Routes.StartCharging);
 parameters[Routes.Charger].ShouldBe(FakeChargingApi.Depot);
 ```
 
-These tests leave out whether a binding names the *right* property, whether Shell shows the page, and how the screen looks. Those need the app on an emulator or device, as in Interlude A. The split puts most of the risk where the fast tests reach it.
+Whether a binding names the *right* property, Shell shows the page, or the screen looks right still needs an emulator or device.
 
 > **Try it**
 >
@@ -443,13 +493,3 @@ These tests leave out whether a binding names the *right* property, whether Shel
 4. **Break it.** Remove `[NotifyCanExecuteChangedFor(nameof(StartChargingCommand))]` from `SpendCapText` and run the tests. Expect `Changing_the_spend_cap_tells_the_button_to_ask_again` to fail with `asked should be 2 but was 0`, while the spend-cap theory still passes: `CanExecute` is computed when asked, but a real button would not ask.
 5. **Reflect.** `ChooseAsync` passes the whole `NearbyCharger`. Compare passing only `OHM-SLC-0042` and reloading on *Start charging*, weighing an extra request, stale availability, and what survives when Android ends the app's process.
 6. **Break it.** Delete `x:DataType="chargers:NearbyCharger"` from the template in `FindChargerPage.xaml` and build the head with `-warnaserror`. Expect four MAUIG2045 errors looking for the row's properties on `FindChargerViewModel`.
-
-## Further reading
-
-- Microsoft, *Data binding and MVVM* (.NET MAUI, 2026), https://learn.microsoft.com/en-us/dotnet/maui/xaml/fundamentals/mvvm. The pattern in MAUI's own terms, with commands and binding contexts.
-- Microsoft, *Compiled bindings* (.NET MAUI, 2026), https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/data-binding/compiled-bindings. `x:DataType`, the XC0022 to XC0025 warnings, compiled `RelativeSource` bindings in MAUI 11, and performance figures.
-- Microsoft, *Binding mode* (.NET MAUI, 2026), https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/data-binding/binding-mode. Which properties default to two-way, one-way-to-source and one-time.
-- Microsoft, *.NET MAUI Shell navigation* (2026), https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/shell/navigation. Routes, retained versus single-use parameters, and `IQueryAttributable`.
-- Microsoft, *Dependency injection* (.NET MAUI, 2026), https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/dependency-injection. How Shell resolves routed pages and which lifetimes to choose.
-- Microsoft, *ObservableProperty attribute* (CommunityToolkit.Mvvm, 2024), https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/generators/observableproperty, and *RelayCommand attribute*, https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/generators/relaycommand. Every option of the two generators.
-- Microsoft, *Model-View-ViewModel*, in *Enterprise Application Patterns Using .NET MAUI* (2024), https://learn.microsoft.com/en-us/dotnet/architecture/maui/mvvm. Navigation services and view-model location in a larger app.

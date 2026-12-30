@@ -1,13 +1,5 @@
 # Interlude E. The App Meets the Server
 
-The driver prototype from Interludes A and C has a *Find a charger* screen that never fails, because it never asks anyone: its nearby charge points come from a fake in the app's own code. This week it asks Ohmline's server. On the emulator the first attempt fails with "Connection refused", because `localhost` inside the emulator is the emulator. Fixed, it works on the desk. Then a team member takes a phone down to the depot's underground car park, where the screen spins for a minute and a half and the app dies with an unhandled `TaskCanceledException`.
-
-Upstairs the phone shows full Wi-Fi bars on the depot's guest network, which wants a sign-in first. The app sends its request, gets back a page of HTML with status 200, and fails to parse it. Twice, a driver asking for chargers would have got a crash, both times because of the network.
-
-A phone is a client that leaves the building. Its server may be slow, behind a captive portal or gone, and the phone brings a location, sensors that cost battery, storage the operating system manages, and a user who decides what the app may see. This interlude meets each of these, with the logic in the core library of section 19.4 and the MAUI head kept thin.
-
-You read it in two parts. **Part 1 (week 10)** is sections E.1 to E.3, after Chapter 12 and section 19.3. **Part 2 (week 11)** is sections E.4 to E.6, after section 19.6.
-
 > **In this interlude you will:**
 >
 > - register a typed `HttpClient` through `IHttpClientFactory`, with a base address per environment and a timeout a driver will wait for;
@@ -25,13 +17,69 @@ You read it in two parts. **Part 1 (week 10)** is sections E.1 to E.3, after Cha
 >
 > `IntE.DriverConnected.Core` is a plain `net11.0` library and builds with any .NET 11 SDK. `IntE.DriverConnected.App` is its MAUI head and needs the `maui-android` workload.
 
+::: story
+
+## The story: Works on my desk
+
+The car park I know only from Nicole. I have the message she sent me from the bus that morning, and the rest she told me much later.
+
+For eighteen weeks "Find a charger" had never failed. It had no way to. Its list came from a fake inside the driver prototype's own code, chargers Nicole had made up herself, and a made-up list is always at home. In the last week of January it was to ask Ohmline's server instead, and for that she needed an address from me.
+
+I sent her one. I had typed two more lines under it and then taken them out, because each of them ended in a promise. So after a call that had stopped in the middle of her sentence, what Nicole got from me was an address and nothing else. She copied it inside the cover of her notebook, under the column of my yeses.
+
+She tried it at her desk first, on the emulator, against a copy of the server running on her own laptop. "Connection refused", the screen said. The server was up. She could see that it was up. It took her longer than she liked to see the rest: inside the emulator, `localhost` is the emulator, and it had spent the afternoon knocking on its own door. She gave it the laptop's proper address, the list came up, and she went home in a good mood.
+
+Next morning she took a phone down into the car park under the depot, with her laptop on the other end of its cable and the delivery firm's dispatcher walking beside her. He had come to see what his drivers would be getting in ten weeks. It is cold down there in January, and it smells of wet concrete. At the top of the ramp the phone had one bar. On the lower level it had none. She tapped "Find a charger" anyway, because he was watching, and a circle began to turn.
+
+"How long does it wait?" he asked.
+
+She hadn't timed it. So the two of them stood between the parked vans and timed it. At about a minute and a half the app was gone, with no message, only the phone's home screen where it had been. On the laptop was an unhandled `TaskCanceledException`. She tilted the lid a little toward herself.
+
+"It works on my desk," she said.
+
+"On my desk every van is on time."
+
+Upstairs, by the yard door, a laminated card gives the name of the depot's guest network. She joined it, the phone showed full bars, and the app closed before she had lifted her thumb. The guest network wants a sign-in first, on a page with a box to tick. That page was what the app had been handed: status 200, and a screenful of HTML where it had expected chargers.
+
+So that was twice, in front of the one customer she had.
+
+He was decent about it. He asked whether it couldn't try again by itself, since his drivers mostly have a parcel in the other hand.
+
+"For a list, yes," Nicole said. "It can ask all morning. But say it's 'Start charging' that waits and gives up. What has it already done?"
+
+"Nothing. It gave up."
+
+"The phone gave up. The request may have arrived, and only the answer been lost. Then trying again is asking twice, and I'd want to know first what the second one does."
+
+He held the yard door for her. "Ten weeks. And today it fell over twice."
+
+"Today it found out it could."
+
+I would like to have said that.
+
+She wrote to me from the bus back. It was the first thing she had sent me since the call that wasn't a ticket, and there was no hello on it. Had anything from her phone reached the server that morning? The phone couldn't tell her.
+
+I was at my desk when it came. The mountains were back in the window that week, and I turned my chair away from them and looked. I looked for an hour. I went through that morning a line at a time, and at the end of the hour I could not have told her yes and I could not have told her no.
+
+I typed that I would find out and let her know. I read it back and heard what it was. I typed that I would know by Friday, which was the same answer with a day on it, and I had no reason to believe the day. I took that out as well.
+
+The third one said "I don't know."
+
+There was room under it for something about January. I thought about that for longer than I had spent on the three answers together. Anything I put there would have been a way of asking her for something, and she had asked me a question. I kept my hands off the keys until I was sure of them, and sent it as it was.
+
+A minute later the word under it changed, to say that she had read it.
+
+Nothing came back.
+
+:::
+
 ## E.1 HttpClient in a MAUI app
+
+Read this interlude in two parts. **Part 1 (week 10)** is E.1 to E.3, after Chapter 12 and section 19.3. **Part 2 (week 11)** is E.4 to E.6, after section 19.6.
 
 ### One server, one client definition
 
-The prototype talks to one server, so one place should know its address, its timeout and the media type to accept. `AddHttpClient<T>` from `IHttpClientFactory` registers a **typed client**, a class whose constructor takes an `HttpClient` configured at registration. The factory pools the handlers underneath and replaces them every two minutes by default, so a long-running app sees DNS changes without exhausting sockets ([Microsoft Learn, "Use the IHttpClientFactory"](https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#httpclient-lifetime-management)).
-
-The registration lives in the core, so a test can check it without MAUI:
+`AddHttpClient<T>` registers a **typed client**, a class whose constructor takes a configured `HttpClient`. `IHttpClientFactory` pools handlers, replacing them every two minutes by default, so the app sees DNS changes without exhausting sockets ([Microsoft Learn, "Use the IHttpClientFactory"](https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory#httpclient-lifetime-management)).
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Api/DriverApiRegistration.cs @ int-e
@@ -46,13 +94,13 @@ The registration lives in the core, so a test can check it without MAUI:
         });
 ```
 
-`HttpClient.Timeout` defaults to 100 seconds: the minute and a half in the car park. Fifteen seconds is a product decision, about as long as a driver at a charger will watch a spinner.
+The default timeout is 100 seconds; fifteen is a product decision, about as long as a driver will wait.
 
-The same documentation warns that typed clients are **transient** and should not be captured by singletons, or the client keeps its handler for ever. The prototype registers `FindChargerViewModel` and its page as transient for that reason; `DriverApiRegistrationTests` resolves the client twice and gets two instances.
+Typed clients are **transient**, and so must be the classes that hold them: a singleton would keep one handler for ever.
 
 ### The address depends on where the app runs
 
-Each Android emulator sits behind a virtual router, and `10.0.2.2` is its alias for the development machine's loopback interface ([Microsoft Learn, "Connect to local web services"](https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/local-web-services#android)). A physical phone cannot use that address at all. The head picks the server by build configuration:
+The Android emulator reaches the development machine at `10.0.2.2`, not `localhost` ([Microsoft Learn, "Connect to local web services"](https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/local-web-services#android)); a physical phone cannot use that address. The head picks the server by build configuration:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/MauiProgram.cs @ int-e
@@ -66,11 +114,11 @@ Each Android emulator sits behind a virtual router, and `10.0.2.2` is its alias 
         builder.Services.AddDriverApi(server);
 ```
 
-Replace the placeholder with your Interlude D service's address. Both addresses end in `/` and the client's paths do not start with one, so a base address with a path prefix keeps it.
+Replace the placeholder with your service's address, ending in `/`. Do not start the client's request paths with `/`, or a path prefix in the address is lost.
 
 ### Cleartext is off by default
 
-From Android 9 (API 28), an app may not use plain HTTP unless it opts in ([Android Developers, "Network security configuration"](https://developer.android.com/privacy-and-security/security-config#CleartextTrafficPermitted)). The prototype opts in for exactly one address, and only in Debug builds:
+From Android 9 (API 28), an app must opt in to plain HTTP ([Android Developers, "Network security configuration"](https://developer.android.com/privacy-and-security/security-config#CleartextTrafficPermitted)). The prototype opts in for one address:
 
 ```xml
 <!-- File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platforms/Android/Resources/xml/network_security_config.xml @ int-e -->
@@ -81,7 +129,7 @@ From Android 9 (API 28), an app may not use plain HTTP unless it opts in ([Andro
 </network-security-config>
 ```
 
-`MainApplication.cs` names this file in `[Application(NetworkSecurityConfig = ...)]` inside `#if DEBUG`, so a Release build carries no exception at all. If your Interlude D service answers only plain HTTP on a public IP address, a Release build cannot reach it: put TLS in front of it rather than adding a cleartext exception for a production address.
+`MainApplication.cs` names this file in `[Application(NetworkSecurityConfig = ...)]` inside `#if DEBUG`, so a Release build has no exception. Never add one for a production address; put TLS in front of the service.
 
 > **Try it**
 >
@@ -99,7 +147,7 @@ From Android 9 (API 28), an app may not use plain HTTP unless it opts in ([Andro
 
 ### Outcomes, not exceptions
 
-`HttpClient` reports trouble in three ways: a status code, an `HttpRequestException`, or a `TaskCanceledException` when the timeout runs out. A view model that catches some of these and forgets others crashes in a car park. Section 3.5 made errors values, so the compiler can check that every caller handles every case. The client returns a union of five cases:
+`HttpClient` reports trouble as a status code, an `HttpRequestException` or, on timeout, a `TaskCanceledException`. The client returns a union, so the compiler checks that every case is handled (section 3.5):
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Api/ApiResult.cs @ int-e
@@ -115,7 +163,7 @@ public sealed record Invalid(IReadOnlyDictionary<string, string[]> Errors);
 public sealed record Refused(int Status, string Code, string? Detail);
 ```
 
-`Invalid` carries the `errors` of ASP.NET Core's validation problem details (RFC 9457), read into a plain `Problem` record because the app references no ASP.NET Core assembly. `Refused` carries Ohmline's `code`, which `ApiText` turns into a sentence, as section 19.5's `RejectionText` does.
+`Invalid` carries the `errors` of ASP.NET Core's validation problem details (RFC 9457); `Refused` carries Ohmline's own `code`.
 
 ### The mapping
 
@@ -134,7 +182,7 @@ One private method sends every request and catches what the network throws:
         }
 ```
 
-The `when` filter separates two cancellations that look alike. A timeout is an outcome to show. A driver leaving the page cancels the caller's token, and that exception should travel on, not become "Ohmline cannot be reached". The status codes map in one switch:
+The `when` filter lets a real cancellation, such as the driver leaving the page, travel on. The status codes map in one switch:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Api/DriverApiClient.cs @ int-e
@@ -147,13 +195,11 @@ The `when` filter separates two cancellations that look alike. A timeout is an o
         };
 ```
 
-`ReadBodyAsync` also refuses a 2xx body that is not `application/json`, which is how the guest Wi-Fi's sign-in page becomes `Unreachable` instead of a `JsonException`.
+A 2xx body that is not `application/json`, such as a guest Wi-Fi's sign-in page, becomes `Unreachable`.
 
 > **Note:** for Snow College students who read past the code: the word *pantograph* is worth 2 points of extra credit to the first three of you who submit it to the Hidden Messages assignment in Canvas.
 
 ### What the driver sees, and what may be sent again
-
-Each case has one sentence, from `ApiText.For`, and one rule for retrying:
 
 | Outcome | Case | The driver reads | Send again? |
 |---|---|---|---|
@@ -163,9 +209,9 @@ Each case has one sentence, from `ApiText.For`, and one rule for retrying:
 | 409 and other 4xx | `Refused` | a sentence for the code | no |
 | timeout, no route, 408, 429, 5xx | `Unreachable` | "Ohmline cannot be reached..." | yes, the same request |
 
-The last row is where section 19.3 matters. A `GET` of nearby chargers may be repeated freely, because reading changes nothing. A `POST /journeys` that timed out may have started a charge: the phone cannot tell "not done" from "done, but unheard". Sending it again is safe only because the request carries a command id made at the tap, and the server answers a known id with its first answer. `DriverApiClientTests` sends the same `StartChargingRequest` after a 504 and checks that both bodies carry the same `commandId`.
+Repeat a `GET` freely. A timed-out `POST /journeys` may have started a charge; resend it only with the command id made at the tap, so the server repeats its first answer (section 19.3).
 
-Automatic retries hide this question: the standard resilience handler of `Microsoft.Extensions.Http.Resilience` retries every method by default, `POST` included, unless you call `DisableForUnsafeHttpMethods` ([Microsoft Learn, "Build resilient HTTP apps"](https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience#disable-retries-for-a-given-list-of-http-methods)). The prototype retries nothing on its own; section 19.6 builds the app's retry loop.
+The standard resilience handler of `Microsoft.Extensions.Http.Resilience` retries every method by default, even `POST`; `DisableForUnsafeHttpMethods` prevents that ([Microsoft Learn, "Build resilient HTTP apps"](https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience#disable-retries-for-a-given-list-of-http-methods)). The prototype never retries on its own; section 19.6 builds the app's retry loop.
 
 > **Try it**
 >
@@ -181,9 +227,9 @@ Automatic retries hide this question: the standard resilience handler of `Micros
 
 ### A hint, never proof
 
-`Connectivity.Current` reports the phone's view of its network as `NetworkAccess`: `Internet`, `ConstrainedInternet` (a captive portal), `Local`, `None` or `Unknown`, and raises `ConnectivityChanged` when it changes. On Android it needs the `ACCESS_NETWORK_STATE` permission. The documentation is candid about its limits: `Internet` may be reported while "the router is disconnected from the internet" ([Microsoft Learn, "Connectivity"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/communication/networking#limitations)). The phone knows it is **connected**; only a request shows the server is **reachable**.
+`Connectivity.Current` reports `NetworkAccess` as `Internet`, `ConstrainedInternet` (a captive portal), `Local`, `None` or `Unknown`, and raises `ConnectivityChanged`. Android requires the permission `ACCESS_NETWORK_STATE`. `Internet` may be reported while the router has no internet ([Microsoft Learn, "Connectivity"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/communication/networking#limitations)): the phone knows it is **connected**; only a request shows the server is **reachable**.
 
-So connectivity does two cheap jobs: it skips requests that cannot work, saving a 15-second wait, and it says when trying again might work. The core sees it through its own port, `INetworkStatus`, and the head adapts MAUI's:
+So use connectivity only to skip hopeless requests and time the next try. The core sees the network through its own port, and the head implements it, raising the event on the UI thread:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platform/MauiNetworkStatus.cs @ int-e
@@ -196,18 +242,16 @@ So connectivity does two cheap jobs: it skips requests that cannot work, saving 
         is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet;
 ```
 
-The event is moved to the UI thread here, so view models in the core never touch MAUI's `MainThread`.
-
 ### Two kinds of offline
 
-The screen needs to say which kind of trouble it is in, because the driver can act on one and not the other. A union names the three states:
+The driver can act on a missing network but not on a silent server, so a union names three states:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Connectivity/ConnectionState.cs @ int-e
 public union ConnectionState(Online, NoNetwork, ServerUnreachable);
 ```
 
-The view model moves between them on two kinds of evidence, the phone's report and the server's answer:
+Only an answered request returns to `Online`:
 
 ```mermaid
 stateDiagram-v2
@@ -219,7 +263,7 @@ stateDiagram-v2
     ServerUnreachable --> Online: refresh answered
 ```
 
-Only a request leaves `NoNetwork` or `ServerUnreachable` for `Online`; the phone's report alone never does. When the network returns, the view model asks the server:
+When the network returns, the view model asks the server:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/FindCharger/FindChargerViewModel.cs @ int-e
@@ -238,7 +282,7 @@ Only a request leaves `NoNetwork` or `ServerUnreachable` for `Online`; the phone
     }
 ```
 
-In both offline states the list stays on screen with a banner: "You are offline." or "Ohmline cannot be reached right now.", followed by "Availability as of 13:05 may have changed." Availability changes by the minute, so the age matters more than the data. Section E.4 makes that list survive a restart.
+Offline, the list stays under a banner: "You are offline." or "Ohmline cannot be reached right now.", plus "Availability as of 13:05 may have changed."
 
 > **Try it**
 >
@@ -254,7 +298,7 @@ In both offline states the list stays on screen with a banner: "You are offline.
 
 ### Where the file lives
 
-The car park needs yesterday's list, so the list must outlive the process. `FileSystem.CacheDirectory` holds data the operating system may clear; `FileSystem.AppDataDirectory` is the app's private data folder, Android's `FilesDir`, which Auto Backup copies from API 23 ([Microsoft Learn, "File system helpers"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/storage/file-system-helpers#platform-differences)). The file goes there because it also holds favourites, which deserve a backup:
+The car park needs yesterday's list, so the list must outlive the process. One SQLite file holds the cached list, so that it survives a restart, and the favourites. It goes in `FileSystem.AppDataDirectory`, private to the app and copied by Android's Auto Backup from API 23 ([Microsoft Learn, "File system helpers"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/storage/file-system-helpers#platform-differences)); `FileSystem.CacheDirectory` will not do, because the system may clear it:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/MauiProgram.cs @ int-e
@@ -265,11 +309,11 @@ The car park needs yesterday's list, so the list must outlive the process. `File
         store.MigrateAsync(CancellationToken.None).GetAwaiter().GetResult();
 ```
 
-`ChargePointStore` is in the core and uses `Microsoft.Data.Sqlite` 11.0.0, the version section 19.6 adds, so its tests run against a temporary file on any machine. The comment is not a guess: "Async ADO.NET methods will execute synchronously in Microsoft.Data.Sqlite" ([Microsoft Learn, "Async limitations"](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async)).
+`Microsoft.Data.Sqlite` 11.0.0 runs async methods synchronously ([Microsoft Learn, "Async limitations"](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async)).
 
 ### A schema version and a migration
 
-An app update meets files written by every earlier version still installed. SQLite stores one integer in the file header for this purpose, `PRAGMA user_version`, and the store keeps its migrations as an array whose length is the current version:
+SQLite's `PRAGMA user_version` stores the file's schema version; the current version is the length of the store's array of migrations. This is the second:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Storage/ChargePointStore.cs @ int-e
@@ -286,13 +330,11 @@ An app update meets files written by every earlier version still installed. SQLi
         """,
 ```
 
-`MigrateAsync` reads `user_version` and runs each missing step in its own database transaction, ending with `PRAGMA user_version = n`, so a phone that dies mid-update resumes at the last completed step. A file from a newer app version, as after a restore, is refused rather than guessed at.
-
-The two tables get opposite treatment. The cached list is a **copy**: any migration may drop it, because the next answer from the server refills it. The favourites are **owned**: no server holds them, so every future migration must keep their rows. `ChargePointStoreTests` builds a version 1 file with a cached row and checks that migrating empties the cache, adds `favourite`, and leaves the file at version 2.
+`MigrateAsync` runs each missing step in its own transaction, which also sets `user_version`, so an interrupted update resumes after the last completed step. It refuses a file written by a newer version of the app.
 
 ### Not the server's read model
 
-The cached list is not the server's read model. It has no versions, so it cannot tell a newer answer from an older one, and it is shown with its age because it may be wrong. Section 19.7 caches the server's read models behind a version guard, and section 19.9 compares storage on the phone and the server. The phone holds three kinds of data, each with its own rule:
+Unlike a read model (section 19.7), the cached list has no versions to tell newer from older, so the screen shows its age. It is a **copy** the server can refill; favourites are **owned**, held by no server:
 
 | Kind | Example | On an app update |
 |---|---|---|
@@ -314,7 +356,7 @@ The cached list is not the server's read model. It has no versions, so it cannot
 
 ### The Android model
 
-Android sorts permissions by risk. **Normal** permissions, such as `INTERNET` and `ACCESS_NETWORK_STATE`, are granted at install. **Dangerous** permissions, such as location, must be declared in the manifest and also granted by the user at run time ([Android Developers, "Request runtime permissions"](https://developer.android.com/training/permissions/requesting)). The prototype declares both kinds, and marks the hardware it can live without as optional:
+**Normal** permissions, such as `INTERNET`, are granted at install; **dangerous** ones, such as location, must be in the manifest and granted by the user at run time ([Android Developers, "Request runtime permissions"](https://developer.android.com/training/permissions/requesting)):
 
 ```xml
 <!-- File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platforms/Android/AndroidManifest.xml @ int-e -->
@@ -327,13 +369,13 @@ Android sorts permissions by risk. **Normal** permissions, such as `INTERNET` an
   <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
 ```
 
-Declaring both location permissions lets the driver choose. Android's documentation describes approximate location as accurate to about 3 square kilometres and precise location as usually within about 50 m, and asks apps to keep working with approximate only ([Android Developers, "Request location permissions"](https://developer.android.com/develop/sensors-and-location/location/permissions#accuracy)). The prototype does: it sorts a coarser list.
+Declaring both location permissions lets the driver choose approximate (about 3 square kilometres) or precise (usually within about 50 m); apps should keep working with approximate only ([Android Developers, "Request location permissions"](https://developer.android.com/develop/sensors-and-location/location/permissions#accuracy)).
 
 ### Asking in context
 
-The same page sets the rules for asking. Ask when the user starts the feature that needs the permission, and ask carefully: after a second *Deny*, Android treats the answer as "don't ask again". MAUI's `CheckStatusAsync<T>` reads the status without a prompt, and `RequestAsync<T>` shows one if the platform still allows it. On Android the status is `Denied` until the user has been asked, and MAUI advises requesting only after the first page has appeared ([Microsoft Learn, "Permissions"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/appmodel/permissions#requesting-permissions)).
+Ask when the user starts the feature that needs it, and only after the first page has appeared; after a second *Deny*, Android stops asking. `CheckStatusAsync<T>` never prompts, and on Android returns `Denied` until the user has been asked. `RequestAsync<T>` prompts if still allowed ([Microsoft Learn, "Permissions"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/appmodel/permissions#requesting-permissions)).
 
-MAUI's geolocation calls ask for a missing permission on their own, at the wrong moment: the page has only opened, and the driver has asked for nothing. So every method of `MauiLocationSource` checks first and returns `NoPermission`, and only a button asks:
+MAUI's geolocation calls prompt on their own, before the driver has asked for anything, so `MauiLocationSource` checks first and returns `NoPermission`; the screen then shows the saved list and a *Use my location* button, the only path to the dialog:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platform/MauiLocationSource.cs @ int-e
@@ -351,11 +393,9 @@ MAUI's geolocation calls ask for a missing permission on their own, at the wrong
     }
 ```
 
-Without permission the screen still works: it shows the saved list and a *Use my location* button bound to `AllowLocationCommand`. That command is the only path to the dialog.
-
 ### One sensor that fits: the compass
 
-In a car park full of bays, "111 m north-east" does not help someone who cannot see north; the compass turns it into "to your right". That is why it fits the *Find a charger* screen. It needs no permission. On Android MAUI computes the heading from the accelerometer and magnetometer and can smooth it with a low-pass filter ([Microsoft Learn, "Accessing device sensors"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/sensors#compass)):
+In a car park full of bays, "111 m north-east" does not help someone who cannot see north; the compass turns it into "to your right". It needs no permission. On Android, MAUI computes the heading from accelerometer and magnetometer ([Microsoft Learn, "Accessing device sensors"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/sensors#compass)):
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platform/MauiCompass.cs @ int-e
@@ -363,15 +403,13 @@ In a car park full of bays, "111 m north-east" does not help someone who cannot 
             _compass.Start(MauiSensors.SensorSpeed.UI, applyLowPassFilter: true);
 ```
 
-The sensor documentation says the `Fastest` speed needs `HIGH_SAMPLING_RATE_SENSORS` on Android 12 and later; `UI` does not. The core's `Direction.Relative` turns bearing and heading into one of four words, and `Pointer` changes only when the sentence does. The heading is from magnetic north and the bearing from true north; near Salt Lake City they differ by roughly 10 degrees, which a 90-degree sector absorbs. The page starts the compass in `OnAppearing` and stops it in `OnDisappearing`.
-
-None of this has run on a device; the tests drive `ICompass` with a fake.
+On Android 12 and later, `Fastest` also needs `HIGH_SAMPLING_RATE_SENSORS`. `Direction.Relative` picks one of four words; its 90-degree sectors absorb the gap between magnetic and true north, roughly 10 degrees near Salt Lake City. The compass runs only while the page is visible. None of this has run on a device, only against a fake.
 
 ## E.6 Location without draining the battery
 
 ### Last known before fresh
 
-A fresh fix wakes radios, sometimes GPS, and can take seconds. `GetLastKnownLocationAsync` returns what the platform already holds, or `null`, and is "often faster than doing a full location query, but can be less accurate" ([Microsoft Learn, "Geolocation"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/geolocation#get-the-last-known-location)). `NearbyLocator` in the core uses the last known fix when it is recent and accurate enough, and asks for a fresh one only otherwise:
+A fresh fix wakes radios and can take seconds, so `NearbyLocator` first tries `GetLastKnownLocationAsync`, which returns what the platform holds, or `null`: often faster, but possibly less accurate ([Microsoft Learn, "Geolocation"](https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/geolocation#get-the-last-known-location)):
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Location/NearbyLocator.cs @ int-e
@@ -389,11 +427,11 @@ A fresh fix wakes radios, sometimes GPS, and can take seconds. `GetLastKnownLoca
     }
 ```
 
-Recent means at most 2 minutes old, and accurate means within 250 m. The fresh request uses `GeolocationAccuracy.Medium` with a 10-second timeout. The documentation gives Android's ranges as 100 to 500 m for `Medium` and 0 to 100 m for `High` and `Best`; sorting chargers needs no more than `Medium`.
+Good enough is at most 2 minutes old and accurate to 250 m. A fresh request times out after 10 seconds and uses `Medium` accuracy (100 to 500 m on Android); sorting chargers does not need `High` or `Best` (0 to 100 m).
 
 ### One-shot or listening
 
-A one-shot fix answers "where am I now". Listening follows a driver who moves while the screen is open: `StartListeningForegroundAsync` raises `LocationChanged` in the foreground, a `ListeningFailed` event ends it, and `StopListeningForeground` stops it. .NET MAUI 11 adds `MinimumDistance` to `GeolocationListeningRequest`, beside `MinimumTime`:
+A one-shot fix answers "where am I now". To follow a moving driver, `StartListeningForegroundAsync` raises `LocationChanged` in the foreground until `ListeningFailed` is raised or the app calls `StopListeningForeground`:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.App/Platform/MauiLocationSource.cs @ int-e
@@ -404,11 +442,11 @@ A one-shot fix answers "where am I now". Listening follows a driver who moves wh
         return await _geolocation.StartListeningForegroundAsync(request);
 ```
 
-The view model asks for a fix at most every 30 s and only after 100 m, starts listening when the page appears and stops when it disappears. A screen nobody sees costs nothing.
+The view model asks for a fix at most every 30 s and only after 100 m.
 
 ### Throttling what reaches the server
 
-Fixes are not requests. Crossing the car park produces fixes that change no answer, and each request costs radio time and server work. `ReloadThrottle` adds the app's own filter:
+Requests cost radio time and server work, so the list reloads only after 500 m or 5 minutes:
 
 ```csharp
 // File: learn/IntE.DriverConnected/IntE.DriverConnected.Core/Location/ReloadThrottle.cs @ int-e
@@ -418,7 +456,7 @@ Fixes are not requests. Crossing the car park produces fixes that change no answ
         || clock.GetUtcNow() - last.When >= MaxAge;
 ```
 
-The list reloads after 500 m or 5 minutes, whichever comes first. The flow from tap to request, with each filter in place, looks like this:
+The platform filters fixes, the throttle filters requests, and both stop when the page is hidden:
 
 ```mermaid
 sequenceDiagram
@@ -437,17 +475,15 @@ sequenceDiagram
     Page->>VM: Disappearing, StopListening
 ```
 
-The platform filters fixes, the throttle filters requests, and the page's lifetime bounds both. `Given_listening_then_a_fix_100_m_away_does_not_reload_but_1_km_does` checks the middle of this diagram.
-
 ### Testing with a location on the emulator
 
-The emulator reports whatever location you give it, from its extended controls or from the console command `geo fix`, which takes **longitude first** and which `adb emu` forwards ([Android Developers, "Send emulator console commands"](https://developer.android.com/studio/run/emulator-console#geo)):
+Set the emulator's location in its extended controls or with `geo fix`, **longitude first** ([Android Developers, "Send emulator console commands"](https://developer.android.com/studio/run/emulator-console#geo)):
 
 ```bash
 adb emu geo fix -111.8910 40.7608
 ```
 
-That is the bus depot position this interlude's tests use. These commands were checked against the documentation on 2026-12-04, not run for this interlude: no emulator run backs any claim here about runtime behaviour on Android.
+The command was checked against the documentation on 2026-12-04; no emulator run backs it or any claim here about Android runtime behaviour.
 
 > **Try it**
 >
@@ -479,14 +515,3 @@ That is the bus depot position this interlude's tests use. These commands were c
 4. **Extend.** Starting from `int-e`, read the `Retry-After` header of a 429 or 503 and carry it in `Unreachable`. Prove it with a `DriverApiClientTests` case whose fake server answers 503 with `Retry-After: 30`. Then do the same in your own app's client.
 5. **Break it.** In `DriverApiClient.SendAsync`, remove the `when (!cancellationToken.IsCancellationRequested)` filter. Expect `Given_the_caller_cancels_then_the_call_is_cancelled_not_unreachable` to fail: a driver who leaves the page would be told Ohmline cannot be reached.
 6. **Break it.** In `ChargePointStore.MigrateAsync`, start the loop at `1` instead of `version + 1`. Expect `Given_a_current_file_then_migrating_again_changes_nothing` to fail with `SQLite Error 1: 'table nearby_charge_point already exists'`.
-
-## Further reading
-
-- Microsoft, *Use the IHttpClientFactory* (2026), https://learn.microsoft.com/en-us/dotnet/core/extensions/httpclient-factory. Typed clients, handler lifetimes, and the singleton trap.
-- Microsoft, *Connect to local web services from Android emulators and iOS simulators* (2025), https://learn.microsoft.com/en-us/dotnet/maui/data-cloud/local-web-services. The `10.0.2.2` alias and cleartext for local servers.
-- Android Developers, *Network security configuration* (n.d.), https://developer.android.com/privacy-and-security/security-config. Cleartext and trust defaults by API level.
-- Microsoft, *Connectivity* (2023), https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/communication/networking. `NetworkAccess` values and why connectivity is a hint.
-- Microsoft, *Async limitations: Microsoft.Data.Sqlite* (2023), https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/async. Why async runs synchronously, and write-ahead logging instead.
-- Android Developers, *Request runtime permissions* (n.d.), https://developer.android.com/training/permissions/requesting. Asking in context and handling denial.
-- Microsoft, *Permissions* (2026), https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/appmodel/permissions. Checking, requesting, and platform defaults.
-- Microsoft, *Geolocation* (2026), https://learn.microsoft.com/en-us/dotnet/maui/platform-integration/device/geolocation. Last known and fresh fixes, accuracy per platform, and listening.

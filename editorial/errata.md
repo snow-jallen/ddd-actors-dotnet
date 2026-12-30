@@ -1065,3 +1065,29 @@ fact sheet; the version table is in Appendix A.
   clone sees diverged branches and moved tags, so it fails or makes a merge you don't want.
 - **`git diff --stat` counts** in the Try it boxes were updated to the rebuilt tags.
 - **Title page:** "First edition · Version 1.2.1 · December 2026".
+
+## Version 2.0 (2026-12-30): the story edition
+
+- **A story now runs through the book.** Every chapter and interlude interleaves its numbered
+  sections with scenes from a short novel: 58 scenes, about 55,000 words, told by Emily, a
+  developer at Ohmline, from the morning the bus depot draws more power than it is allowed to
+  the Thanksgiving of the following year. A scene sits in front of the section it sets up, under
+  a heading that starts "The story:", in a serif face with a rule down the left margin. The front
+  matter has a cast list and a note on reading the two tracks. The scenes can be skipped: they
+  state no technical fact that the sections do not.
+- **The numbered sections are shorter.** Their prose states each definition, rule, number and
+  trade-off once. Listings, excerpts, callouts, Try it boxes, tables, diagrams, footnotes,
+  summaries and exercises are unchanged, and so are the section numbers and the sample's tags.
+  The short incident that opened each chapter gave way to the story.
+- **Further reading** lists moved from the end of each chapter to one section in front of the
+  references index.
+- **Excerpts from the sample's Markdown files** (ADRs, `docs/*.md`) are blockquotes, so their
+  lists, bold text and inline code render: 22 excerpts in Chapters 1, 3, 4, 5, 7 and 9.
+- **.NET 11 wording.** The version notes in the front matter and in Chapters 6 and 19 describe
+  .NET 11 as released (SDK 11.0.100, MAUI 11.0.0).
+- **How the chapter files are made.** `book/ch*.md`, `book/int*.md` and
+  `book/97-further-reading.md` are written by `editorial/story-drafts/assemble.py` from a story
+  draft and a build draft for each chapter. Edit the drafts, then run the script; do not edit
+  those files in `book/`. `editorial/story-bible.md` is the plan the story was written against.
+- **The edition without the story** is release v1.2.1.
+- **Title page:** "Second edition · Version 2.0 · December 2026".

@@ -1,11 +1,5 @@
 # Interlude A. Your First .NET MAUI App
 
-A driver pulls into the bus depot at 07:50 with 15% battery and a meeting at 09:00. She opens Ohmline's app with one hand, sees that bay 3 has two free connectors, taps it and types a spend cap of 40 dollars. Then her phone rings, and Android moves the app to the background. When she comes back four minutes later, the app is either where she left it or starting from scratch, depending on whether Android needed the memory while she talked.
-
-Chapter 1 followed this charge on the server's side. This interlude starts in the driver's hand. Before any of Ohmline's rules can reach her, someone has to build a screen she can read at a glance, with targets her thumb can hit and text a screen reader can speak, inside an app that the operating system may suspend or kill at any moment.
-
-You will build a first attempt: the driver prototype, a .NET MAUI app with two screens, *Find a charger* and *Start charging*, sample data instead of a server, and plain code-behind. It is deliberately smaller than Chapter 19's `Ohmline.Mobile`. Interlude C rebuilds it with view models and bindings, and Interlude E connects it to a server. Section A.5 ends with a checklist for your team's own app.
-
 > **In this interlude you will:**
 >
 > - install the `maui-android` workload, an Android SDK, a JDK and an emulator from the command line, and run an app on the emulator;
@@ -16,13 +10,75 @@ You will build a first attempt: the driver prototype, a .NET MAUI app with two s
 
 > **Starting point:** the interlude's code is standalone in `learn/IntA.DriverPrototype/` at tag `int-a`. Run `git checkout int-a`. The code does not depend on the chapter tags around it, and it references no `src/` project.
 
+::: story
+
+## The story: One hand
+
+On the Tuesday of my first full week with a team I went back to the Mobile corner for my keyboard. The app's API had come with me to Sessions on Thursday. The keyboard hadn't, and for five days I had been telling myself the laptop's keys were fine. I picked ten o'clock because Mobile has its stand-up then, and I hoped to be in and out while their backs were turned.
+
+Nicole had skipped it. She was at her desk in a high-visibility vest, on a morning already too warm for one.
+
+"Don't," she said. "It's the depot's. I drove off in it."
+
+She and I sat at facing desks for three years, and I know what she looks like when something has happened to her before ten. Janet had set every team lead one early shift at the depot, and that morning had been Nicole's. I wasn't there. This is how she told it, while I stood with the keyboard under my arm and its cable hanging down my leg.
+
+At 07:50 Rachel was showing her around the public bays when a car pulled into bay 3. Nicole did the driver for me, with her own mug in one hand and her phone in the other. A coffee, 15% battery, a meeting at 09:00. One thumb: open our app, see two free connectors on bay 3, tap it, type a spend cap of 40 dollars. Then the driver's phone rang, and she took the call standing by the car.
+
+"Four minutes," Rachel said when the driver hung up. She had it off her watch.
+
+The driver went back to the app. It started from scratch. Nicole's thumb typed 40 again, slowly, on her own dark phone. She had asked Rachel whether it always did that.
+
+"Some mornings it remembers," Rachel said. "I've looked for a pattern."
+
+A delivery firm charges its vans in those bays, and its dispatcher was standing there waiting on one of them. He had watched all of it. He asked Nicole, since she was the one in the vest, whether his drivers could have an app they could work with one hand.
+
+"And I told him a trial. On his drivers' phones, the first week of April." Nicole took the vest off at last and hung it on the back of her chair. "In a car park. I hadn't asked anybody for anything. So now I'm asking. It lost that driver's cap this morning and I don't know why yet. If any of the fix is yours, I need API time. A week, maybe less."
+
+"Yes," I said, on top of her last two words. It was the first thing anybody had asked me for in a week that I knew how to do. "After the rebuild. The review's the first week of December."
+
+"That's Janet's date, not a driver's. Have you stood there at ten to eight?"
+
+"Not yet. Thursday of next week."
+
+She let that go by. She opened her notebook and wrote inside the front cover: "API: yes, after the rebuild". Then an E, and the day. I read it upside down and was flattered. In five years nobody had written down a yes of mine, and I took it to mean she thought this one was worth keeping.
+
+"What will you do until December?" I asked.
+
+"What I can do without you. Two screens. Chargers I make up. No server."
+
+"So you don't need me."
+
+"Not for that. I'll need you for the rest."
+
+She was calling it the driver prototype, she said, so that nobody would mistake it for the app. Then she started on it, with me still standing there. That was always the thing about sitting opposite Nicole: by the time you had finished agreeing with her, she was working. She took a test phone out of her bag, laid it on a sheet of paper and traced around it, twice. Into the first outline went three cards, each one a charger's name over a button that said "Charge here".
+
+Sam came past with a stack of tickets and got borrowed. Nicole took the tickets, put her own coffee mug in Sam's left hand and the sheet of paper in the right.
+
+"Your other hand is full. You want bay 3. Tap it."
+
+Sam looked at the three cards for some time. Then Sam's thumb came down on the lowest.
+
+"That's the library car park."
+
+"It says 'Charge here'. I charged here. All three are the same."
+
+Nicole wrote "three the same" in the margin and didn't argue. I ought to have left then. I had a room of my own to be in. But five days into the rebuild I had nothing a person could put a thumb on, and Nicole had been at hers for five minutes, and I wanted to see what the second outline was for.
+
+Sam was still holding the sheet, and the mug. "What happens when my phone rings?"
+
+"To that? Nothing."
+
+"And to the real one?"
+
+:::
+
 ## A.1 The tool chain: SDK, workload and emulator
 
 ### Four pieces besides the SDK
 
-You installed the .NET 11 SDK in section 1.7. A .NET MAUI app for Android needs four more pieces: the **workload** `maui-android`, which adds MAUI's build targets and the .NET for Android runtime; the **Android SDK**, with the platform libraries and tools such as `adb`; a **JDK** for the Java parts of the build; and the **emulator**, a virtual phone.
+The driver prototype is a two-screen app in .NET MAUI, Microsoft's framework for phone and desktop apps. It needs the .NET 11 SDK (section 1.7), plus the **workload** `maui-android` (MAUI's build targets and the .NET for Android runtime); the **Android SDK** (platform libraries and tools such as `adb`); a **JDK** for the build's Java parts; and the **emulator**, a virtual phone.
 
-The workload comes from the .NET CLI. Pin the workload set the sample was verified with, as the front matter does:
+Install the workload set the sample was verified with; `--version` pins it:
 
 ```bash
 dotnet workload install maui-android --version 11.0.100.1
@@ -38,11 +94,11 @@ Installed Workload Id      Manifest Version      Installation Source
 maui-android               11.0.0/11.0.100       SDK 11.0.100
 ```
 
-Workload set 11.0.100.1 ships .NET MAUI 11.0.0, the version `Directory.Packages.props` pins. On Linux the workload installs per user, so never run the command with `sudo`.
+This set ships .NET MAUI 11.0.0. On Linux it installs per user, so never use `sudo`.
 
 ### The Android SDK and a JDK
 
-.NET for Android can install both for you. The `InstallAndroidDependencies` build target reads a project, works out which Android SDK components it needs, and downloads them, plus a JDK if you name a folder for it:
+The `InstallAndroidDependencies` build target downloads the Android SDK, plus a JDK if you name its folder:
 
 ```bash
 dotnet build learn/IntA.DriverPrototype/IntA.DriverPrototype/IntA.DriverPrototype.csproj \
@@ -54,11 +110,11 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
 export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
 ```
 
-Both directories must be absolute paths, so the commands use `$HOME`: the shell does not expand a `~` in the middle of an argument. Put the `export` lines in your shell profile. An Android SDK from Android Studio works as well. If you install a JDK yourself, Microsoft recommends its OpenJDK 21; a Java runtime alone lacks tools such as `jar` that the build needs.
+Both paths must be absolute; use `$HOME`, because the shell does not expand a `~` mid-argument. Put the exports in your shell profile. Android Studio's SDK also works. If you install a JDK yourself, Microsoft recommends its OpenJDK 21; a Java runtime alone lacks build tools such as `jar`.
 
 ### A virtual phone
 
-Building needs no device, but running does. The emulator and a system image come from `sdkmanager`, and `avdmanager` creates an Android Virtual Device (AVD), a named phone with a screen size and an Android version:
+Building needs no device, but running does. Install the emulator with a system image, create an Android Virtual Device (AVD), a named phone with a screen size and Android version, and start it:
 
 ```bash
 sdkmanager --install emulator "system-images;android-36;google_apis;x86_64"
@@ -69,11 +125,11 @@ adb wait-for-device
 adb shell getprop sys.boot_completed
 ```
 
-The last command prints `1` once Android has booted. The emulator needs hardware virtualization to run at a usable speed: KVM on Linux (check that `/dev/kvm` exists), the Windows Hypervisor Platform on Windows.
+The last command prints `1` once Android has booted. Usable speed needs hardware virtualization: KVM on Linux (check for `/dev/kvm`), Windows Hypervisor Platform on Windows.
 
 > **Version note:** on the Fedora laptop used to verify this interlude (emulator 37.2.13), the Android 37 Google APIs image (revision 8) never finished booting, so the course uses API 36. The headless emulator (`-no-window`) also crashed there on a cold boot, while the windowed one worked. If yours misbehaves the same way, try the other image or drop the flag.
 
-On Windows, Visual Studio with its .NET MAUI workload installs the same pieces and adds a graphical Android Device Manager. The book stays with the command line, which works the same in CI, on Linux and on a Mac.
+On Windows, Visual Studio's .NET MAUI workload installs all this.
 
 > **Try it**
 >
@@ -89,16 +145,16 @@ On Windows, Visual Studio with its .NET MAUI workload installs the same pieces a
 
 ### What the template gives you
 
-`dotnet new maui -n DriverApp` creates one project that targets several platforms:
+`dotnet new maui -n DriverApp` creates one project for several platforms:
 
-- `MauiProgram.cs`, the composition root. `CreateMauiApp` builds a `MauiApp` the way `WebApplication.CreateBuilder` builds an ASP.NET Core host: services, logging, fonts.
-- `App.xaml` and `App.xaml.cs`, the application. Its resources (colours and styles) apply to every page, and `CreateWindow` decides what the first window shows.
-- `AppShell.xaml`, the **Shell**: the app's navigation frame, holding routes to pages, tabs or a flyout menu.
-- `MainPage.xaml`, a sample page with a counter button.
-- `Platforms/`, one folder per operating system with the code that starts the app there: `MainActivity` and `MainApplication` on Android, app and scene delegates on iOS and Mac Catalyst, a WinUI `App` on Windows.
-- `Resources/`, the icon, splash screen, fonts, images and XAML styles. The build turns one SVG icon into every size each platform needs.
+- `MauiProgram.cs`, the composition root: `CreateMauiApp` sets up services, logging and fonts, as `WebApplication.CreateBuilder` does in ASP.NET Core.
+- `App.xaml` and `App.xaml.cs`: app-wide colours and styles, and `CreateWindow`, which fills the first window.
+- `AppShell.xaml`, the **Shell**: the navigation frame, holding routes to pages, tabs or a flyout menu.
+- `MainPage.xaml`, a sample page.
+- `Platforms/`: per-platform startup code, such as Android's `MainActivity`.
+- `Resources/`: icon, splash screen, fonts, images and XAML styles. One SVG icon yields every size.
 
-There is no separate Android project, iOS project or shared library, as there was in Xamarin. A **head** is one platform build of the same project, and the target framework picks it. The prototype's project file declares them like this:
+A **head** is one platform build of this project, picked by the target framework. The prototype's project file declares its heads:
 
 ```xml
 <!-- File: learn/IntA.DriverPrototype/IntA.DriverPrototype/IntA.DriverPrototype.csproj @ int-a -->
@@ -124,13 +180,13 @@ There is no separate Android project, iOS project or shared library, as there wa
 </PropertyGroup>
 ```
 
-`SingleProject` tells MSBuild to compile only the matching `Platforms/` folder into each head, so `MainActivity` exists only in the Android build. `ApplicationId` is the package name Android knows the app by; `adb` and the Play Store use it.
+`SingleProject` compiles only the matching `Platforms/` folder into each head. `ApplicationId` is the package name that Android, `adb` and the Play Store use.
 
 ### Why the course builds Android only
 
-Every head needs its platform's own tool chain. iOS and Mac Catalyst need Xcode, which runs only on macOS, and the Windows head needs Windows. Android's tool chain runs everywhere, so every student's laptop and every CI runner can build the same head, and the course builds `net11.0-android` only. The conditions above still add the other heads on machines that can build them, so a team with a Mac can try iOS without changing anything.
+iOS and Mac Catalyst heads need Xcode on macOS; the Windows head needs Windows. Android's tool chain runs on every laptop and CI runner, so the course builds only `net11.0-android`, which is also the only target the template lists on Linux. The conditions above add the other heads on machines that can build them.
 
-On Linux the template itself lists only `net11.0-android`. The prototype adds the split of section 19.4: logic that needs no phone, such as validating a spend cap, lives in a plain `net11.0` library, `IntA.DriverPrototype.Core`, whose tests run without the workload. The head holds pages, wiring and platform code.
+Logic that needs no phone, such as validating a spend cap, lives in a plain `net11.0` library, `IntA.DriverPrototype.Core`, whose tests need no workload. Section 19.4 makes the same split.
 
 > **Try it**
 >
@@ -145,9 +201,9 @@ On Linux the template itself lists only `net11.0-android`. The prototype adds th
 
 ### The operating system is in charge
 
-A web API runs until someone stops it. A phone app does not decide when it runs. Android pauses it when a dialog covers it, stops it when the driver goes home or takes a call, and may kill the stopped process at any time to free memory for the app in front. A killed process gets no warning and runs no more code; next time, the app starts from nothing.
+Android stops an app that is no longer visible, and may then kill its process without warning to free memory. The next launch starts from nothing.
 
-.NET MAUI reports these transitions as six events on `Window`: `Created`, `Activated`, `Deactivated`, `Stopped`, `Resumed` and `Destroying`. The state diagram shows how they connect, including the one transition that raises no event at all.
+.NET MAUI raises six `Window` events, and this diagram shows when:
 
 ```mermaid
 stateDiagram-v2
@@ -160,11 +216,11 @@ stateDiagram-v2
     Stopped --> [*]: process killed (no event)
 ```
 
-A stopped app either comes back through `Resumed` or ends. It ends with `Destroying` when the activity finishes, for example when the driver presses Back on the first page. When Android kills the process to reclaim memory, nothing is raised: the arrow exists, but your code never sees it.
+`Destroying` comes only when the activity, Android's own object for a screen, finishes, as on Back from the first page. A kill raises no event at all.
 
 ### Logging each event
 
-The prototype subscribes to all six in `App.CreateWindow` and writes each one as a log entry:
+The prototype logs all six in `App.CreateWindow`:
 
 ```csharp
 // File: learn/IntA.DriverPrototype/IntA.DriverPrototype/App.xaml.cs @ int-a
@@ -186,9 +242,9 @@ private void LogLifecycle(string lifecycleEvent) =>
     _logger.LogInformation("Window lifecycle {LifecycleEvent}", lifecycleEvent);
 ```
 
-`App` receives `ILogger<App>` through its constructor, because `UseMauiApp<App>()` resolves it from the dependency injection container you know from ASP.NET Core. The message is a **message template**: `{LifecycleEvent}` names a field, so a log backend stores `LifecycleEvent = Stopped` as data it can count or filter by, where an interpolated string would bake the value into text. Interlude B builds on this difference.
+`App` gets its `ILogger<App>` by constructor injection. In the **message template**, `{LifecycleEvent}` names a field, so a log backend stores `LifecycleEvent = Stopped` as data to count or filter by; an interpolated string would bake the value into text.
 
-The template's `AddDebug()` writes only while a debugger is attached; in a run from the command line it put nothing in logcat. The prototype adds a console logger, because .NET for Android writes standard output to logcat under the tag `DOTNET`:
+The project template's `AddDebug()` writes only while a debugger is attached. The prototype adds a console logger, which reaches logcat, Android's system log, where .NET for Android writes standard output under the tag `DOTNET`:
 
 ```csharp
 // File: learn/IntA.DriverPrototype/IntA.DriverPrototype/MauiProgram.cs @ int-a
@@ -204,11 +260,11 @@ The template's `AddDebug()` writes only while a debugger is attached; in a run f
         });
 ```
 
-`Microsoft.Extensions.Logging.Console` 11.0.0 is pinned in the interlude's own `Directory.Packages.props`. Its text shows the message but not the fields; Interlude B sends the entries to a backend that keeps them.
+The console (`Microsoft.Extensions.Logging.Console` 11.0.0) shows only the message; Interlude B's backend keeps the fields.
 
 ### What Android does underneath
 
-Each event mirrors a callback on Android's `Activity`. Microsoft's lifecycle documentation gives the mapping. On the emulator, Android's event log (`adb logcat -b events`, the `wm_on_*_called` lines) confirmed it for every event but `Created`: each `Window` event followed its callback within 2 ms, and `Destroying` within 20 ms.
+Microsoft's documentation maps each event to an Android `Activity` callback. The emulator's event log (`adb logcat -b events`) confirmed all but `Created`: each event followed its callback within 2 ms, `Destroying` within 20 ms.
 
 | `Window` event | Android `Activity` callback | Typical cause |
 |---|---|---|
@@ -219,7 +275,7 @@ Each event mirrors a callback on Android's `Activity`. Microsoft's lifecycle doc
 | `Resumed` | `OnRestart` | The driver comes back to a stopped app |
 | `Destroying` | `OnDestroy` | The activity finishes, for example Back |
 
-`Stopped` is the last event a backgrounded app can count on. Microsoft's documentation says to cancel long-running work there, because "there's no guarantee that an app will resume from this state". Anything the driver asked for that matters must already be saved. Section 19.6 builds Ohmline's answer, a durable outbox drained only while the window is in the foreground, and section 19.10 returns to suspension when it asks whether a phone should run actors.
+`Stopped` is the last event a backgrounded app can count on. Save anything that matters by then (sections 19.6 and 19.10). Microsoft's documentation says to cancel long-running work there, because "there's no guarantee that an app will resume from this state".
 
 > **Try it**
 >
@@ -258,7 +314,7 @@ Each event mirrors a callback on Android's `Activity`. Microsoft's lifecycle doc
 
 ### Start on paper
 
-A **paper prototype** is a sketch of each screen, drawn before any code and tested by asking a person to "tap" it with a finger. It is cheap to throw away, which is the point: the team argues about what the driver needs, not about XAML. The diagram records the prototype's sketch from top to bottom.
+A **paper prototype** is a throwaway sketch of each screen, drawn before any code and tested by asking a person to "tap" it. This diagram records the prototype's sketch:
 
 ```mermaid
 flowchart TB
@@ -279,11 +335,11 @@ flowchart TB
     card -->|"Charge here"| h2
 ```
 
-Each card leads to *Start charging* for that charger. The start button sits at the bottom of the screen on purpose: on a tall phone held in one hand, the bottom third is where the thumb reaches.
+The start button sits in the bottom third, within one-handed thumb reach.
 
 ### From boxes to layouts
 
-XAML describes the same tree. Read the sketch as rows: a `Grid` with `RowDefinitions="Auto,Auto,*,Auto"` gives the heading, the filter and the caption their natural height (`Auto`) and the list everything left (`*`). Inside a row, a `VerticalStackLayout` stacks children with a fixed spacing, and a nested `Grid` with `ColumnDefinitions="*,Auto"` puts a label and a switch side by side.
+Read the sketch as rows. A `Grid` with `RowDefinitions="Auto,Auto,*,Auto"` gives heading, filter and caption their natural height (`Auto`) and the list everything left (`*`). A `VerticalStackLayout` stacks children with fixed spacing; a nested `Grid` with `ColumnDefinitions="*,Auto"` puts label and switch side by side.
 
 ```xaml
 <!-- File: learn/IntA.DriverPrototype/IntA.DriverPrototype/Pages/FindChargerPage.xaml @ int-a -->
@@ -313,13 +369,13 @@ XAML describes the same tree. Read the sketch as rows: a `Grid` with `RowDefinit
 </Grid>
 ```
 
-No element sets a size: rows and columns size themselves from content and screen, so the page works on any phone and with large text. Colours and fonts come from named styles in `Resources/Styles/Styles.xaml`. The prototype declares the XAML namespaces explicitly; the .NET 11 template leaves them implicit, which compiles the same way.
+No element sets a size, so the page works on any phone and with large text. Named styles in `Resources/Styles/Styles.xaml` set colours and fonts. The prototype declares its XAML namespaces; the .NET 11 template leaves them implicit.
 
-Each card is its own `ContentView`, `ChargerRow.xaml`, with a two-column `Grid` for name and distance, availability and price, and a full-width button. *Start charging* is a `Grid` with two rows, `*,Auto`: a `ScrollView` holding the form, and the button pinned below it.
+Each card is a `ContentView`, a reusable piece of a page, in `ChargerRow.xaml`: a two-column `Grid` above a full-width button. *Start charging* uses rows `*,Auto`: a scrolling form above a pinned button.
 
 ### Plain code-behind, for now
 
-The page fills its list in its code-behind file, the C# partial class compiled together with the XAML:
+The page fills its list in code-behind, the C# partial class compiled with the XAML:
 
 ```csharp
 // File: learn/IntA.DriverPrototype/IntA.DriverPrototype/Pages/FindChargerPage.xaml.cs @ int-a
@@ -340,9 +396,9 @@ private void ShowChargers()
 }
 ```
 
-`x:Name="ChargerList"` in the XAML becomes the field `ChargerList` here. `NearbyChargers.Sample` lives in the core library, three `ChargerSummary` records for charge points such as `OHM-SLC-0042` with connectors like `OHM-SLC-0042/2`. `Navigation.PushAsync` puts *Start charging* on top of the Shell's navigation stack, and the system back button pops it.
+`x:Name="ChargerList"` in the XAML becomes a field here. `NearbyChargers.Sample`, in the core library, holds the three sample chargers. `Navigation.PushAsync` pushes *Start charging* onto the Shell's navigation stack; the back button pops it.
 
-This works for two screens and already shows the strain: the page creates views by hand, rebuilds them all when one switch changes, wires events between views, and cannot be tested without a running app. Interlude C moves this logic into a view model with data binding, starting from a page just like this one.
+This has a cost: the page creates views by hand, rebuilds them all on every toggle, wires events between views, and cannot be tested without a running app. Interlude C's view model fixes this.
 
 > **Try it**
 >
@@ -358,9 +414,7 @@ This works for two screens and already shows the strain: the page creates views 
 
 ### Four checks for a phone in a car park
 
-A driver uses the app outdoors, in a hurry, sometimes in gloves or with a screen reader. Four checks catch most of what goes wrong.
-
-**Touch targets.** Android's accessibility guidance asks for touch targets of at least 48 × 48 dp, and MAUI's device-independent units are dp on Android. The template's styles use 44, Apple's number. The prototype raises them to 48:
+**Touch targets.** Android's accessibility guidance asks for at least 48 × 48 dp (density-independent pixels), and MAUI's device-independent units are dp on Android. The template uses 44, Apple's number; the prototype raises it to 48:
 
 ```xaml
 <!-- File: learn/IntA.DriverPrototype/IntA.DriverPrototype/Resources/Styles/Styles.xaml @ int-a -->
@@ -371,11 +425,11 @@ A driver uses the app outdoors, in a hurry, sometimes in gloves or with a screen
   <Setter Property="MinimumWidthRequest" Value="48" />
 ```
 
-**Font scaling.** Android lets users enlarge text, and MAUI scales font sizes with it by default (`FontAutoScalingEnabled` is true). The danger is a page that cannot grow: fixed heights clip text, and a row that only fits at 100% spills off screen. At a font scale of 2.0 on the emulator, the prototype's labels wrap and the list scrolls, but the price column squeezes the charger's name into two lines. Android 14 and later [scale large text less than small text](https://developer.android.com/about/versions/14/features#non-linear-font-scaling), so test at the largest setting rather than assuming everything doubles.
+**Font scaling.** MAUI scales fonts with Android's text size by default (`FontAutoScalingEnabled`). Fixed heights clip enlarged text, and rows that only fit at 100% spill off screen. Android 14 and later [scale large text less than small text](https://developer.android.com/about/versions/14/features#non-linear-font-scaling), so test at the largest setting.
 
-**Contrast.** The Web Content Accessibility Guidelines (WCAG) 2.2 ask for a contrast ratio of at least 4.5:1 for normal text. The template's placeholder colour, light grey `#C8C8C8` on white, reaches 1.67:1. Bright sunlight makes it worse. The prototype uses `#6E6E6E`, at 5.1:1.
+**Contrast.** The Web Content Accessibility Guidelines (WCAG) 2.2 require a contrast ratio of at least 4.5:1 for normal text. The template's placeholder, `#C8C8C8` on white, reaches 1.67:1; the prototype's `#6E6E6E`, 5.1:1.
 
-**Screen reader names.** TalkBack, Android's screen reader, speaks a control's text when it receives focus. Controls without text need `SemanticProperties.Description`, headings need `SemanticProperties.HeadingLevel` so TalkBack users can jump between them, and state must never be shown by colour alone: the cards say "No connector free" as well as greying the button. Two details are less obvious. Three buttons that all say "Charge here" sound identical, so each card's button gets a description naming its charger. And on Android an `Entry` must not get a `Description`, because it stops TalkBack's editing actions:
+**Screen reader names.** TalkBack, Android's screen reader, speaks a control's text on focus. Controls without text need `SemanticProperties.Description`; headings need `SemanticProperties.HeadingLevel`, for jumping between them. Never show state by colour alone: beside the grey button, a card says "No connector free". Identical "Charge here" buttons each get a description naming their charger. On Android, never give an `Entry` a `Description`, because it stops TalkBack's editing actions:
 
 ```xaml
 <!-- File: learn/IntA.DriverPrototype/IntA.DriverPrototype/Pages/StartChargingPage.xaml @ int-a -->
@@ -386,11 +440,11 @@ A driver uses the app outdoors, in a hurry, sometimes in gloves or with a screen
        Placeholder="Spend cap in US dollars, such as 40" />
 ```
 
-When validation fails, the page also calls `SemanticScreenReader.Announce` with the error, because a new red line is invisible to someone who cannot see it.
+The page also passes validation errors to `SemanticScreenReader.Announce`, which speaks them.
 
 ### Checks a test can make
 
-Half of these checks need only the XAML. `IntA.DriverPrototype.Tests` reads the head's XAML files as plain XML, without loading MAUI, and fails when an input style is under 48 units, a page sets a fixed font size or turns off scaling, an input has no name, or a text colour misses 4.5:1 in either theme:
+`IntA.DriverPrototype.Tests` reads the head's XAML as plain XML and fails when an input style is under 48 units, a page sets a fixed font size or turns off scaling, an input has no name, or a text colour misses 4.5:1 in either theme:
 
 ```csharp
 // File: learn/IntA.DriverPrototype/IntA.DriverPrototype.Tests/Usability/UsabilityTests.cs @ int-a
@@ -411,19 +465,19 @@ foreach (var style in Styles().Root!.Elements(Maui + "Style"))
 }
 ```
 
-Each style's text colours are checked against its own background, or the page's. `Contrast.Ratio` implements the WCAG luminance formula, and disabled states are skipped because WCAG exempts inactive controls. The tests run in under a second on any machine and guard against regressions. They cannot tell you whether a driver finds the right button; only a person can.
+The loop checks each text colour against its style's own background, or the page's if it sets none. `Contrast.Ratio` implements the WCAG luminance formula; the tests skip disabled states, which WCAG exempts. Tests catch regressions; only a person can show whether a driver finds the right button.
 
 ### The checklist for your team's app
 
-Apply this to your own app this week, and record what you find in your team's repository:
+Check your own app this week and record findings in your team's repository:
 
 1. Every tappable thing is at least 48 × 48 dp, including icons and list rows.
-2. No page sets a font size or a fixed height on text; with the font scale at its maximum, nothing is clipped and everything can still be reached.
+2. No page sets a font size or fixed text height; at maximum font scale nothing is clipped or out of reach.
 3. Every text colour reaches 4.5:1 on its background, in light and dark theme.
-4. With TalkBack on, every control announces a name that makes sense on its own, and headings are marked.
+4. With TalkBack on, every control's name makes sense alone, and headings are marked.
 5. No state is shown by colour alone.
-6. The main action sits where a thumb reaches it.
-7. Errors are written in the driver's words and announced to the screen reader.
+6. The main action is within thumb reach.
+7. Errors use the driver's words and are announced to the screen reader.
 
 > **Try it**
 >
@@ -451,13 +505,3 @@ Apply this to your own app this week, and record what you find in your team's re
 4. **Extend.** Starting from `int-a`, keep unfinished input across a kill: when the window raises `Stopped`, write the spend cap the driver has typed to `Preferences`, and restore it in the page's constructor. Prove it works by typing a value, going home, running `adb shell am kill` and launching the app again.
 5. **Break it.** In `Resources/Styles/Styles.xaml`, change the `Entry` style's light `PlaceholderColor` from `Gray500` to `Gray200`, the template's colour. Expect `Every_text_colour_meets_the_contrast_minimum(theme: "Light")` to fail with a ratio of `1.6730922959950039` and the message `Entry.PlaceholderColor: Gray200 on White (Light)`.
 6. **Break it.** Add `SemanticProperties.Description="Spend cap"` to the `Entry` on *Start charging*. Expect `Every_input_has_a_name_a_screen_reader_can_say` to fail with "use a Placeholder, not a Description", then turn on TalkBack on the emulator and try to edit the field to see why the rule exists.
-
-## Further reading
-
-- Microsoft, [*App lifecycle*](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/app-lifecycle?view=net-maui-11.0) (.NET MAUI, 2026). The six `Window` events, their mapping to Android, iOS and Windows, and what to do in each.
-- Android Developers, [*The activity lifecycle*](https://developer.android.com/guide/components/activities/activity-lifecycle) (2026). Android's account of `onPause`, `onStop` and process death.
-- Microsoft, [*Install .NET for Android dependencies*](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies) (2026). `InstallAndroidDependencies`, its properties, and installing the SDK and JDK by hand.
-- Microsoft, [*Build accessible apps with semantic properties*](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/accessibility?view=net-maui-11.0) (.NET MAUI, 2026). Semantic properties, the Android `Entry` warning and a checklist.
-- Android Developers, [*Make apps more accessible*](https://developer.android.com/guide/topics/ui/accessibility/apps) (2026). Touch target size, contrast and testing with TalkBack and Accessibility Scanner.
-- W3C, [*Web Content Accessibility Guidelines (WCAG) 2.2*](https://www.w3.org/TR/WCAG22/) (2023), success criterion 1.4.3 "Contrast (Minimum)". The 4.5:1 rule and the relative luminance formula the tests implement.
-- Jakob Nielsen, ["Paper Prototyping: Getting User Data Before You Code"](https://www.nngroup.com/articles/paper-prototyping/) (Nielsen Norman Group, 2003). Why testing a paper mock-up with users finds problems while changing them is still cheap.

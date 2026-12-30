@@ -1,11 +1,5 @@
 # Chapter 15. Process Managers and Sagas
 
-At 07:52 a driver at `slc-west-garage` taps "Start charging" on connector `OHM-SLC-0107/2`. Three contexts say yes. Driver Accounts locks her card's token for the new session, the payment side holds USD 50.00 on her card, and Site Energy allocates 22 kW to the connector. Then nothing happens: the cable is not seated in the car's inlet, and no energy flows. After five minutes she drives to another garage, where the charger refuses her card because its token is still locked to a session that never began. Back at `slc-west-garage`, 22 kW of the site's budget sits on an idle connector while a delivery van's request waits in the queue, and her bank shows USD 50.00 pending.
-
-Every aggregate kept its own rules. The token refused a second session, as section 12.7 designed it to; the site's allocations fit its capacity, as section 7.8 proved. What failed was the charge as a whole: a sequence of steps across three contexts, with a deadline and a way back, which no aggregate owns and nothing at the end of Chapter 14 coordinates.
-
-This chapter gives that sequence an owner, starting with the cheapest coordination there is, a subscriber that reacts to one event, and ending with the charging journey: a pure state machine in a persistent, sharded actor with timers.
-
 > **In this chapter you will:**
 >
 > - turn a session's end into other contexts' commands with a subscriber that sends the same command ids however often it runs;
@@ -21,17 +15,91 @@ This chapter gives that sequence an owner, starting with the cheapest coordinati
 > git checkout ch14-s07
 > ```
 
+::: story
+
+## The story: Fifty dollars pending
+
+Plugging a car in badly turns out to be hard. On Thursday, before lunch, Sam stood at connector `OHM-SLC-0107/2` in `slc-west-garage` with the pool car's charging cable and tried, and three times running the plug seated itself with a click that carried across the bay. Sam has talked too many callers through it to get it wrong on purpose.
+
+We had driven out in the pool car, the three of us, with Sam in the back reading the ticket and nobody touching the radio. The thaw had tracked mud into the garage as far as the first pillar. Kevin had his laptop open on the car's roof. The last time he and I had stood in this garage it had been on the roof of Doug's, and the two of us had been speaking.
+
+On the fourth try Sam was reading the ticket again, and the plug stopped short.
+
+"That's how she did it," Sam said. "She wasn't trying."
+
+The ticket said that at 07:52 a driver here had tapped "Start charging". The west garage was still on the old system, and the old system said yes to her three times over. It locked her card's token to the new session. It held USD 50.00 on the card. It allocated her 22 kW. Then nothing happened, because the cable wasn't seated and no energy went anywhere. She gave it five minutes and drove to another garage, where the charger refused her card, because its token was still locked to a session that had never begun. Back here 22 kW sat on an idle connector while a delivery van's request waited. And her bank showed USD 50.00 pending.
+
+I thought about her at the second garage, being refused, with a card that was perfectly good.
+
+Kevin had given all three back by hand first thing that morning. Now Sam had done it to us again, and Kevin gave them back again, without comment.
+
+"So which part do I say broke?" Sam asked.
+
+"None of it." He turned the laptop so that we could see. He had written her morning as a test against the new code, ours, and it was green. "Every rule is kept. It ends with the same three things stranded."
+
+I stood in the cold and looked at it. It was green, and it was the bad news.
+
+"Each piece has an owner," I said. "The whole charge doesn't. Somebody taps, and from there to the end of it, with a deadline, and a way back if it never gets going, that belongs to nobody." Our own glossary has a name for it, the charging journey. Nothing in the code is called that.
+
+Kevin started the first step there on the car roof, as he has written handlers for six years: tell the token to lock, then record that the journey has begun.
+
+"What does a restart find between those two lines?" I asked.
+
+He stopped typing. The lock has gone out. The node comes back to a journal with no journey in it, and somewhere there is a card locked for a journey that nothing has ever heard of.
+
+Sam held up the ticket. "I have one of these."
+
+He didn't tell me why it had worked for six years. He swapped the two lines. "Emily. Save, then send. Now a restart finds a journey waiting for a lock, and asks again. So it can ask twice, and the next step asks a bank for fifty dollars."
+
+Sam was still looking at the ticket. "What do I tell her?"
+
+"That her card works, and the fifty dollars will drop off," I said.
+
+"When?"
+
+Nobody in the garage knew.
+
+"I'll tell her it's pending. She knows that. It's why she called."
+
+On Monday the first line on Paula's list was USD 19.60, and by five past nine nobody on the operations call could say where it was. It was a capture, on Saturday night at the depot's public bays, against a hold of USD 50.00. TallyPay had been asked, and the request had timed out.
+
+"Did we take it?" Paula said.
+
+Kevin had the old system's log open. "We sent it. Nothing came back."
+
+"That's what we did. I asked whether we took it." I could hear her calculator running under the words. "I said this in October, slowly. A capture that is asked for twice must never take the money twice."
+
+"I wrote it down."
+
+"I watched you write it down."
+
+The rest of the call was hers. Four attempts, she said, with a longer pause each time. After four it is a debt, with an amount and a name on it, and debts are hers. Thursday's cable got a deadline as well, and the number was Doug's: two minutes.
+
+On Tuesday we carried the laptop up to her desk. A line of TallyPay's statement was circled in pencil, and the calculator's paper roll had curled over the edge of the desk and down toward the floor.
+
+"We took it. Once. I phoned them."
+
+She didn't look pleased about it, or relieved. She looked like somebody whose column had added up, which I suppose it had.
+
+Kevin showed her one capture fail and the pause begin. To see the debt she would have to sit through three pauses, he said. He could move the clock on instead, once he was sure the timer had been set before he moved it, and he wasn't sure yet.
+
+Paula circled the next line down. "Come back when you know the timer is set. I want to watch the fourth one fail."
+
+:::
+
 ## 15.1 Saga or process manager? Choreography first
 
 ### A session ends, and two other contexts must hear of it
 
-Section 8.5 wrote the lilac sticky "whenever a session ends, release its power allocation and unlock its token" as a pure policy, `ReleaseOnSessionEnded`, which returns Charging's own intents. Nothing runs it yet, so every ended session keeps its connector's power and its driver's token for ever. The two reactions are independent: neither needs the other, neither has a deadline anyone notices within seconds, and neither remembers anything between events. That shape decides how much machinery the coordination deserves.
+Nothing yet runs section 8.5's pure policy `ReleaseOnSessionEnded` (release the power allocation, unlock the token).
 
 ### Three words for coordination
 
-Garcia-Molina and Salem's [*Sagas*](https://dl.acm.org/doi/10.1145/38713.38742) (SIGMOD 1987, section 1 "Introduction" and section 4 "Backward Recovery") split a long-lived database transaction into short transactions T1 to Tn, each with a compensating transaction that semantically undoes it, so a failure at step k runs Ck-1 down to C1 instead of holding locks for hours. Today "saga" names any long-running process across consistency boundaries that compensates instead of rolling back. Hohpe and Woolf's [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686) (2003, ch. 7 "Message Routing") describe the [**Process Manager**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html), a central unit that keeps a sequence's state and decides its next step; Vernon ([*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), 2015, ch. 7 "Message Routing", section "Process Manager") implements it as an actor. Khononov ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html), 2021, ch. 9 "Communication Patterns", sections "Saga" and "Process Manager") draws the practical line, in effect: a saga maps events to commands along a linear flow, and once the next step branches on accumulated state, you want a process manager. A process manager does the work of Helland's **activity** from Chapter 1, the state through which an entity manages its workflow with its partners ([*Life Beyond Distributed Transactions*](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf), section "Entities Manage Per-Partner State (“Activities”)").
+Garcia-Molina and Salem's [*Sagas*](https://dl.acm.org/doi/10.1145/38713.38742) (SIGMOD 1987, section 1 "Introduction" and section 4 "Backward Recovery") split a long-lived database transaction into short ones, T1 to Tn, each with a compensating transaction that semantically undoes it: a failure at step k runs Ck-1 down to C1. Today a "saga" is any long-running process across consistency boundaries that compensates instead of rolling back.
 
-Below both sits **choreography**: no coordinator, each context reacting by itself to the facts it cares about. Its opposite, **orchestration**, has one participant tell the others what to do.
+Hohpe and Woolf's [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686) (2003, ch. 7 "Message Routing") describe the [**Process Manager**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html), which keeps a sequence's state and decides its next step; Vernon ([*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), 2015, ch. 7 "Message Routing", section "Process Manager") implements it as an actor. Khononov ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html), 2021, ch. 9 "Communication Patterns", sections "Saga" and "Process Manager") in effect draws the line: a saga maps events to commands along a linear flow; a process manager branches on accumulated state. It does the work of Helland's **activity**, the state through which an entity manages its workflow with its partners ([*Life Beyond Distributed Transactions*](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf), section "Entities Manage Per-Partner State (“Activities”)").
+
+In **choreography** each context reacts to the facts it cares about, with no coordinator. In **orchestration** one participant tells the others what to do.
 
 | Question | Choreography | Process manager |
 |---|---|---|
@@ -41,11 +109,11 @@ Below both sits **choreography**: no coordinator, each context reacting by itsel
 | Compensation | Each subscriber for itself | Decided in one place |
 | "Where is this charge now?" | Reconstructed from logs | One query |
 
-"Whenever a session ends" needs none of the right-hand column, so it gets the smallest thing that works.
+The policy's two reactions are independent and need no memory or urgent deadline, so a subscriber is enough.
 
 ### A subscriber is a projection with no table
 
-A subscriber is a projection (section 13.4) whose handler sends commands instead of writing rows. Tag `ch15-s01` adds `SessionEndedSubscriber`, projection id `session-ended-subscriber-v1`, on the `charging-session` tag, as the fifth of `ChargingReadModelsExtensions.Streams`, so one instance runs in the cluster (section 13.6). It uses `RecordAndSkip(MaxRetries: 5)` (section 13.7), because a missed release keeps one connector's power from the others, while a stopped subscriber keeps every connector's. The translation is a pure static function:
+A subscriber is a projection (section 13.4) whose handler sends commands instead of writing rows. `SessionEndedSubscriber` (`session-ended-subscriber-v1`) reads the `charging-session` tag, one instance per cluster (section 13.6). It uses `RecordAndSkip(MaxRetries: 5)` (section 13.7): a missed release strands one connector's power, a stopped subscriber every connector's. Its translation is pure:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Policies/SessionEndedSubscriber.cs @ ch15-s01
@@ -77,11 +145,11 @@ private static SessionEndedCommand? Translate(ChargingIntent intent, CommandId c
     };
 ```
 
-The result is a union, `public union SessionEndedCommand(ReleaseAllocation, UnlockFromSession);`, because the two commands come from two projects and share no base type; `SendAsync` switches over it and asks each case's shard region, with a 5 s timeout. The intents this subscriber never receives map to `null` explicitly, so a new kind of intent is a compile error here rather than a silent drop.
+`SessionEndedCommand` is a union of the two commands, and the subscriber's `SendAsync` asks each one's shard region, with a 5 s timeout. Intents this subscriber never receives map to `null` explicitly, so a new kind is a compile error.
 
 ### The same command every time
 
-The runner stores the offset after the handler, so delivery is at least once: a crash after the commands went out and before the offset committed sends them again. Fresh command ids would make the repeat a new command to the receiving shell, so the ids are derived from the cause instead, through a new kernel function (kernel version 2.8.0):
+The runner stores the offset after the handler, so delivery is at least once: a crash in between repeats the commands. Fresh ids would make them new commands, so ids are derived from the cause:
 
 ```csharp
 // File: src/Ohmline.SharedKernel/Identity/CommandId.cs @ ch15-s01
@@ -94,9 +162,9 @@ public static CommandId Derive(CommandId cause, string purpose) =>
     new(GuidV7.Derive(cause.Value, purpose));
 ```
 
-`GuidV7.Derive` keeps the origin's timestamp and fills the other bits from a SHA-256 hash of origin and purpose, so the result is still a version 7 Guid that sorts where its cause does. The test `Given_the_same_event_read_twice_then_its_commands_carry_the_same_ids` pins the property. Two layers make the repeat harmless: the receiving shell answers a known command id with its first answer (section 12.6), and the deciders treat a second release or a second unlock as no change.
+`GuidV7.Derive` keeps the origin's timestamp, so the result sorts where its cause does, and fills the other bits from a SHA-256 hash of origin and purpose. The receiving shell answers a known command id with its first answer (section 12.6), and the deciders treat a second release or unlock as no change.
 
-`SubscriberRunTests` runs the real `ProjectionRunner` with stand-ins under the two regions' keys:
+One delivery, end to end:
 
 ```mermaid
 sequenceDiagram
@@ -116,9 +184,7 @@ sequenceDiagram
     R->>O: store offset in the same database transaction
 ```
 
-The offset moves only after both answers. If an ask times out, the handler throws, the runner restarts from the stored offset, and both commands go out again with the same ids. After five failed tries the runner records the event in `projection_failures` and moves on.
-
-A flow that must wait for an answer, or undo step two when step three fails, has nowhere in a subscriber to keep what it knows.
+The offset moves only after both answers. If an ask times out, the runner resends both commands; after five failed tries it records the event in `projection_failures` and moves on.
 
 > **Try it**
 >
@@ -135,9 +201,9 @@ A flow that must wait for an answer, or undo step two when step three fails, has
 
 ### A chain with memory
 
-Starting a charge, as section 4.3's start-charging board tells it, is a chain: lock the token, hold money, ask for power, start the charger, wait for the car to draw, wait for the session to end, capture what it cost. Each step waits for another context's answer, which decides the next step, and a failure late in the chain must undo the earlier steps. That is branching over accumulated state, [Khononov's signal](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html) for a process manager, and Ohmline's glossary already names it: the **charging journey**.
+When a charge starts, each answer decides the next step and a late failure must undo the earlier ones: [Khononov's signal](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html) for a process manager. Ohmline calls it the **charging journey**.
 
-Before any actor, the journey is a function. Unlike section 7.6's decider, a process manager also asks others to act, so its function returns three things: the new state, the events that record the step, and the **effects**, what to do next, as data.
+Its core is a pure function that returns the new state, the events that record the step and, unlike section 7.6's decider, **effects**: what others must do next, as data.
 
 ```mermaid
 stateDiagram-v2
@@ -157,11 +223,11 @@ stateDiagram-v2
     Abandoned --> [*]
 ```
 
-Sections 15.5 and 15.6 add timer arrows to the waiting states. There is no `Started` state: the journey asks for the lock in the same step that starts it, so a "started, nothing asked yet" state would never hold a journey. `NotStarted` is the initial state instead.
+Each arrow is labelled with the input that moves the journey. Sections 15.5 and 15.6 add timer arrows.
 
 ### The best use of a union
 
-The inputs come from everywhere: Charging's own `StartCharging` command, Driver Accounts' `TokenLocked` reply, Site Energy's `PowerAllocated`, the payment port's `HoldPlaced`, the session's `SessionStarted`, the journey's own `JourneyTimerElapsed`. They live in four projects and share no base type, so no closed hierarchy can gather them. A C# 15 union can (section 3.3):
+A union, unlike a closed hierarchy, can gather inputs from four projects that share no base type (section 3.3):
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/JourneyInput.cs @ ch15-s02
@@ -191,11 +257,13 @@ public union JourneyInput(
     JourneyTimerElapsed);
 ```
 
-This is the use ADR 0003 reserved for unions: a closed set of existing types, decided in one place, never sent or persisted. A new case does not compile until the decision table handles it. `Ohmline.Charging.Domain` now references the Site Energy and Driver Accounts contracts projects, as the architecture allows a downstream context, and still no actor package. Site Energy gained the replies `PowerAllocated` and `QueuedForPower`, named apart from its events `AllocationGranted` and `AllocationQueued` as Driver Accounts' reply `TokenLocked` is from `TokenLockedForSession`.
+ADR 0003 reserves unions for this: a closed set of existing types, decided in one place, never sent or persisted. `Ohmline.Charging.Domain` now references two other contexts' contracts, as a downstream context may, but no actor package.
 
-The states form a second union, `JourneyState`, whose waiting cases hold the journey's `JourneyTerms` (journey, session, token, connector, site, maximum power, hold), what earlier steps produced, and `Since`, when the step began. `Abandoned(JourneyState From, string Reason, string Detail)` keeps the state it was abandoned from, a union inside a record, which is fine because state is never persisted. The effects are a third union, `JourneyEffect`, with one nested record for each thing the shell can do: `LockToken`, `PlaceHold`, `RequestAllocation`, `StartCharger`, `StartTimer`, `CancelTimer`, `ReleaseAllocation`, `VoidHold`, `CapturePayment` and `UnlockToken`.
+In a second union, `JourneyState`, each waiting case holds the `JourneyTerms` (ids, maximum power and hold), what earlier steps produced, and `Since`, when the step began. `Abandoned(JourneyState From, string Reason, string Detail)` keeps the state it left. A third, `JourneyEffect`, has one record per thing the shell can do.
 
 ### Next: decide, evolve, enter
+
+`Next` decides the events, folds them into the new state with `Evolve`, and asks that state for its effects with `Enter`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch15-s02
@@ -214,7 +282,7 @@ public static JourneyStep Next(
 }
 ```
 
-`Next` decides the events, stamps them with the time from the `DecisionContext`, folds them into the new state with `Evolve`, and asks the new state what to do: the textbook `Next(state, input) -> (state, effects)`, plus the time in and the events out. The decision table pairs states with inputs:
+`Decide` is the decision table:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch15-s02
@@ -240,9 +308,9 @@ private static ImmutableArray<JourneyEvent> Decide(JourneyState state, JourneyIn
     };
 ```
 
-Every reply that names a session is matched to the journey's own with a `when` guard; the ports' results need none, because only this journey's calls are piped back to it. The last arm turns everything else into nothing: a reply that is late, repeated or meant for another journey. That arm is half of idempotency, and section 15.6 builds on it. The step events are `TokenSecured`, `HoldSecured`, `PowerSecured`, `EnergyFlowStarted` and `SettlementDue`, in the journey's words, because `TokenLocked` was already Driver Accounts' reply.
+A `when` guard checks that a reply naming a session names the journey's own; results from the journey's ports (section 15.4) need none, because only this journey's calls are piped back to it. The last arm, which ignores everything else, is half of idempotency (section 15.6).
 
-The effects come from the state the journey enters, not from the input that moved it:
+`Enter` takes the effects from the state entered, not the input:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch15-s02
@@ -270,11 +338,11 @@ private static ImmutableArray<JourneyEffect> Enter(JourneyState state, DateTimeO
     };
 ```
 
-Whoever enters `AwaitingHold` asks for a hold. That pays off twice: a recovered journey asks its current state what it was waiting for (section 15.3), and a journey whose answer was lost asks again with the same `Enter` (section 15.6). The energy-flow timer is computed from `Since`, so a late start still elapses two minutes after the step began.
+So a journey that recovered (section 15.3) or lost an answer (section 15.6) asks again through `Enter`. The energy-flow timer elapses two minutes after `Since`, however late it starts.
 
 ### The start event carries its data
 
-A journey restarted on another node after a shard rebalance has only its journal, so the first event must hold everything it was started with:
+A journey restarted on another node has only its journal, so the first event holds everything it was started with:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/JourneyEvent.cs @ ch15-s02
@@ -290,9 +358,9 @@ public sealed record JourneyStarted(
     : JourneyEvent(JourneyId);
 ```
 
-Nobody chooses `SessionId`: `ChargingJourney.SessionOf(journeyId)` is the journey's own Guid, so the session the journey starts is named after it and its events can be routed to the journey with no lookup (section 15.4).
+`SessionId` is the journey's own Guid, so the session's events reach it without lookup (section 15.4).
 
-Because effects are data, a test is three comparisons: given the history up to a step, when an input arrives, then these events, this state and these effects. The journey is deliberately not an `IDecider`: it refuses nothing, so a decider's error type would have no use. `Given_every_step_then_folding_its_events_gives_the_state_next_returned` checks the law both shapes share: replaying the events gives the state `Next` returned.
+Tests compare events, state and effects. The journey refuses nothing, so it is not an `IDecider`, but the same law holds: replaying the events gives the state `Next` returned.
 
 > **Try it**
 >
@@ -309,9 +377,9 @@ Because effects are data, a test is three comparisons: given the history up to a
 
 ### Store first, then act
 
-`Next` reads no clock, sends nothing and stores nothing; a shell must, and the order matters. A shell that sent `LockForSession` and crashed before storing `JourneyStarted` would leave a token locked for a journey its journal never heard of. Stored first, the same crash leaves a journal that says "awaiting token lock", and the recovered journey asks again. So the rule is **persist before acting**. Its price is that an effect may be carried out twice, before a crash and after recovery, which section 15.6 makes harmless.
+The shell's rule is **persist before acting**. A crash after sending `LockForSession` but before storing `JourneyStarted` would leave a token locked for an unrecorded journey. With it stored first, the recovered journey asks again. The price: an effect may run twice, which section 15.6 makes harmless.
 
-Tag `ch15-s03` adds `ChargingJourneyActor`, a `ReceivePersistentActor` with `IWithTimers`. It is not a `DeciderActor` (section 10.10), because the journey is not a decider. Its constructor maps each message family to a `JourneyInput` with an exhaustive switch over that family's closed hierarchy, and every input goes through one method:
+`ChargingJourneyActor` is a `ReceivePersistentActor` with `IWithTimers`, not a `DeciderActor` (section 10.10). Every message becomes a `JourneyInput`, handled by `Hear`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/ChargingJourneyActor.cs @ ch15-s03
@@ -344,7 +412,7 @@ private void Done(JourneyStep step, IActorRef? replyTo)
 }
 ```
 
-`PersistAll` stashes incoming messages until the write completes (section 10.5), and the edge's `CommandAccepted` carries the journey's sequence number as its version. `CarryOut` is a switch expression over `JourneyEffect` returning `Unit`, so a new kind of effect does not compile until the shell can carry it out. Region commands are told with the journey as sender, so replies come back to it; port calls return tasks, piped back with `PipeTo` and never awaited in the mailbox (section 2.8).
+`PersistAll` stashes incoming messages until the write completes (section 10.5). `CarryOut` tells region commands with the journey as sender, so replies come back to it; port calls return tasks, piped back with `PipeTo`, never awaited (section 2.8). The first step looks like this:
 
 ```mermaid
 sequenceDiagram
@@ -360,15 +428,15 @@ sequenceDiagram
     A-->>E: CommandAccepted(1)
 ```
 
-The diagram follows `Given_no_journey_when_charging_starts_then_it_is_stored_and_the_token_asked`. Its twin, `Given_a_journal_that_fails_the_write_then_nobody_is_asked_anything`, scripts the persistence test kit to fail the write (section 11.8): the actor stops, and the token probe hears nothing.
+If the write fails (section 11.8), the actor stops and no command is sent.
 
 ### Recovery re-asks and re-arms
 
-On `RecoveryCompleted` the actor carries out `ChargingJourney.Resume(state, now)`, which is `Enter` again: the effects of the current state, as if newly entered. A journey recovered in `AwaitingHold` places the hold again; one in `AwaitingEnergyFlow` tells the charger to start again and restarts its energy-flow timer from `Since`, so it elapses at the original deadline. This is section 11.4's rule, timers derived from state, applied to a process.
+On `RecoveryCompleted` the actor runs `ChargingJourney.Resume(state, now)`, `Enter` again, which repeats the state's request and re-arms its timer for the original deadline (section 11.4).
 
 ### Remember-entities: on, for journeys only
 
-Section 12.4 left remember-entities off for aggregates, which have nothing to do until someone sends them a command. A journey waiting for its energy-flow timeout must wake up even if no message ever arrives, and after a shard rebalance or the loss of its node nothing would send it one. So its region remembers its entities:
+Aggregates leave remember-entities off (section 12.4): they have nothing to do until a command arrives. A waiting journey must wake without a message after a shard rebalance or node loss, so its region turns it on, and sharding keeps a list of the journeys to restart:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingAkkaExtensions.cs @ ch15-s03
@@ -388,7 +456,7 @@ private static ShardOptions JourneyShardOptions()
 }
 ```
 
-A waiting journey therefore stays in memory. One with nothing left to do passivates itself: in `NotStarted`, `Completed` or `Abandoned` it sends `Passivate(Stop.Instance)` to its shard, and the region forgets it. Memory follows journeys in flight, not the history of every charge.
+A waiting journey therefore stays in memory. In `NotStarted`, `Completed` or `Abandoned` it sends its shard `Passivate(Stop.Instance)`, and the region forgets it.
 
 > **Note:** By default the list lives in distributed data's durable store, files on each node's disk that need a volume per pod. In the journal (`RememberEntitiesStore.Eventsourced`), the sharding coordinator persists an event of its own as the region starts; when the sample tried it, that event took a place in the journal's global ordering, and thirteen existing tests that check orderings failed (`should be [1L, 2L, 3L] but was [1L, 3L, 4L]`). The sample keeps the list in distributed data in memory: it survives a shard rebalance and the loss of a node, but not the loss of every charging node at once.
 
@@ -406,7 +474,7 @@ A waiting journey therefore stays in memory. One with nothing left to do passiva
 
 ### The edge names the journey
 
-`POST /journeys` takes a token UID and a connector id, looks up the connector's site and maximum power at the charge point, and sends `StartCharging` with a hold of `ChargingApiOptions.HoldAmount`, USD 50 by default. The journey's id is `new JourneyId(GuidV7.Derive(commandId.Value, "journey"))`, so the same request repeated with the same `Idempotency-Key` names the same journey, which answers without starting again. At this tag nothing stands behind the journey's ports yet, so the node cannot create a journey and `POST /journeys` times out with 504; section 15.4 fixes that.
+`POST /journeys` takes a token UID and a connector id and sends `StartCharging` with a hold of `ChargingApiOptions.HoldAmount`, USD 50 by default. The journey's id is derived from the command's, so a repeated `Idempotency-Key` reaches the same journey, which does not restart. Until section 15.4 adds the ports, the call times out with 504.
 
 > **Try it**
 >
@@ -423,7 +491,7 @@ A waiting journey therefore stays in memory. One with nothing left to do passiva
 
 ### Two partners that are not shard regions
 
-Driver Accounts and Site Energy are shard regions in the same cluster. Payments belong to Billing, a separate service without actors (ADR 0005), and charge points sit behind the Device Gateway; both arrive in Chapter 16. The journey reaches them through Cockburn's [**ports and adapters**](https://alistair.cockburn.us/hexagonal-architecture/) ("The Hexagonal (Ports & Adapters) Architecture", 2005): it defines the interface it needs, in its own words, and an adapter outside the domain translates, which is where Chapter 16's Anticorruption Layers will sit.
+Billing, a separate service without actors (ADR 0005), and the charge points behind the Device Gateway are not shard regions in this cluster. The journey reaches them through Cockburn's [**ports and adapters**](https://alistair.cockburn.us/hexagonal-architecture/) ("The Hexagonal (Ports & Adapters) Architecture", 2005): it defines the interface it needs, in its own words, and an adapter outside the domain translates (Chapter 16).
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/Ports/IPaymentPort.cs @ ch15-s04
@@ -442,13 +510,13 @@ public interface IPaymentPort
 }
 ```
 
-The answers are `PaymentPortResult` cases, closed records because they are piped back to the actor as messages. `IChargerCommandPort` has the same shape, with `RemoteStartAsync`, `RemoteStopAsync` and `SetChargingProfileAsync` answering `ChargerAccepted` or `ChargerRejected`.
+The answers are closed records, because they are piped back to the actor as messages. `IChargerCommandPort` has the same shape and answers `ChargerAccepted` or `ChargerRejected`.
 
-The region has the container make each journey, so the container decides what stands behind each port. Tag `ch15-s04` registers `AddDevelopmentJourneyPorts()` in `Program.cs` only when the environment is Development: `InMemoryPaymentPort` keeps holds in a dictionary and captures at most what is held, and `LoggingChargerCommandPort` agrees to everything and logs it. Outside Development nothing stands behind the ports until sections 16.5 and 16.7 put Billing and the gateway there.
+In Development only, `AddDevelopmentJourneyPorts()` registers `InMemoryPaymentPort`, which captures at most what is held, and `LoggingChargerCommandPort`, which agrees to everything; the real adapters come in sections 16.5 and 16.7.
 
 ### The inbound side: the session's events
 
-The journey also needs `SessionStarted` and `SessionEnded`, and the session knows nothing of journeys. Tag `ch15-s04` adds a second subscriber, `JourneySessionRelay`, with the durable projection id `journey-session-relay-v1` (ADR 0009):
+The session knows nothing of journeys, so a second subscriber, `JourneySessionRelay`, passes its events on, under the durable projection id `journey-session-relay-v1` (ADR 0009):
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Journeys/JourneySessionRelay.cs @ ch15-s04
@@ -468,13 +536,13 @@ public async Task<ImmutableArray<LiveUpdate>> HandleAsync(
 }
 ```
 
-The journey region's extractor routes a `SessionEvent` by its session id, which is the journey's id, so the event finds its journey with no lookup. The journey answers once it has stored the step, and only then does the offset move: at least once, and a repeat finds no row in the decision table.
+The offset moves only once the journey has stored the step: at least once, and a repeat finds no row in the decision table.
 
-On a normal end the journey captures but neither releases the allocation nor unlocks the token: the subscriber of section 15.1 already does both on `SessionEnded`. Choreography and orchestration sit side by side, and the journey compensates only when it abandons.
+On a normal end the journey only captures, because section 15.1's subscriber already releases and unlocks; it compensates only when it abandons.
 
 ### Fake contexts from test probes
 
-A test of the journey's conversations needs four partners that answer like the real ones. A `TestProbe` with an **autopilot** is one: the probe runs a function from each message to a reply and keeps every message for the test. The ports become thin classes that `Ask` a probe (`ProbePaymentPort`):
+A `TestProbe` with an **autopilot** can play a whole partner: it runs a function from each message to a reply and keeps every message for the test. The ports become thin classes that `Ask` a probe:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/Journeys/FakeContextTests.cs @ ch15-s04
@@ -501,7 +569,7 @@ private static void AnswerWith(TestProbe probe, Func<object, object> answer) =>
     }));
 ```
 
-`Given_contexts_that_say_yes_then_a_journey_runs_to_a_settled_payment` drives the whole happy path through these fakes, the test playing the relay, and reads seven events back from the journal:
+This is the happy path, with the test playing the relay:
 
 ```mermaid
 sequenceDiagram
@@ -525,7 +593,7 @@ sequenceDiagram
     P-->>A: PaymentCaptured
 ```
 
-In the node the relay tells the session's events; the integration test `Given_a_charger_a_site_and_a_token_then_a_journey_runs_to_a_settled_payment` runs the same flow over HTTP to `"step":"completed"` at version 7. USD 19.60 is 30 kWh at the sample tariff's highest energy rate, USD 0.62, plus a USD 1.00 session fee: the journey captures `SessionTerms.CostOf`, the spend cap's estimate, since `Charging.Domain` cannot reach the price calculator. Chapter 16's receipts reuse the rule.
+USD 19.60 is 30 kWh at the tariff's highest energy rate, USD 0.62, plus a USD 1.00 session fee: the spend cap's estimate, since `Charging.Domain` cannot reach the price calculator.
 
 > **Try it**
 >
@@ -542,13 +610,15 @@ In the node the relay tells the session's events; the integration test `Given_a_
 
 ### When the answer is silence
 
-The driver in the opening was failed by an event that never happened. A refusal arrives as a message; silence needs a deadline. The journey already starts an energy-flow timer when it tells the charger to start, so tag `ch15-s05` gives that timer a row, and a failing capture one too.
+A refusal arrives as a message; silence needs a deadline.
 
 ### Compensation is a new fact, not an undo
 
-Garcia-Molina and Salem's compensating transaction does not erase the step it compensates ([*Sagas*](https://dl.acm.org/doi/10.1145/38713.38742), section 1: it "undoes, from a semantic point of view," what its step did, without returning the database to the state before it); it is a new step with the opposite business effect, so a voided hold leaves a hold and a void on the driver's statement. Helland and Campbell's [*Building on Quicksand*](https://www.cidrdb.org/cidr2009/Paper_133.pdf) (CIDR 2009) calls such corrections apologies (section 5.7, "Memories, Guesses, and Apologies"). For an event-sourced process, compensations are domain events, decided by the same table as everything else.
+A compensating transaction does not erase its step ([*Sagas*](https://dl.acm.org/doi/10.1145/38713.38742), section 1: it "undoes, from a semantic point of view," what its step did, without restoring the database's earlier state); it is a new step with the opposite business effect. Helland and Campbell's [*Building on Quicksand*](https://www.cidrdb.org/cidr2009/Paper_133.pdf) (CIDR 2009, section 5.7, "Memories, Guesses, and Apologies") calls such corrections apologies. Here, they are domain events decided by the same table.
 
 ### The new rows
+
+The decision table gains rows for an elapsed energy-flow timer and for a failed capture:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch15-s05
@@ -578,15 +648,17 @@ Garcia-Molina and Salem's compensating transaction does not erase the step it co
 ],
 ```
 
-The energy-flow row records `JourneyAbandoned` with the reason `energy-flow-timed-out`, and the state `Abandoned` gives back what the journey obtained: entering it from `AwaitingEnergyFlow` cancels the timer, releases the allocation, voids the hold and unlocks the token, the last obtained first. The abandonment is stored before any of that is sent, so a journey that crashes halfway through compensating recovers into `Abandoned` and gives everything back again. The same timer arriving later, once the session has started, finds no row (`Given_a_charging_session_when_a_stale_energy_timer_elapses_then_nothing_changes`).
+The energy-flow row records `JourneyAbandoned` (`energy-flow-timed-out`). Entering `Abandoned` cancels the timer, then gives back what the journey obtained, last first: allocation, hold, token. The abandonment is stored first, so a journey that crashes while compensating gives everything back again on recovery. A stale timer during charging finds no row.
 
-A failed capture is not a reason to abandon: the energy has been delivered. The journey records `CaptureAttemptFailed` with the attempt number, and `Enter` for a `Settling` state with failures starts a `CaptureRetry` timer for `CaptureBackoff(n)`, 30 s doubled after each failure (30, 60, 120 s). The retry timer changes no state, so it is handled by a new function, `Again`, which returns the effects of an input that records nothing; here, the capture once more. The fourth failure records `DebtRecorded`, whose comment says why it is an event: "The compensation for a payment that cannot be taken is a fact, recorded like any other." The journey completes with nothing captured and the amount owed, and the actor logs it at Warning.
+A failed capture is no reason to abandon: the energy has been delivered. The journey records `CaptureAttemptFailed`, and `Enter` starts a `CaptureRetry` timer (30, 60, then 120 s). That timer records no event; a new function, `Again`, returns another capture. The fourth failure records `DebtRecorded`: the journey completes with the amount owed and nothing captured, and the actor logs a Warning.
 
 ### Consequences
 
-The deadline and the retry policy are the business's numbers in one file: two minutes for energy to flow, four attempts at a capture. Two simplifications are worth knowing. The journey records the whole amount as owed, while domain story 03 in `docs/domain-stories` has the billing specialist capture what the hold allows and record only the rest; and a recorded debt leaves the hold neither captured nor voided. Exercise 3 picks up the first. A capture retry pending during recovery also restarts its full pause rather than the time left, which only delays the next attempt.
+The sample makes three simplifications:
 
-The actor test of a failed capture runs on the real scheduler, so it sees only the first attempt; section 15.7 moves time instead of waiting for it.
+- The whole amount is owed; domain story 03 in `docs/domain-stories` first captures what the hold allows (exercise 3).
+- A recorded debt leaves the hold neither captured nor voided.
+- After recovery, a pending capture retry waits its full pause again, not the time left.
 
 > **Try it**
 >
@@ -603,9 +675,9 @@ The actor test of a failed capture runs on the real scheduler, so it sees only t
 
 ### A message that never arrives
 
-The journey tells Driver Accounts `LockForSession` and waits. If the token's node fails while the message is on its way, or its shard is handed off, or the entity stops with the message in its stash after a failed write (section 11.6), the message is gone. Akka.NET delivers a `Tell` **at most once** (["Message Delivery Reliability"](https://getakka.net/articles/concepts/message-delivery-reliability.html), "The General Rules"), and nothing reports the loss; at `ch15-s05` the journey would wait for ever. A capture is worse: when the port's call times out, nobody knows whether money moved.
+Akka.NET delivers a `Tell` **at most once** (["Message Delivery Reliability"](https://getakka.net/articles/concepts/message-delivery-reliability.html), "The General Rules"), and nothing reports a loss, so at `ch15-s05` a journey whose `LockForSession` is lost waits for ever. When a capture call times out, nobody knows whether money moved.
 
-No transport delivers exactly once across failures. "Done once, as far as anyone can tell" is at-least-once delivery to an **idempotent receiver**, [Hohpe and Woolf's name](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html) (*Enterprise Integration Patterns*, ch. 10 "Messaging Endpoints") for a receiver that can safely get the same message twice; Helland's [*Idempotence Is Not a Medical Condition*](https://queue.acm.org/detail.cfm?id=2187821) (*ACM Queue* 10(4), 2012) stresses that the receiver must be designed for it. A repeat must look like the original, so tag `ch15-s06` gives every request an **idempotency key** derived from the journey and the step:
+No transport delivers exactly once across failures. The substitute is at-least-once delivery to an [**idempotent receiver**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html) (Hohpe and Woolf, *Enterprise Integration Patterns*, ch. 10 "Messaging Endpoints"), which can safely get the same message twice and must be designed for it (Helland, [*Idempotence Is Not a Medical Condition*](https://queue.acm.org/detail.cfm?id=2187821), *ACM Queue* 10(4), 2012). A repeat must look like the original, so every request gets an **idempotency key** derived from the journey and the step:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/IdempotencyKey.cs @ ch15-s06
@@ -638,11 +710,11 @@ public readonly record struct IdempotencyKey
     public static IdempotencyKey Of(JourneyId journeyId, string step) => new(journeyId, step);
 ```
 
-Every request effect now carries a `Key`. The payment side and the charge points receive it as text, the form TallyPay's `X-Idempotency-Key` header takes in section 16.4; Driver Accounts and Site Energy receive it as the command's id, which their shells recognize (section 12.6). Timers need no key, because restarting a `JourneyTimer` replaces the running one. ADR 0009 makes the key format durable.
+Timers need no key, because restarting a `JourneyTimer` replaces the running one. ADR 0009 makes the key format durable.
 
 ### Asking again, and giving back what was asked for
 
-A step that waits for an answer also starts a `Reply` timer of 10 s. When it elapses, `Again` returns `Enter(state, now)`: the same request under the same key, and a fresh reply timer. After a minute without an answer (`StepTimeout`), the table abandons with the reason `no-reply`. Compensation changes to match:
+A step that waits for an answer also starts a 10 s `Reply` timer. When it elapses, `Again` returns `Enter(state, now)`: the same request under the same key, and a fresh timer. After a minute (`StepTimeout`), the journey abandons with the reason `no-reply`. Compensation changes to match:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch15-s06
@@ -671,15 +743,15 @@ private static ImmutableArray<JourneyEffect> GiveBack(JourneyState from) => from
 };
 ```
 
-At `ch15-s05` the journey gave back what it had been told it got. With lost answers, a hold may exist although `HoldPlaced` never arrived, so a journey abandoned while waiting for a hold now voids it anyway, naming the hold by the key it was placed under. Giving back what was never given is safe because every receiver ignores what does not apply: an unlock for another session, a release of an allocation the site lacks, a void with no hold under the key.
+A hold may exist although `HoldPlaced` never arrived, so the journey voids it by the key it was placed under. Giving back what was never given is safe: every receiver ignores what does not apply.
 
-A capture whose call fails is piped back as `CaptureFailed` with the code `port-failed` ("Captured or not, nobody knows; the capture's key makes asking again safe"), so section 15.5's retry asks again under the same key, and a capture that did happen is answered, not repeated.
+A failed capture call is piped back as `CaptureFailed` with the code `port-failed`; section 15.5's retry reuses the key, so a capture that did happen is answered, not repeated.
 
 > **Warning:** An idempotent receiver must remember outcomes, not transient failures. `InMemoryPaymentPort.CaptureAsync` stores whatever its first call answered, `CaptureFailed` included. Its failures are permanent (`unknown-hold`, `exceeds-hold`), so that is harmless here. An adapter that remembered "provider unavailable" under `{journeyId}-capture` would answer every retry with the same failure, and the fourth would record a debt for a payment that could have succeeded. The adapters of sections 16.4 and 16.5 must remember only captures that happened or were refused for good.
 
 ### Why not Akka.Delivery
 
-Akka.NET's [reliable delivery](https://getakka.net/articles/actors/reliable-delivery.html) has a producer controller resend each message until a consumer controller confirms it, with [sharded](https://getakka.net/articles/clustering/cluster-sharding-delivery.html) and event-sourced variants. ADR 0011 records why the journey does not use it: a consumer controller would sit in front of every `SitePowerBudgetActor`, every other sender of budget commands would go through it or around it, and each journey would keep a second durable queue of requests its own events already describe. The journey already knows which answer it waits for and decides in domain terms when to stop asking.
+Akka.NET's [reliable delivery](https://getakka.net/articles/actors/reliable-delivery.html) has a producer controller resend each message until a consumer controller confirms it, with [sharded](https://getakka.net/articles/clustering/cluster-sharding-delivery.html) and event-sourced variants. ADR 0011 declines it: every sender of budget commands would go through or around a consumer controller, and each journey would keep a second durable queue of what its events already describe.
 
 > **Version note:** `ShardingProducerController`, `ShardingConsumerController` and `EventSourcedProducerQueue` are in the Akka.NET 1.5.76 assemblies; the sample never ran them.
 
@@ -698,7 +770,7 @@ Akka.NET's [reliable delivery](https://getakka.net/articles/actors/reliable-deli
 
 ### Time is an input
 
-The journey's deadlines run from ten seconds to two minutes. Tests that waited for them would be slow, and tests that shortened them would test different numbers. The machine needs neither: a timer reaches `Next` as `JourneyTimerElapsed`, an input like any other, decided at a time that is a value in the `DecisionContext`. Tag `ch15-s07` turns the machine into one readable table:
+The pure machine never waits: a timer is an input, `JourneyTimerElapsed`, and the time a value in the `DecisionContext`. One table tests it:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/Journeys/JourneyTransitionTableTests.cs @ ch15-s07
@@ -728,11 +800,11 @@ public void In_a_step_when_something_happens_then_the_journey_moves_and_acts(
 }
 ```
 
-Twenty-eight rows read "in this step, when this happens, then this step, doing this", in words a product owner can check against the start-charging board. Every row is decided ten seconds into its step, when a reply timer first elapses and no step has waited a minute yet. `Given_the_table_then_every_step_and_every_kind_of_input_is_in_it` reads the case types of both unions from their one-parameter constructors and fails if a state or a kind of input has no row.
+All 28 rows are decided 10 s into their step, when a reply timer first elapses. A companion test fails if a state or kind of input has no row.
 
 ### Virtual time for the actor
 
-The shell's timers run on Akka's scheduler, which the TestKit's `TestScheduler` replaces (`akka.scheduler.implementation = "Akka.TestKit.TestScheduler, Akka.TestKit"`, in `ActorTestConfig.VirtualTime`, the setting of the TestKit's own [`TestScheduler.conf`](https://github.com/akkadotnet/akka.net/blob/dev/src/core/Akka.TestKit/Configs/TestScheduler.conf)): nothing scheduled happens until the test advances it. The journey's decisions read a `FakeTimeProvider`, and the test moves both together:
+The shell's timers run on Akka's scheduler, which the TestKit's `TestScheduler` replaces (`akka.scheduler.implementation = "Akka.TestKit.TestScheduler, Akka.TestKit"`, as in the TestKit's own [`TestScheduler.conf`](https://github.com/akkadotnet/akka.net/blob/dev/src/core/Akka.TestKit/Configs/TestScheduler.conf)): nothing scheduled happens until the test advances it. Decisions read a `FakeTimeProvider`:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/Journeys/ChargingJourneyActorTests.cs @ ch15-s07
@@ -760,11 +832,13 @@ private void Advance(TimeSpan by)
 }
 ```
 
-The `Identify` question is the **barrier**. The journey sends `LockForSession` before it starts its reply timer, so the probe can hold the request while the timer does not yet exist. Once the actor has answered a question sent after `StartCharging`, it has finished that step, timer included. Advancing earlier would move time past an unscheduled timer, and the test would pass or fail with the machine's speed.
+The `Identify` question is the **barrier**. The journey sends `LockForSession` before starting its reply timer, so when the probe has the request the timer may not exist yet, and advancing would miss it. Once the actor answers `Identify`, the step is finished, timer included.
 
-Another test stops a journey after one virtual minute and recovers it in a new incarnation, which still waits 59 s later and abandons a second after that: `Resume` re-armed the timer for the time left.
+Three rules:
 
-Three rules keep these tests honest: move the fake clock and the scheduler together, or decisions and timers disagree about the time; never move time while an `Ask` is pending, because its timeout runs on the same scheduler; and never use the `TestScheduler` with clustering, because it drives gossip and failure detection too.
+- Move the fake clock and the scheduler together, or decisions and timers disagree.
+- Never move time while an `Ask` is pending: its timeout runs on the same scheduler.
+- Never use the `TestScheduler` with clustering: it drives gossip and failure detection too.
 
 > **Try it**
 >
@@ -777,23 +851,105 @@ Three rules keep these tests honest: move the fake clock and the scheduler toget
 >
 > The diff shows `7 files changed, 468 insertions(+), 81 deletions(-)`. The solution reports `total: 1905`, `failed: 0`, among them the 28 rows of `In_a_step_when_something_happens_then_the_journey_moves_and_acts` and `Given_a_journey_waiting_for_energy_when_it_restarts_then_its_timer_runs_on`.
 
+::: story
+
+## The story: Three hundred buses
+
+By Wednesday the column of small numbers in the box ended in 9, and I had been at the whiteboard since eight with a green marker, frightening myself.
+
+It was raining, as it had been since Monday, and the rain ran down the window by Kevin's desk. I had the room to myself. The only sounds in it were the rain and the marker.
+
+Janet had done the sum two weeks before, aloud, on the day of the second zero: ten more days would end on the Wednesday before Northgate's week. This was the Wednesday. If the yard and the pilot agreed today it would be ten, on the last day it could be. Rachel's line would come through after her shift, at two or a little after, and there was nothing I could do to it before then. I had come in early so as to do nothing to it, and had found something else to be afraid of.
+
+Under the box was a drawing I couldn't finish. Beside it was the arithmetic that had made me start. Our depot gets forty buses back at shift change. I had imagined one far bigger: 300 buses at shift change and one budget. Every request goes through that budget's mailbox, and each is weighed against every request still open, so one and two and three and on up to 300 comes to 45,150 requests examined. Next week Northgate would send the notice that decided the probation, on a day they wouldn't name. If it came at shift change it would stand in that queue behind the buses. I could see it standing there, as plainly as I could see the board, and I could see Irene's pencil.
+
+So I had drawn the cure, to have in place before anything switched: the budget split in two, one box for each feeder. And the drawing stopped where it met the sentence. The site never draws more than it is allowed. Owner, `SitePowerBudget`, one per site. Two budgets meant a sum between them, and I couldn't say who would own the sum.
+
+I looked at that for some time. Linda's roll of paper was back in its corner. Then I took out my phone and found her number.
+
+She would be in somebody else's building by now, with a new roll of paper, asking somebody else for one sentence. I knew what she would ask me. I could have written it on the board for her. What I wanted was to hear it asked, in that voice, by somebody who would then sit with her hands in her lap while I worked out the answer, because for twelve weeks that had been how I found out what I thought.
+
+But she would ask how it was going first, because people do. I would have to tell her. And then I would hear how the twelve weeks she had spent with us sounded from the outside.
+
+I pressed the number anyway. I ended the call before it connected, and put the phone face down on my desk, and stood there with my hand on it as if it might get up.
+
+"Emily."
+
+Kevin was in the doorway. He had seen the drawing. I don't think he had seen the phone.
+
+"The three-hundred-bus test proves the numbers fit," he said. "It has no opinion about how long that took."
+
+So I asked it myself. It came out in my voice, which is smaller than hers. "Who told us it was slow?"
+
+He read the board again, the arithmetic and both boxes. "You did. In green."
+
+"Has anyone measured it? What would we have to measure?"
+
+He put his bag down and took the black marker. Well outside the box he wrote four things to time, one under another, and then put a cross by the first. "That one I can't do. How long a command stood in a mailbox isn't written anywhere we look."
+
+"Then the budget stays whole until somebody has a number."
+
+"That's cheap."
+
+"It's free. That's what worries me."
+
+I wrote "not measured" across both my boxes, in green, and left them where they were. A morning's drawing, and what it came to was two words and a cross. I felt better than I had at eight, and I was annoyed to.
+
+At noon he ate his sandwich at his desk and I ate at mine, and the rain went on. I didn't draw anything else. I watched the clock in the corner of my screen get to one, and to half past, and thought about Rachel coming in off the yard and hanging up her jacket and reading down a list.
+
+A little after two Rachel's line came through. Kevin read it twice. Then he went to the box and wrote 10 under the 9.
+
+We stood and looked at it. I had wanted that number since December. I had lost it once myself and watched him lose it once, and now it was on the wall in his small figures and I believed it less than I had believed either zero. Each zero had arrived with a reason. This had a drawing next to it marked "not measured".
+
+He was a foot away, capping the pen. He had given the middle of his day to something I was afraid of and had never once called it foolish. It was the nearest we had stood since the first Monday of January. I thought, tell him now. Tell him why. I had gotten as far as his name.
+
+Janet's coat came through the door with Janet in it.
+
+"Ten," she said.
+
+"On the cluster. Three nodes, ten working days." He couldn't leave it there. "And 1,905 tests."
+
+"I'll take the ten." She photographed the box.
+
+I waited for "so we switch". She read the rest of the whiteboard instead, his black lines and my green ones.
+
+"What would take it back to zero?"
+
+"A day when Rachel says it decided wrong," Kevin said. "A charger missing from the board."
+
+"I've paid for those. What haven't you looked at?"
+
+I pointed at the four lines. "Three hundred buses and a notice arriving together. We have never timed it. I spent the morning fixing it anyway."
+
+"Would the fix have taken it back to zero?"
+
+"It would have changed the thing we counted," Kevin said. "I wouldn't have carried the ten across."
+
+"What else?"
+
+"The journey," I said. "It has only ever talked to a payment side and a charger that we wrote ourselves."
+
+She did up her coat. "Then that's the list I want. Don't tell me when. Tell me what takes it to zero."
+
+Kevin started it under his four lines, and turned the marker on its edge to write smaller.
+
+:::
+
 ## 15.8 Hot and huge aggregates
 
 ### Measuring the depot
 
-Every journey at a site sends its `RequestAllocation` through one site budget's mailbox, and sections 7.1 and 7.8 flagged `slc-depot` as Ohmline's hot aggregate. Each request, release and curtailment runs the fair-share allocator over every open request, and `AllocationsRebalanced` carries the whole allocation table. If 300 buses plug in at shift change, the k-th request sees k open requests, so the 300 decisions examine 1 + 2 + ... + 300 = 45,150 requests between them and persist up to as many allocation entries, one per admitted request. A curtailment from Northgate Grid in the middle of it is one more command that recomputes all 300 allocations at once, queued behind the requests.
+Every journey at a site goes through one site budget's mailbox, which makes `slc-depot` Ohmline's hot aggregate (sections 7.1 and 7.8). Each command runs the allocator over every open request, and `AllocationsRebalanced` carries the whole table. If 300 buses plug in at once, their decisions examine 1 + 2 + ... + 300 = 45,150 requests and persist up to as many entries.
 
-`Given_three_hundred_buses_at_shift_change_then_the_invariant_holds_for_every_one` proves the numbers fit the capacity; it says nothing about time, and the sample has no benchmark. Before changing the design, measure during a replayed shift change with a curtailment: how long a command waits behind the budget's writes (section 17.6's `stash` spans), how long `Decide` takes at 300 open requests, the size and write latency of `AllocationsRebalanced`, and recovery time with and without a snapshot (section 11.2). If the journey's 10 s reply timer starts firing at the depot, the measurement is overdue.
+Before changing the design, replay a shift change with a curtailment and measure how long a command waits behind the budget's writes (section 17.6's `stash` spans), how long `Decide` takes, the size and write latency of `AllocationsRebalanced`, and recovery time with and without a snapshot (section 11.2). The sample has no benchmark. If the journey's 10 s reply timer fires at the depot, measuring is overdue.
 
 ### Three ways out
 
-**Split by the physics.** A depot's grid connection usually feeds several transformers or feeders, each with its own rating. If each feeder's limit is a true invariant, each feeder can be its own budget aggregate, keyed `slc-depot/feeder-2`. The site's total then needs a static partition (feeder limits adding up to at most the grid limit, wasting an idle feeder's headroom) or a site budget that lends capacity to feeders through a process manager like this chapter's, which makes the site total eventually consistent. Only the domain experts can say whether that is acceptable.
+**Split by the physics.** If a depot has several feeders and each one's limit is a true invariant, each can be its own budget aggregate, keyed `slc-depot/feeder-2`. The site's total then needs a static partition of the grid limit, which wastes an idle feeder's headroom, or a site budget that lends capacity through a process manager, which makes the total eventually consistent. Only the domain experts can accept that.
 
-**Scope by time.** Some aggregates are not hot but huge, like a fleet operator's account that accumulates every session for years. If the rule protected is "a monthly statement balances", the aggregate is the month, `fleet-statement-{fleet}-{2026-11}`, closed when the month ends and small for ever after. The canvas's Size questions (section 7.1) reveal this first; snapshots (section 11.2) are the alternative when a rule really spans all of time.
+**Scope by time.** A fleet account that accumulates sessions for years is not hot but huge. If its rule is "a monthly statement balances", the aggregate is the month, `fleet-statement-{fleet}-{2026-11}`, closed when the month ends. Snapshots (section 11.2) are the alternative when a rule spans all of time.
 
-**Relax the rule and correct it.** [Vernon's first rule](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf) ("Model True Invariants In Consistency Boundaries", Part I of "Effective Aggregate Design"; section 7.1) asks whether an invariant is true. "Fleet before public" is a business preference: a public car served at its full share for a few seconds before the next allocation rebalance corrects it harms nobody, and a corrective policy can do that work outside the boundary. "The sum of allocations never exceeds the effective capacity" is a legal and physical limit, and it stays inside one consistency boundary however hot that boundary gets.
-
-A hot aggregate is a measurement first and a redesign second, and every redesign starts by asking which of its rules are true invariants.
+**Relax the rule and correct it.** [Vernon's first rule](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf) ("Model True Invariants In Consistency Boundaries", Part I of "Effective Aggregate Design"; section 7.1) asks whether an invariant is true. "Fleet before public" is a preference: a few seconds' lapse harms nobody, and a policy can correct it outside the boundary. "The sum of allocations never exceeds the effective capacity" is a legal and physical limit, and stays inside one boundary however hot it gets.
 
 ## Summary
 
@@ -818,15 +974,3 @@ Process Manager vs Saga; Process manager actor with timers; Idempotency and deli
 4. **Extend.** Starting from `ch15-s07`, make a recovered `Settling` journey wait only the time left of its capture pause, as the energy-flow timer does. Record when the last attempt failed and compute the delay in `Enter`; it works when a new virtual-time test in `ChargingJourneyActorTests` fails a capture, advances 20 s, restarts the journey, advances 10 s and sees the second capture.
 5. **Break it.** At `ch15-s03`, change `ChargingJourneyActor.Hear` to carry out `step.Effects` before calling `PersistAll`. Run `Given_a_journal_that_fails_the_write_then_nobody_is_asked_anything`. Expect it to fail: the token probe receives a `LockForSession` for a journey whose start the journal refused, the stranded token of section 15.3.
 6. **Break it.** At `ch15-s01`, replace `CommandId.Derive(cause, "release-allocation")` in `SessionEndedSubscriber.Translate` with `new CommandId(Guid.CreateVersion7())`. Run `SessionEndedSubscriberTests`. Expect `Given_the_same_event_read_twice_then_its_commands_carry_the_same_ids` and `Whenever_a_session_ends_then_site_energy_releases_and_driver_accounts_unlocks` to fail: every redelivery would be a new command to Site Energy's shell.
-
-## Further reading
-
-- Hector Garcia-Molina and Kenneth Salem, [*Sagas*](https://dl.acm.org/doi/10.1145/38713.38742) (Proceedings of ACM SIGMOD 1987). The original: a long-lived database transaction as steps with compensating transactions.
-- Gregor Hohpe and Bobby Woolf, [*Process Manager*](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ProcessManager.html), from [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686) (2003), ch. 7 "Message Routing". The central unit that keeps a sequence's state and decides its next step.
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (2015). Process Manager (ch. 7 "Message Routing"), Idempotent Receiver (ch. 9 "Message Endpoints") and Guaranteed Delivery (ch. 5 "Messaging Channels") implemented with actors.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (2021). [Chapter 9, "Communication Patterns"](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html), on sagas, process managers and the outbox.
-- Pat Helland, [*Idempotence Is Not a Medical Condition*](https://queue.acm.org/detail.cfm?id=2187821) (*ACM Queue* 10(4), 2012). Why retries are inevitable and receivers must be designed for them.
-- Akka.NET, [*Reliable Akka.NET Message Delivery with Akka.Delivery*](https://getakka.net/articles/actors/reliable-delivery.html) and [*Reliable Delivery over Akka.Cluster.Sharding*](https://getakka.net/articles/clustering/cluster-sharding-delivery.html) (2026). Producer and consumer controllers, the alternative ADR 0011 declined.
-- Akka.NET, [*Akka.Reminders README*](https://github.com/akkadotnet/akka.net/blob/dev/src/contrib/reminders/Akka.Reminders/README.md) and [*failure modes*](https://github.com/akkadotnet/akka.net/blob/dev/src/contrib/reminders/docs/design/failure-modes.md) (2026). Durable reminders for sharded entities, the alternative the sidebar in section 15.3 weighs, and their at-least-once contract.
-- Aaron Stannard (Petabridge), [*Akka.Reminders: a Reliable, High-Speed, Durable, Distributed Scheduler for .NET*](https://petabridge.com/blog/akka-reminders-v1/) (2026). The module's launch post: the three limits of `IWithTimers` it addresses (a timer lives only as long as its actor, runs only on intervals, and delivers at most once with no retry), and why to leave `autoInitialize` off in production and apply the SQL scripts by hand.
-- Akka.NET, [*Testing Actor Systems*](https://github.com/akkadotnet/akka.net/blob/dev/docs/articles/actors/testing-actor-systems.md) (2026). Test probes ("Using Multiple Probe Actors"), autopilots ("Auto-Pilot") and, through its "Configuration" section, the [`TestScheduler` reference configuration](https://github.com/akkadotnet/akka.net/blob/dev/src/core/Akka.TestKit/Configs/TestScheduler.conf).

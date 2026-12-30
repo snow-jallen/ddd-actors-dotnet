@@ -2,7 +2,7 @@
 
 ### Functional core, actor shell with C# 15, .NET 11 and Akka.NET
 
-*First edition · Version 1.2.1 · December 2026*
+*Second edition · Version 2.0 · December 2026*
 
 *Verified against the .NET 11 SDK 11.0.100, C# 15 and Akka.NET 1.5.76. The companion sample repo, `Ohmline`, ships alongside the manuscript in the `sample/` folder.*
 
@@ -42,6 +42,56 @@ Over 21 chapters you build, one tagged commit at a time:
 
 At the last section tag on `main` the sample holds more than 2,600 tests, from microsecond decider tests to system tests that start the whole Aspire AppHost.
 
+## Cast
+
+The people and events in this book are invented.
+
+**The Sessions team**
+
+- **Emily Carter**, senior developer and team lead. New to actors. She tells the story.
+- **Kevin Sullivan**, senior developer. Wrote most of the old system.
+- **Linda Hayes**, contract architect. Spent twenty years on telephone switching software.
+
+**Operations**
+
+- **Janet Mitchell**, head of operations. Answers to the board and the grid operator.
+- **Doug Parker**, charging operations lead. Knows every charger.
+- **Matt Tucker**, platform engineer. Carries the pager.
+- **Sam**, support desk. Handles the tickets drivers send in.
+
+**The bus depot**
+
+- **Rachel Turner**, duty officer. Works the early shift.
+
+**Finance**
+
+- **Russ**, head of Finance. Prefers a price he can sign.
+- **Paula Reed**, billing specialist. Keeps the list of failed payments.
+- **Hannah Whitlock**, lead of Finance IT. Plans by the quarter.
+
+**Other teams**
+
+- **Nicole Harris**, lead of the Mobile team. Owns the driver app.
+- **Amy Tanner**, pricing analyst. Keeps the tariffs in a spreadsheet.
+- **Tony Vance**, partnerships manager. Handles the roaming hub.
+
+**Northgate Grid**
+
+- **Irene**, reviewer. Decides whether the depot keeps its agreement.
+
+**Emily's family**
+
+- **Walt**, her father. Climbed poles for a power co-op for thirty years.
+- **Carol**, her mother. Taught fourth grade. The story calls her "my mother".
+
+The story uses first names only, so turn back here when you lose track.
+
+## How to read the two tracks
+
+Each chapter and interlude alternates two tracks. Story parts have headings that start with "The story:" and are set in a serif face with a rule down the left margin. They show why an idea was needed and what it cost. Build sections are numbered, such as 7.4, and hold all the technical content, so you can skip the story and lose none of it.
+
+The story begins in mid-September and ends at Thanksgiving of the following year. Dates in listings and sample output follow the sample's own clock.
+
 ## How the book is organized
 
 The 21 chapters fall into eight parts. Each part depends on the ones before it, but the chapter openings name their starting tag, so you can begin anywhere with the sample checked out at the right place.
@@ -64,7 +114,7 @@ The 21 chapters fall into eight parts. Each part depends on the ones before it, 
 
 **Course interludes (A to F).** Six shorter interludes sit between the chapters for readers who are building their own system beside Ohmline, such as a team in a course on mobile, cloud and operations. Interlude A, after Chapter 1, builds a first .NET MAUI app. Interlude B, after Chapter 2, adds structured logs, a first metric and the Aspire dashboard, long before Part VI. Interlude C, after Chapter 4, moves the app to MVVM. Interlude D, after Chapter 5, puts a container on Azure Kubernetes Service. Interlude E, after Chapter 12, connects the app to a server and to the device, and Interlude F, after Chapter 21, signs a release build and reads the cloud bill. Their code is standalone, so you can read any of them at any point.
 
-Every chapter ends with a Summary, the DDD canon it covers, exercises and further reading. The appendices hold the version matrix (A), a glossary (B), the tag index and anti-pattern catalogue (C), a DDD-to-Akka.NET mapping reference (D) and a bibliography (E).
+Every chapter ends with a Summary, the DDD canon it covers and exercises. The further reading for every chapter is collected in one section at the back of the book. The appendices hold the version matrix (A), a glossary (B), the tag index and anti-pattern catalogue (C), a DDD-to-Akka.NET mapping reference (D) and a bibliography (E).
 
 ## Following along with the sample repo
 

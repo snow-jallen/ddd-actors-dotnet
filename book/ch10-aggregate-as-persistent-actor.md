@@ -1,11 +1,5 @@
 # Chapter 10. The Aggregate as a Persistent Actor: Commands, Events and the Journal
 
-At 07:40 a bus driver at the Salt Lake City depot reserves connector 1 of charge point `OHM-SLC-0042` for fifteen minutes. `ChargePoint.Decide` is consulted and answers with one event, `ConnectorReserved`, valid until 07:55. Every test from Chapter 9 agrees that this is the right answer.
-
-Then nothing happens. The event is a value in a test, and nobody keeps it. A second driver a second later finds no decision to respect. A restart at 07:41 erases the reservation. Nobody tells the driver's app that the answer was yes, because a pure function has no one to answer. The decider of Chapter 7 knows the rules and owns nothing else: no identity, no clock, no storage, no mailbox.
-
-This chapter supplies all of that. It puts each decider inside an Akka.Persistence actor and follows one command, `ReserveConnector`, from the sender's `Tell` to a row in a SQLite file and back to a `CommandAccepted` carrying the aggregate's new version. On the way it makes the decisions that are expensive to change later: the reply vocabulary, the serializer, and the write call that keeps two drivers from both being told yes.
-
 > **In this chapter you will:**
 >
 > - compose a node with Akka.Hosting, one `AddXxxContext()` extension per bounded context, and keep every union off the wire;
@@ -21,13 +15,99 @@ This chapter supplies all of that. It puts each decider inside an Akka.Persisten
 > git checkout ch09-s06
 > ```
 
-## 10.1 What the shell owns; a composition root with Akka.Hosting
+::: story
 
-The decider is deliberately incomplete. `ChargePoint.Decide(state, command, context)` needs someone to supply its inputs and act on the events it returns. Section 1.6 named that someone the actor shell. Before writing it, list exactly what it owns: everything on the list is something the decider must never touch.
+## The story: Then nothing happens
+
+The review was at ten on the first Thursday of December, in the drivers' training room above the depot office. There was snow on the yard, and four corners of tape were still on the long wall where Linda's brown paper had hung in October. Somebody had pushed two tables together. We had one side, with Russ in the last chair by the door, and the fleet manager had the end.
+
+Northgate's side was one woman in her fifties. This was Irene, the name Janet had given us in September. She had a paper notebook and a mechanical pencil, and she said no to coffee. I found out later that she had sat for years in Northgate's control room before she ever reviewed an agreement. That morning I only saw that she and Rachel nodded to each other like people who had met, and they hadn't.
+
+She had read the incident report twice, and said so. "On that Tuesday we asked you for 40 kW back. If we asked again this morning, what decides?"
+
+That one was mine, and I had been ready for it since about four in the morning. I showed her the rule and its owner, `SitePowerBudget`, one per site. I gave her Rachel's nineteen lines, and she read them, and then read them again. I told her about the thousand mornings, and the one Kevin had broken on purpose. Irene wrote in the notebook and gave no sign whether any of it was any good. When I stopped she went on writing until she had finished. I managed not to add anything, and I remember thinking that it was going well.
+
+"Now I'd like to watch one thing happen," she said. "A driver at one end, a charger at the other. You choose."
+
+I looked at Linda. I did it without deciding to, the way you put a hand out for a rail. She was looking out of the window at the yard. I waited, and looked again, and she was still looking at the yard. So I looked at Kevin.
+
+"A reservation," he said. "At 07:40 a bus driver reserves connector 1 of charge point `OHM-SLC-0042`, for fifteen minutes."
+
+He ran it. One event came back on his laptop, `ConnectorReserved`, valid until 07:55. "That's the decision. Every test we have agrees with it. There are 809."
+
+"And then?"
+
+"Then nothing happens." He said it in the voice he uses for test results.
+
+Irene's pencil had stopped. "A second driver asks for the same connector a second later. What does he find?"
+
+"Nothing. There's no decision there for him to respect."
+
+"And if your laptop restarts at 07:41?"
+
+"The reservation's gone."
+
+"Who tells the first driver's app that the answer was yes?"
+
+"Nothing we've built."
+
+I had four lines in my notebook in last night's handwriting. I had written them at the kitchen table as a list of what came next, and I read them out now because I wanted one of us to say what was missing before she had to: no identity, no clock, no storage, no mailbox.
+
+"On a server it would do those things," Irene said. I think she meant it kindly. It was the only thing she offered us all morning.
+
+"No," I said. "A server would have a function on it that nobody calls."
+
+She wrote that down. "Where does it run?"
+
+"On that laptop," Kevin said. "The 809 too. None of them has been to the depot."
+
+He had told Janet this question was coming. He had said it in our room two weeks before, for the record, and here it was in nearly his words, and he answered it as if it were news to him as well. He didn't look at Janet and he didn't look at me. I would have found it easier if he had.
+
+"And if we sent this depot a notice at ten past ten?"
+
+"It would meet the old system, with September's fix in it. That closes the one sequence in your report."
+
+"And the others?"
+
+"Me," Rachel said.
+
+Irene turned and looked at her, and for the first time that morning wrote nothing.
+
+The fleet manager had kept quiet until then, and said one thing. "The first bus leaves at 06:10, whoever owns the rule."
+
+"The order of the twelve weeks was my decision," Janet said. "Two weeks ago I was told there was time to run this here or to prove it right, and not both, and that you would ask where it runs. I chose proof."
+
+Kevin studied his keyboard. I had expected to be the one who answered for the laptop. I had never pictured Janet stepping in front of it.
+
+Irene heard all of it out. Then she turned back a page and gave us the outcome, which was conditional and would be in writing tomorrow. No draw over the limit at this depot during the probation, and a single one ends the agreement. By the last Friday of February, a live notice here applied by software in which one component owns the rule, with nobody setting a charger by hand; Northgate would send it that week and would not name the day. And from today, for every notice, a record within one working day of what was asked, what was decided and in what order.
+
+It took me a moment to understand that we hadn't lost. Nobody had said the agreement was over, and nobody had said it was safe. Rachel already had a clean shift sheet on her clipboard.
+
+"One more thing, and it isn't a condition," Irene said to Janet. "I'd like to hear when something changes. Not when it's mended."
+
+"You will."
+
+"Thank you. That's what I needed." She closed the notebook.
+
+Russ caught up with Janet on the stairs. He hadn't spoken in the room. "I'm going to ask Northgate what the bigger connection costs," he said, "so there is a second piece of paper." He went on down ahead of us, in no hurry.
+
+Janet stopped on the landing with her coat over her arm. "What comes first?"
+
+"Somewhere for it to live," I said. "Then those four."
+
+"This time I'd like the part that runs."
+
+"It has to be both."
+
+"It was one of them this morning."
+
+:::
+
+## 10.1 What the shell owns; a composition root with Akka.Hosting
 
 ### Five responsibilities, one place each
 
-Gary Bernhardt's ["functional core, imperative shell"](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell) (*Destroy All Software* screencast "Functional Core, Imperative Shell", 2012) splits a program into pure decisions and the code that performs effects. For an aggregate in a cluster, the shell's share comes to five responsibilities:
+Gary Bernhardt's ["functional core, imperative shell"](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell) (*Destroy All Software* screencast "Functional Core, Imperative Shell", 2012) separates pure decisions from the code that performs effects. For an aggregate, that code is the actor shell (section 1.6), with five responsibilities:
 
 | The shell owns | Because the decider cannot | Mechanism in this book |
 |---|---|---|
@@ -37,11 +117,9 @@ Gary Bernhardt's ["functional core, imperative shell"](https://www.destroyallsof
 | Time | Reading a clock makes a function untestable | `TimeProvider`, read once per command into a `DecisionContext` |
 | Messaging | Nobody can be answered by a return value | Wire-safe replies (section 10.2), serialized (section 10.3) |
 
-None of the rows mentions a connector, a reservation or a token, which is why the shell stays thin.
-
 ### The composition root
 
-The actors need a process to run in. Mark Seemann's [**composition root**](https://blog.ploeh.dk/2011/07/28/CompositionRoot/) ("Composition Root", 2011) is the single place where an application's object graph is assembled; for Ohmline it is a new Web SDK project, `src/Ohmline.Node`, which references `Ohmline.Charging.Actors` and nothing else of Charging. Tag `ch10-s01` adds it with Akka.Hosting, which builds an `ActorSystem` from the generic host's dependency injection and configuration:
+Mark Seemann's [**composition root**](https://blog.ploeh.dk/2011/07/28/CompositionRoot/) ("Composition Root", 2011) is the one place that assembles an application's object graph. Ohmline's is `src/Ohmline.Node`, where Akka.Hosting builds the `ActorSystem` from the generic host's dependency injection and configuration:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch10-s01
@@ -69,7 +147,7 @@ app.MapGet("/alive", () => TypedResults.Text("alive"));
 app.Run();
 ```
 
-Three choices are visible here. The actor system is named `ohmline`, the name every node and clustered test will share. The clock is registered once as `TimeProvider.System`, so a test can register a `FakeTimeProvider` instead and change nothing else. And Charging arrives through one call, `AddChargingContext()`, which lives next to Charging's actors:
+Tests can substitute a `FakeTimeProvider`. `AddChargingContext()` lives beside Charging's actors:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingAkkaExtensions.cs @ ch10-s01
@@ -86,7 +164,7 @@ public static class ChargingAkkaExtensions
 }
 ```
 
-The method is a C# 14 extension member (section 3.7). One extension per bounded context keeps each context's wiring with its code, and the test hosts of sections 10.7 to 10.9 call the same `AddChargingContext()` as the node. The tag also adds `Akka` to `Ohmline.ActorShell` and `Akka.Persistence.Hosting` to Central Package Management, pinned to `$(AkkaVersion)`, 1.5.76. The cost is one more project and a rule to keep: the node holds no domain logic.
+One extension member (section 3.7) per bounded context keeps wiring with its code; test hosts share it. The node references only `Ohmline.Charging.Actors` from Charging and holds no domain logic.
 
 > **Try it**
 >
@@ -101,11 +179,11 @@ The method is a C# 14 extension member (section 3.7). One extension per bounded 
 
 ## 10.2 Protocol: commands in, replies out, and the union trap
 
-A driver's app sends `ReserveConnector` and waits. The answer crosses the cluster, perhaps between two versions of Ohmline during a rolling update, and the app must tell "yes, at version 2" from "no, it is reserved for someone else until 07:55" without parsing a sentence. The decider's answer is a `Result<ImmutableArray<ChargePointEvent>, ChargePointError>`, and no part of that union belongs on the wire.
+The decider's answer, a `Result<ImmutableArray<ChargePointEvent>, ChargePointError>`, never goes on the wire.
 
 ### Replies are closed records
 
-Section 3.9 showed why: a told union arrives boxed as the union struct, and Akka.NET 1.5's default serializer restores it with `Value == null`. ADR 0003's rule is that anything told, asked, replied with or persisted is a `closed record` hierarchy. Tag `ch10-s02` gives Charging its replies:
+Akka.NET 1.5's default serializer restores a told union with `Value == null` (section 3.9). So ADR 0003 requires a `closed record` hierarchy for anything told, asked, replied with or persisted:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Contracts/Replies.cs @ ch10-s02
@@ -127,13 +205,13 @@ public sealed record CommandAccepted(long Version) : CommandReply;
 public sealed record CommandRejected(string Code, string Message) : CommandReply;
 ```
 
-`CommandAccepted` carries the aggregate's **version**, its sequence number after the command; section 10.9 shows why it can stand in for an optimistic-concurrency token. `CommandRejected` separates a code, which programs branch on and which is therefore published vocabulary, from a message, which people read. In the terms of Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (ch. 6 "Message Construction", section "Request-Reply", p. 209), this is Request-Reply: the reply type is as much a part of the protocol as the command.
+`CommandAccepted` carries the aggregate's **version**, its sequence number after the command. A command answered this way is Request-Reply in Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (ch. 6 "Message Construction", section "Request-Reply", p. 209): the reply type is as much a part of the protocol as the command.
 
-Questions get a family of their own: `GetChargePointStatus` derives from `ChargePointQuery`, a family of its own, as its doc comment says, "so that no decider ever sees a question", and its answer `ChargePointStatus` is plain data at a version, with connector states as strings such as `"reserved"`, never the union state.
+`GetChargePointStatus` derives from a separate `ChargePointQuery`, so no decider sees a question. Its answer, `ChargePointStatus`, is plain data at a version.
 
 ### Mapping the error union in the shell
 
-The decider refuses with a `ChargePointError` union of six cases. The shell maps it with one exhaustive switch:
+One exhaustive switch maps the `ChargePointError` union:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ErrorMapping.cs @ ch10-s02
@@ -158,13 +236,13 @@ public static class ErrorMapping
 }
 ```
 
-Because the switch is an expression over a union, a seventh refusal reason does not compile until it has a code, and `ErrorMappingTests` checks by reflection that every case has a distinct kebab-case code. The `null` arm handles `default(ChargePointError)`, the trap from section 3.3.
+An unmapped reason does not compile. The `null` arm handles `default(ChargePointError)` (section 3.3).
 
-The shell needs no inbound protocol union of its own: Akka.NET's `Command<T>` handlers already dispatch on the closed-record hierarchies. Its exhaustive switches are over the domain's unions instead: the `Result` from `Decide` (section 10.4), `ChargePointError` here, and `ChargePointState` in `StatusMapping`. A protocol union of unrelated types earns its place in the charging journey, whose inputs come from several contexts with no common base (section 15.2).
+Inbound messages need a protocol union only when they share no common base (section 15.2).
 
 ### A `Send` that never tells a union
 
-When the value in hand *is* a union, it must be unwrapped before it is told. Section 3.7 previewed the extension member that enforces this; here is the real one:
+Unwrap a union before telling it:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Messaging/SendExtensions.cs @ ch10-s02
@@ -186,7 +264,7 @@ public static class SendExtensions
 }
 ```
 
-The constraint `where TProtocol : IUnion` admits only unions, and `CaseOf` tells `.Value`, the case record, or throws for a default union before anything is told. `SendExtensionsTests` runs with `akka.actor.serialize-messages = on`, which sends every message through serialization as between nodes, and `Given_a_union_when_told_instead_of_sent_then_it_arrives_empty` shows the alternative. Nothing in production calls `Send` yet; the first caller is the journey in Chapter 15.
+`CaseOf` returns the case record, or throws for a default union. The tests set `akka.actor.serialize-messages = on`, which serializes every message as if it crossed nodes.
 
 > **Anti-pattern: persisting or telling a union wrapper.** Branch `wrong/ch10-s02-union-on-the-wire` contains a shell that replies with `Sender.Tell(refusal)`, where `refusal` is a `ChargePointError`, instead of `Sender.Tell(refusal.ToReply())`. With `serialize-messages` on, the test receives a `ChargePointError` whose `Value` is `null`: the reason, the connector and the expiry are all gone, and nothing threw.
 
@@ -203,25 +281,89 @@ The constraint `where TProtocol : IUnion` admits only unions, and `CaseOf` tells
 >
 > The diff shows `12 files changed, 308 insertions(+)`, including the new projects `tests/Ohmline.ActorShell.Tests` and `tests/Ohmline.Charging.Actors.Tests`. The run reports `total: 822`, `failed: 0`. On the side branch, `Demonstrates_an_error_union_replied_as_it_is_arrives_empty` passes: it asserts that the reply's `Value` is `null`.
 
+::: story
+
+## The story: While the journal is empty
+
+By Friday afternoon there was a process running on my desk. If you asked it whether it was alive, it said `alive`.
+
+"That's its whole conversation," Kevin said. "I checked."
+
+I had asked it more often than I would have admitted. It was Linda's last day, and nobody had mentioned that since nine. She was at the end table, reading, with her roll of paper propped against the chair, and I had a sentence ready for her. I'd had it since Wednesday night. It had "twelve weeks" in it and the word "taught", and I had taken "grateful" out twice and put it back. At lunch, at his desk, I had tried it on Kevin over his sandwich. He said it was accurate, and that she would dislike every word of it.
+
+Janet came down at two with Northgate's letter. It was addressed to her by name, as the officer accountable for each condition, and every record was to go over her signature.
+
+"Three conditions and one name," she said. She put it down on Linda's table and not on ours. "I can extend you. Twelve more weeks, same terms."
+
+I hadn't known she was going to offer. For about three seconds I had another twelve weeks of somebody at the end of the table.
+
+"No, thank you," Linda said. "The first twelve were about what the rule is. The next twelve are about whether it runs, and I know telephone switches, not chargers."
+
+"I've paid for worse."
+
+"And if I stay, the questions stay mine." She nodded toward me. "She waited for me twice yesterday. I was looking out of the window on purpose."
+
+I had worked that much out on the drive home. It was different hearing it said, with Janet standing there, and I got out from under it the quickest way I know, which is with a plan.
+
+"We store one `ConnectorReserved` tonight," I told Janet. "In the default format. We pick the format properly next week." After Thursday I wanted her to go back upstairs with one thing that had been written down somewhere a restart couldn't reach.
+
+"`status2`," Kevin said. "That was going to be fixed later. Later turned out to be after the first row."
+
+He had tried the default on a branch before lunch, and he turned his screen round. Near the front of the stored reservation was a name: `Ohmline.Charging.Domain.ChargePoints.ConnectorReserved, Ohmline.Charging.Domain`.
+
+"Which of these names are written down with the data?" Linda said. It was his own question, from October, and he knew it when he heard it.
+
+"The namespace, the class and the project. The one we chose, `charging.connector-reserved.v1`, isn't in there."
+
+"It's one row," I said. "I'll delete it on Monday."
+
+"Then that isn't stored. It's a demonstration." He turned the screen back. "Which did you want to show Janet?"
+
+Janet looked from him to me. "Is anything stored today or not?"
+
+"No," I said, and it cost me something. "Next week. The format, and then the first row."
+
+"And if you get the format wrong?"
+
+"Then we get it wrong while the journal's empty," Kevin said. "A mistake in an empty one costs nothing. I don't know another day I'll be able to say that."
+
+She took the letter back upstairs. Kevin printed the stored names, twenty-four of them now, and went down the page with his pencil. Around four he looked up, at Linda.
+
+"October. The workshops. Did that need four weeks?"
+
+"No. Three. I should have had you write one rule partway through, and watched it fail."
+
+"That's a week of Rachel in the yard."
+
+"Yes."
+
+She didn't dress it up and he didn't press. He went back to his names. I sat with my sentence and waited for a gap of the right shape. Twice I thought I had one. The first time she turned a page, and the second time Kevin sneezed.
+
+At five she put her coat on and stood the roll of brown paper in the corner by the whiteboard.
+
+"Keep it," she said. "It's most of a roll."
+
+She said good night to both of us, as she had every other Friday, and went, on time. I still had the sentence.
+
+:::
+
 ## 10.3 Serialization before the first persisted event
 
-Section 10.4 will write the first `ConnectorReserved` to a journal, and every version of Ohmline that ever recovers `OHM-SLC-0042` will read that row. Its format is therefore chosen now, while the journal is empty and a mistake costs nothing.
+Choose the event format while the journal is empty: every later version must read it.
 
 ### What Akka.NET writes by default
 
-An event is stored as three things: the **identifier** of the serializer that wrote it, a **manifest** telling that serializer what it is reading, and the bytes. Akka.NET 1.5's default for user types is still Newtonsoft.Json, identifier 1, with an empty manifest. Branch `wrong/ch10-s03-default-serializer` registers no serializer of its own and shows the payload it writes for a reservation. It begins `{"$id":"1","$type":"Ohmline.Charging.Domain.ChargePoints.ConnectorReserved, Ohmline.Charging.Domain","TokenUid":{"$id":"2","$type":"Ohmline.SharedKernel.Identity.TokenUid, Ohmline.SharedKernel",...`: the CLR type and its assembly are in the data.
+An event is stored as its serializer's **identifier**, a **manifest** saying what the bytes are, and the bytes. Akka.NET 1.5's default for user types is Newtonsoft.Json, identifier 1, with an empty manifest and the CLR type in the data: `"$type":"Ohmline.Charging.Domain.ChargePoints.ConnectorReserved, Ohmline.Charging.Domain"`. Three consequences:
 
-Three consequences follow, each observed in a real run:
+- **A rename breaks replay** with `Could not find type ...`.
+- **Value objects with private constructors do not come back.** `SiteConfiguration` is written, then refused on reading.
+- **Unions arrive empty** (section 3.9).
 
-- **A rename breaks replay.** With `.ConnectorReserved,` replaced by `.ConnectorHeld,` in the stored bytes, as renaming the class would leave them, reading fails with `Could not find type 'Ohmline.Charging.Domain.ChargePoints.ConnectorHeld' in assembly 'Ohmline.Charging.Domain, ...'`.
-- **Value objects with private constructors do not come back.** Site Energy's `SiteConfiguration` is written, then refused with `Unable to find a constructor to use for type Ohmline.SiteEnergy.Domain.Sites.SiteConfiguration`.
-- **Unions arrive empty**, as section 3.9 showed.
-
-The fix separates the name a stored record is known by from the class that reads it. Akka.NET's `SerializerWithStringManifest` lets the serializer choose the manifest, and the [Akka.NET documentation](https://getakka.net/articles/serialization/serialization.html#serializer-with-string-manifest) (*Serialization*, section "Serializer with String Manifest") recommends it for data that must evolve: "This is especially useful for `Persistence`."
+`SerializerWithStringManifest` separates a stored record's name from the class that reads it. The [Akka.NET documentation](https://getakka.net/articles/serialization/serialization.html#serializer-with-string-manifest) (*Serialization*, section "Serializer with String Manifest") recommends it for evolving data.
 
 ### A manifest serializer on System.Text.Json
 
-Tag `ch10-s03` adds `ManifestJsonSerializer` to `Ohmline.ActorShell`, the base class of every context's serializer. Its constructor takes a hand-written registry and builds two frozen lookups from it:
+`ManifestJsonSerializer`, the base of every context's serializer, builds two lookups from a hand-written registry:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Serialization/ManifestJsonSerializer.cs @ ch10-s03
@@ -252,9 +394,9 @@ public abstract class ManifestJsonSerializer : SerializerWithStringManifest
                 nameof(o));
 ```
 
-The reverse map goes through `ToDictionary` first because building a `FrozenDictionary` from a sequence with a duplicate key silently keeps the last one; `ToDictionary` throws on a manifest used twice. A type without a manifest fails on writing, with a message that says what to do.
+`ToDictionary` throws on a duplicate manifest; building a `FrozenDictionary` directly silently keeps the last one.
 
-Reading is the mirror image, and the options are where the shape of the JSON is decided:
+Reading uses the second lookup, from manifest to type:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Serialization/ManifestJsonSerializer.cs @ ch10-s03
@@ -281,9 +423,9 @@ Reading is the mirror image, and the options are where the shape of the JSON is 
     }
 ```
 
-An unknown manifest throws `SerializationException`, which Akka.NET expects for a message it cannot read. The two `Respect...` options make the reader strict about what must be present while unknown properties are still ignored, the tolerant reader of section 20.2. `ValueObjectConverter` writes any `IValueObject<TSelf, TValue>` as its raw value, so a charge point id is `"OHM-SLC-0042"` and a power is `22`, and reads it back through `TSelf.Create` (section 3.6), so an invalid stored value is refused rather than smuggled past validation. The shared kernel takes no dependency on System.Text.Json.
+Akka.NET expects `SerializationException` for an unreadable message. The `Respect...` options make the reader strict about what must be present; unknown properties are ignored (section 20.2). `ValueObjectConverter` writes a value object as its raw value and reads it through `TSelf.Create` (section 3.6), which refuses an invalid one.
 
-Charging's serializer is a registry and an identifier:
+Charging's serializer supplies the registry and the identifier:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Serialization/ChargingSerializer.cs @ ch10-s03
@@ -320,7 +462,7 @@ public sealed class ChargingSerializer(ExtendedActorSystem system)
 }
 ```
 
-All 24 lines follow the scheme `{context}.{kebab-type-name}.v{N}`, and commands, queries and replies are registered beside the events because they cross the cluster too. `AddChargingContext()` registers the serializer and binds it to the five base types, so Akka.NET picks it for any leaf:
+All 24 manifests follow `{context}.{kebab-type-name}.v{N}`. Commands, queries and replies are registered because they cross the cluster. Binding the five base types covers every leaf:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingAkkaExtensions.cs @ ch10-s03
@@ -333,7 +475,7 @@ All 24 lines follow the scheme `{context}.{kebab-type-name}.v{N}`, and commands,
 
 ### Freezing the shapes with golden files
 
-A registry makes renames safe. It does not stop someone removing a field from `ConnectorReserved` and making every stored reservation unreadable. For that, each manifest gets a **golden file**, the exact JSON the message is written as, committed under `tests/golden/`:
+A registry does not catch a removed field, so each manifest gets a **golden file**, the exact JSON written:
 
 *File: tests/golden/charging.connector-reserved.v1.json @ ch10-s03*
 
@@ -348,13 +490,13 @@ A registry makes renames safe. It does not stop someone removing a field from `C
 }
 ```
 
-The leaf's members come before the base record's, System.Text.Json's order. `Golden.Verify(name, json)` in `Ohmline.Testing` compares the JSON with the file and fails with the rule itself: "A shape that has been written must stay readable: add a new manifest version instead of changing this one." Running the tests with `OHMLINE_ACCEPT_GOLDEN=1` writes the files instead, for a shape that was never released. `SerializationTests` checks every manifest four ways: `FindSerializerFor` picks identifier 9101, the message round-trips equal, its JSON matches the golden file, and the golden file reads back as the message. The golden corpus of section 20.5 extends this to every version ever written.
+`SerializationTests` checks each message's identifier, round trip and golden file, both ways. For a shape never released, `OHMLINE_ACCEPT_GOLDEN=1` rewrites the files.
 
-ADR 0007 records the permanent parts: identifiers 9100 to 9104, with 9105 to 9199 reserved, far above the low ids Akka.NET's documentation keeps for itself (its [*Serialization* guide](https://getakka.net/articles/serialization/serialization.html#creating-new-serializers) says 0 to 40, its [*Serializer ID Code Table*](https://getakka.net/articles/serialization/codes.html) 1 to 100), the manifest scheme, and what each change means. Renaming a C# type changes nothing on disk. Adding an optional field keeps the manifest. Any other change of shape is a new manifest version, read for ever beside the old one (section 20.3).
+ADR 0007 makes permanent the manifest scheme and identifiers 9100 to 9104, with 9105 to 9199 reserved, far above Akka.NET's own (its [*Serialization* guide](https://getakka.net/articles/serialization/serialization.html#creating-new-serializers) says 0 to 40, its [*Serializer ID Code Table*](https://getakka.net/articles/serialization/codes.html) 1 to 100). Renaming or moving a C# type, or adding an optional field, keeps the manifest. Any other change of shape needs a new manifest version, read for ever beside the old one (section 20.3).
 
 > **Anti-pattern: the default Newtonsoft serializer in the journal.** It works on the first day and fails on the first rename. Branch `wrong/ch10-s03-default-serializer` removes the registration from `AddChargingContext()`; its two `Demonstrates_` tests pass by asserting that the payload contains the assembly-qualified type and that a renamed type makes stored events unreadable.
 
-The cost is ceremony: one registry line and one golden file per message type. The return is a journal that no longer depends on namespaces or assemblies, and a pull request that changes stored data shows up as a changed golden file.
+The cost is one registry line and one golden file per message type; in return, a pull request that changes stored data shows it.
 
 > **Try it**
 >
@@ -371,11 +513,9 @@ The cost is ceremony: one registry line and one golden file per message type. Th
 
 ## 10.4 ReceivePersistentActor: Decide, PersistAll, Evolve, reply
 
-The charge point can now get its actor. The question is one of order: deciding, storing, applying and answering must happen so that the driver hears yes only when the reservation would survive a crash, and the state in memory never runs ahead of the journal.
-
 ### The command path
 
-Akka.Persistence's `ReceivePersistentActor` is an actor with a **persistence id**, the durable name its events are stored under, and a journal behind it. It registers `Recover<T>` handlers, which rebuild state from stored events, and `Command<T>` handlers, which handle live messages. The diagram shows one `ReserveConnector` going through the sample's actor, in the order its tests observe:
+A `ReceivePersistentActor` stores events in the journal under a durable name, its **persistence id**. `Recover<T>` handlers rebuild state from stored events; `Command<T>` handlers take live messages. The diagram follows one `ReserveConnector`:
 
 ```mermaid
 sequenceDiagram
@@ -394,13 +534,13 @@ sequenceDiagram
     Note over ChargePointActor,Journal: A rejection skips the journal: CommandRejected at once
 ```
 
-`PersistAll` hands all of a decision's events to the journal as one **atomic write**; each event's callback applies it with `Evolve` only after the journal has confirmed it, and the `onComplete` callback then replies with `LastSequenceNr`, now the aggregate's version. A rejection has nothing to store and is answered at once. A decision with no events, such as releasing a connector that is already free, is accepted at the version the actor found.
+`PersistAll` hands a decision's events to the journal as one **atomic write**. Once they are stored, each event's callback applies it with `Evolve`, then `onComplete` replies with `LastSequenceNr`, the version: a yes must survive a crash. A decision with no events is accepted at the current version.
 
-Evolve after the write, never before, is the heart of it. If the actor applied the event first and the write then failed, its memory would hold a reservation the journal does not, and the next command would be decided against a fiction.
+Never evolve before the write: if the write then failed, memory would disagree with the journal, and the next command would be decided against an event that was never stored.
 
 ### The actor
 
-Tag `ch10-s04` writes the path into `ChargePointActor`. The constructor wires the handlers:
+The constructor registers the handlers:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ChargePointActor.cs @ ch10-s04
@@ -431,9 +571,7 @@ public sealed class ChargePointActor : ReceivePersistentActor
         $"charge-point-{chargePointId}";
 ```
 
-The persistence id is durable vocabulary: change its format and every charge point recovers empty. Recovery uses the same `Apply` as live commands, which is safe because `Evolve` is total and deterministic (section 7.5); Chapter 11 follows recovery in detail. Handlers are tried in registration order and the first match wins, so the query is registered before the command base type, a habit that matters the day a query and a command share a base.
-
-The command handler is the diagram in code:
+If the persistence id format changes, every charge point recovers empty. Recovery and live commands share `Apply` because `Evolve` is total and deterministic (section 7.5). The command handler is the diagram in code:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ChargePointActor.cs @ ch10-s04
@@ -465,13 +603,13 @@ The command handler is the diagram in code:
     private void Apply(ChargePointEvent @event) => _state = ChargePoint.Evolve(_state, @event);
 ```
 
-What is persisted is `accepted.Value`, closed-record cases, never a union; the `Result` union is switched on and discarded inside the actor. The handler captures `replyTo` before persisting. The [Akka.NET documentation](https://getakka.net/articles/persistence/event-sourcing.html#:~:text=The%20sender%20of%20a%20persisted%20event) (*Event Sourcing*) says a persisted event's sender is the command's sender, which we have not tested for the newer `onComplete` callback; the captured variable makes the dependency explicit either way, so it is the house style. A loop of `Persist` calls in place of `PersistAll` would trip analyzer AK1006 (section 10.6).
+Only `accepted.Value`, closed-record cases, is persisted, never the `Result` union. Capture `replyTo` before persisting: the [Akka.NET documentation](https://getakka.net/articles/persistence/event-sourcing.html#:~:text=The%20sender%20of%20a%20persisted%20event) (*Event Sourcing*) says a persisted event's sender is the command's sender, which we have not tested for the newer `onComplete` callback.
 
-Without sharding there is no shard region to start these actors, so `AddChargingContext()` registers a `ChargePointDirectory`, a parent that starts one `ChargePointActor` per charge point and forwards with the original sender; Chapter 12 deletes it. The node gets `.WithInMemoryJournal()`, commented "For now: forgets everything on restart (section 10.7 fixes that)".
+Until sharding (Chapter 12), a parent, `ChargePointDirectory`, starts one `ChargePointActor` per charge point and forwards with the original sender. The journal is in memory until section 10.7.
 
 ### The first shell tests, serialized from the start
 
-The shell tests use `PersistenceTestKit` from `Akka.Persistence.TestKit.Xunit`, which supplies an in-memory test journal, with the configuration every actor test in Ohmline shares:
+The shell tests use `PersistenceTestKit`'s in-memory journal and this configuration:
 
 ```csharp
 // File: tests/Ohmline.Testing/ActorTestConfig.cs @ ch10-s04
@@ -483,7 +621,7 @@ The shell tests use `PersistenceTestKit` from `Akka.Persistence.TestKit.Xunit`, 
         """);
 ```
 
-`serialize-messages = on` makes a union or a type without a manifest fail in the test, not in the first cluster. Props are not serialized, because the constructor takes a clock, and `OHMLINE_TIMEFACTOR` scales timeouts on CI. The test that pins the version semantics:
+`serialize-messages = on` makes a union or a type without a manifest fail in the test, not in the first cluster. Props are not serialized, because they hold a clock. This test pins down what the version means:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/ChargePoints/ChargePointActorTests.cs @ ch10-s04
@@ -502,7 +640,7 @@ The shell tests use `PersistenceTestKit` from `Akka.Persistence.TestKit.Xunit`, 
     }
 ```
 
-The version jumps from 2 to 4 because one decision produced `ReservationExpired` and `ConnectorReserved`: the version counts events, not commands. Other tests show that a rejected `OccupyConnector` replies with code `reserved-for-another-token` and leaves the status at version 2, that a query sees the evolved state, and that a new incarnation recovers both events. None tests a reservation rule; those are Chapter 9's decider tests.
+The version counts events, not commands, so it jumps from 2 to 4.
 
 > **Try it**
 >
@@ -517,11 +655,11 @@ The version jumps from 2 to 4 because one decision produced `ReservationExpired`
 
 ## 10.5 While the write is in flight: the internal stash
 
-A journal write takes milliseconds, more on a busy database across a network, and during that time the reservation is decided but not applied. A second driver's `OccupyConnector` decided in that window would see connector 1 available, and both drivers would be told yes. The actor must decide nothing until the write is done, without losing or reordering what arrives meanwhile.
+Until a write completes, its event is decided but not applied, so the actor must decide nothing else.
 
 ### The idea: a slow journal becomes mailbox latency
 
-Between `PersistAll` and its last callback, Akka.Persistence parks every incoming message in an **internal stash**, a buffer of its own that is separate from the `IWithStash` stash an actor can use deliberately. When the callbacks have run, it puts the stashed messages back in front of the mailbox in arrival order. The diagram shows a held write with two messages arriving behind it, as tag `ch10-s05`'s test drives it:
+Between `PersistAll` and its last callback, Akka.Persistence parks incoming messages in an **internal stash**, separate from an actor's own `IWithStash` stash, then returns them to the front of the mailbox in arrival order.
 
 ```mermaid
 sequenceDiagram
@@ -544,13 +682,11 @@ sequenceDiagram
     ChargePointActor-->>TestActor: CommandRejected("reserved-for-another-token")
 ```
 
-The second driver is turned away because their command was decided after the reservation was applied, and the query reports the reservation because it was answered after it. A slow journal never becomes a race, only mailbox latency.
-
-That gives three guarantees per persistence id. Events are written in the order `Decide` returned them. Their callbacks run in that order. And no command or query observes a half-applied decision, because nothing else is handled until the last callback has run.
+Per persistence id, events are written in the order `Decide` returned them, their callbacks run in that order, and no command or query observes a half-applied decision. The second driver is refused because their command is decided only after the reservation has been applied: a slow journal costs latency, never a race.
 
 ### Holding a write in a test
 
-To observe this, the test must hold a write open. Akka.Persistence.TestKit 1.5.76 offers `Pass`, `PassWithDelay` and the `Fail` and `Reject` families, but nothing that waits until the test says so. It does accept an `IJournalInterceptor`, called once per event, so `HeldWrite<TEvent>` awaits a gate the test opens. The test:
+Akka.Persistence.TestKit 1.5.76 cannot hold a write, but accepts an `IJournalInterceptor`, called once per event. `HeldWrite<TEvent>` awaits a gate the test opens, and `Quiet` is 500 ms:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/ChargePoints/InFlightWriteTests.cs @ ch10-s05
@@ -574,13 +710,11 @@ To observe this, the test must hold a write open. Akka.Persistence.TestKit 1.5.7
         rejected.Code.ShouldBe("reserved-for-another-token");
 ```
 
-`Quiet` is 500 ms. Waiting for `Reached` first guarantees that the next two messages arrive while the write is held, and `Dilated` bounds every wait, so a broken run fails instead of hanging.
-
 > **Note:** `HeldWrite` keeps its gates in a static dictionary keyed by an id. With `serialize-messages` on, `SetInterceptorAsync` sends the interceptor to the journal in a message, so the journal holds a serialized copy, and a `TaskCompletionSource` completed in the copy does nothing for the test. Delegate predicates such as `FailIf` have the same problem, one reason section 10.6's learning tests run without `serialize-messages`.
 
 ### What the stash costs
 
-The internal stash is unbounded by default, so a journal that stops answering makes every busy aggregate's stash grow. The [reference configuration's](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L19-L23) `akka.persistence.internal-stash-overflow-strategy` throws `StashOverflowException` when a bound is exceeded, but setting the bound is another matter: with `stash-capacity = 2` on the default mailbox, and on a per-actor deque-based mailbox, 1.5.73, where this was tried, still handled three stashed messages normally, so this book makes no claim about how to bound it. Treat a slow journal as a shared fault: one slow database backs up every mailbox it serves. The journal circuit breaker (section 11.3), the `stash` spans of section 17.6 (section 18.2 explains why mailbox depth misses this wait) and a journal connectivity check (section 18.5) are the tools for that.
+The stash is unbounded by default, so one slow database grows the stash of every busy aggregate it serves. The [reference configuration's](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L19-L23) `akka.persistence.internal-stash-overflow-strategy` throws `StashOverflowException` past a bound, but when we tried 1.5.73 with `stash-capacity = 2`, on the default and a deque-based mailbox, it still handled three stashed messages, so this book does not claim to know how to bound it. Against a slow journal, use the journal circuit breaker (section 11.3), `stash` spans (section 17.6; mailbox depth misses this wait, section 18.2) and a journal connectivity check (section 18.5).
 
 > **Try it**
 >
@@ -594,8 +728,6 @@ The internal stash is unbounded by default, so a journal that stops answering ma
 
 ## 10.6 Persist, PersistAsync, PersistAll and DeferAsync
 
-Akka.Persistence offers four ways to write, and they differ in exactly the question of section 10.5: what the actor may do while a write is in flight. A meter reporting every few seconds does not need the charge point's caution, and a reservation cannot afford a meter's speed.
-
 ### Four calls in one table
 
 | Call | Stashes new messages? | Callback order | Per-entity throughput | Right for |
@@ -605,7 +737,7 @@ Akka.Persistence offers four ways to write, and they differ in exactly the quest
 | `PersistAsync`, `PersistAllAsync` | No | In order, interleaved with new commands | Highest | Recording facts that are never refused |
 | `DeferAsync` | No, and writes nothing | After every earlier `PersistAsync` callback | Not a write | An acknowledgement after async writes |
 
-Tag `ch10-s06` pins these down in `learn/Ch10.PersistenceLab.Tests`, learning tests on tiny counter actors that reference nothing from `src/`. `StashingCounter` uses `Persist` and `InterleavingCounter` uses `PersistAsync`; otherwise their code is identical:
+In `learn/Ch10.PersistenceLab.Tests`, `InterleavingCounter` differs from `StashingCounter` only in calling `PersistAsync` instead of `Persist`:
 
 ```csharp
 // File: learn/Ch10.PersistenceLab.Tests/Counters/InterleavingCounter.cs @ ch10-s06
@@ -621,7 +753,7 @@ Tag `ch10-s06` pins these down in `learn/Ch10.PersistenceLab.Tests`, learning te
         });
 ```
 
-With the journal held by an interceptor, `PersistStashesTests` sees no answer to `GetCount` for 300 ms and then `Counted(1)` followed by `Count(1)`. `PersistAsyncInterleavesTests` sees the opposite:
+With the write held, `StashingCounter` leaves `GetCount` unanswered, then sends `Counted(1)` and `Count(1)`. `InterleavingCounter` answers at once:
 
 ```csharp
 // File: learn/Ch10.PersistenceLab.Tests/PersistAsyncInterleavesTests.cs @ ch10-s06
@@ -635,15 +767,15 @@ With the journal held by an interceptor, `PersistStashesTests` sees no answer to
         await ExpectMsgAsync(new Counted(1), cancellationToken: Ct);
 ```
 
-For a counter that is a stale read. For a decider it is a wrong decision, taken against state whose earlier event has not been applied.
+For a counter that is a stale read; for a decider it is a wrong decision.
 
 ### Where PersistAsync and DeferAsync belong
 
-`PersistAsync` suits an actor that records facts and never refuses one, so it never needs its latest state before accepting the next. The lab's `MeterLog` stores `ReadingRecorded` for every `RecordReading`, and answers a `Checkpoint` with `DeferAsync`, which writes nothing and runs its handler after every earlier `PersistAsync` has completed. With every write delayed by 100 ms, `DeferAsyncOrderingTests` observes `stored 18204000 Wh`, `stored 18204350 Wh`, `checkpoint 07:45`, `stored 18204700 Wh`: the checkpoint waits for the writes before it, not the one after.
+`PersistAsync` suits an actor that records facts and never refuses one. The lab's `MeterLog` stores readings this way and answers a `Checkpoint` with `DeferAsync`: the checkpoint waits for the writes before it, not those after.
 
 ### PersistAll keeps one decision atomic
 
-`PersistAll` hands the journal one `AtomicWrite` per decision, to be stored whole or not at all; `Persist` in a loop hands it one write per event. [Akka.Analyzers flags the loop](https://getakka.net/articles/debugging/rules/AK1006.html) (rule AK1006; message text in [`RuleDescriptors.cs`](https://github.com/akkadotnet/akka.analyzers/blob/dev/src/Akka.Analyzers/Utility/RuleDescriptors.cs)), and the lab's `OneByOneCounter` shows it when built with `-p:DefineConstants=DEMO_COMPILE_ERRORS`: ``error AK1006: Calling `Persist()` inside a loop is discouraged as it is non-performant. Collect all of your changes inside the loop and then call `PersistAll()` after the loop instead.`` The analyzer's reason is performance; the stronger reason is atomicity. `PersistAllAtomicTests` starts a counter at 2, sends a three-event increment to `OneByOneCounter` and fails the write of event 4; the recovered count is 3, because event 3 was a write of its own. A third of an increment is in the journal.
+`PersistAll` hands the journal one `AtomicWrite`, stored whole or not at all; `Persist` in a loop hands it one write per event. [Akka.Analyzers flags the loop](https://getakka.net/articles/debugging/rules/AK1006.html) (rule AK1006; message text in [`RuleDescriptors.cs`](https://github.com/akkadotnet/akka.analyzers/blob/dev/src/Akka.Analyzers/Utility/RuleDescriptors.cs)) as non-performant. The stronger reason is atomicity: the lab's `OneByOneCounter` calls `Persist` in a loop, and when it stands at 2, handles a three-event increment and fails to write event 4, it recovers at 3, a partial decision.
 
 > **Warning:** the test journal does not write a batch atomically. In the lab's third test, a failure injected at event 4 of a three-event `PersistAll` still leaves event 3 stored. A database journal writes the batch in one database transaction, which section 10.9 demonstrates on SQLite. Test atomicity against the real journal, never against the in-memory one.
 
@@ -668,9 +800,9 @@ For a counter that is a stale read. For a decider it is a wrong decision, taken 
                      () => replyTo.Tell(new CommandAccepted(LastSequenceNr)));
 ```
 
-The branch's test holds the `ConnectorOccupied` write and sends two `OccupyConnector` commands for connector 1, with two sessions and two cards. Both are accepted, as versions 2 and 3: two cars on one plug.
+With the first write held, two `OccupyConnector` commands for connector 1, from two cards, are both accepted, as versions 2 and 3.
 
-The house rule follows: **deciders always use `PersistAll`.** None of Ohmline's aggregates accepts every input.
+The house rule: **deciders always use `PersistAll`**, because every Ohmline aggregate can refuse a command.
 
 > **Try it**
 >
@@ -685,11 +817,73 @@ The house rule follows: **deciders always use `PersistAll`.** None of Ohmline's 
 >
 > The diff shows `13 files changed, 419 insertions(+)`. The lab runs 7 tests, and the solution reports `total: 952`, `failed: 0`. On the side branch, `Demonstrates_two_drivers_both_occupy_one_connector` passes and `InFlightWriteTests` fails with `Expected no messages during 00:00:00.5000000, instead we received <ChargePointStatus { ... Version = 1 ... }>`: nothing was stashed.
 
+::: story
+
+## The story: Ten days
+
+The Thursday after Linda left there was a new machine under Matt's desk, and Kevin and I went to his corner to tell him what it was for. Matt let us both finish before he said anything.
+
+"What do I look at when it breaks?"
+
+Kevin opened the journal, which was a file now, and read him one morning of `OHM-SLC-0042` row by row.
+
+"Who's allowed to change one?"
+
+"Nobody."
+
+"You."
+
+"Nobody."
+
+"So it's a log nobody's allowed to tidy." Matt wrote that on his whiteboard, in capitals. "First one I've had."
+
+That was how Matt joined. Until then he had heard about our work the way he heard about everybody's, by being phoned when it stopped. By the Monday we had 1,093 tests, all passing, which Kevin no longer took as news from the depot, and Janet came down to ask when the depot would start obeying the new system.
+
+"Not on what we've tested," Kevin said. "First it listens. Nothing at the depot obeys it until it has agreed with the yard for ten working days running. A day it disagrees, zero. Rachel says whether a day agreed."
+
+I would have said it sooner and softer, and she would have heard a date in it.
+
+"My name is on the letter," Janet said, "so it's my condition too. Ten."
+
+The tap went on that morning: from then on the old system sent Matt's machine, which we had started calling the pilot, a copy of everything it was asked at the depot, and ignored the answer. The pilot started with a new journal and nothing in it. In the depot office a second display went up beside the live board to show what the pilot had decided, and that was the comparison. After her shift Rachel sent Kevin one line. The pilot had agreed with the yard all day, and it had not met 0043, which was at the vendor.
+
+"That's a day," Kevin said, and wrote a 1 under the sentence in the box.
+
+He wrote a number there every afternoon that week, each under the last, and I got into the habit of being in the room when he did. It was the first week since September that had ended better than it began. On Friday the box said 5. The office was shutting for two weeks, people were carrying their plants home, and Janet stopped in our doorway with her coat on.
+
+"Can I tell the board the first week back?"
+
+I did the sum while she was still asking, which felt like thinking. Rachel was working the closure. The comparison didn't take holidays. We would be past ten before anybody was back at a desk.
+
+"Yes," I said.
+
+Kevin looked at the box. He didn't look at me.
+
+I drove to Vernal on Christmas Eve and stayed three days. At the sink, with a dish towel in my hand, I promised my mother that the laptop would stay shut until the fourth. I meant it when I said it, which is how I mean most things.
+
+On New Year's Day it was open on the kitchen table. The inversion had been down on the valley all week, a gray lid with the mountains gone behind it, and from the window I could see the neighbor's carport and not much else. I had been thinking about the first week back since I got home. From what I could see of it, the comparison had gone on agreeing with the yard right through the closure. But what was agreeing was the build from before Christmas, and the one we meant to switch to had never heard a bus. I had said yes to a date. It seemed the careful thing to let the new build hear a few buses before I stood behind it. So I put a release candidate on the pilot's node, from my kitchen, on a holiday, and watched it start.
+
+The phone rang. My father phones on Sundays at six. This was a Friday afternoon, and I had it to my ear before I had thought about who it might be.
+
+"It's your dad. Happy New Year. You working?"
+
+"No."
+
+I was looking straight at it. He said good, and told me about the snow on the pass: how far up they had plowed, and who had tried it anyway. I made the right noises in the right places. While he talked I looked at the sill, at the glass insulator he gave me when I moved out. On the screen the candidate was agreeing with everything it was sent. I remember being pleased, and thinking that I would tell him about it some Sunday, once it had worked.
+
+The call lasted as long as his coffee. The candidate had not been on an hour when there was a line in the comparison that I couldn't explain.
+
+I read it several times. My first thought was the box, and what one bad day did to the number in it. I took the candidate off, and sat and watched the comparison go on agreeing, line after line, until it was dark enough outside that the window had my kitchen in it. Afterward nothing looked different.
+
+I closed the laptop. I didn't phone Kevin, or Matt. There was nothing to tell them, was how I put it to myself: it had been on, and now it was off. The insulator on the sill had my pens in it.
+
+:::
+
 ## 10.7 Real storage: Akka.Persistence.Sql on SQLite
 
-The node's in-memory journal forgets every reservation on restart, and the test journal hides how a database behaves under failure. The cluster of section 12.10 runs on PostgreSQL; a developer node gets the same plugin, the same tables and real bytes from a SQLite file, with nothing to install.
+A developer node stores its journal in a SQLite file, through the plugin and tables the cluster of section 12.10 uses on PostgreSQL.
 
-The plugin is **Akka.Persistence.Sql**, built on Linq2Db, serving SQLite, PostgreSQL, SQL Server and others from one code base. The older per-database plugins are being retired: [`Akka.Persistence.PostgreSql`](https://www.nuget.org/packages/Akka.Persistence.PostgreSql) and [`Akka.Persistence.SqlServer`](https://www.nuget.org/packages/Akka.Persistence.SqlServer) are deprecated as legacy on NuGet, which names Akka.Persistence.Sql as the alternative, and [`Akka.Persistence.Sqlite`](https://www.nuget.org/packages/Akka.Persistence.Sqlite), not marked, has had no release since 1.5.39. Tag `ch10-s07` pins `Akka.Persistence.Sql.Hosting` and `Microsoft.Data.Sqlite` 11.0.0 in `Directory.Packages.props`, the plugin at 1.5.73 through a `$(AkkaPersistenceSqlVersion)` of its own because it ships on its own schedule, and replaces the node's in-memory journal:
+The plugin, **Akka.Persistence.Sql**, is built on Linq2Db and serves SQLite, PostgreSQL, SQL Server and others. It replaces the per-database plugins: [`Akka.Persistence.PostgreSql`](https://www.nuget.org/packages/Akka.Persistence.PostgreSql) and [`Akka.Persistence.SqlServer`](https://www.nuget.org/packages/Akka.Persistence.SqlServer) are deprecated on NuGet in its favor, and [`Akka.Persistence.Sqlite`](https://www.nuget.org/packages/Akka.Persistence.Sqlite) has had no release since 1.5.39. It releases on its own schedule, so it has its own pinned version, 1.5.73. The node adds it with `WithSqlPersistence`:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch10-s07
@@ -712,9 +906,9 @@ builder.Services.AddAkka("ohmline", akka => akka
     .AddChargingContext());
 ```
 
-`ProviderName.SQLiteMS` is the Linq2Db provider for Microsoft.Data.Sqlite, the most specific name available, as the [plugin's documentation](https://github.com/akkadotnet/Akka.Persistence.Sql#the-classic-way-using-hocon) advises: "For best performance, one should use the most specific provider name possible." `autoInitialize: true` creates missing tables, a convenience that section 20.8 replaces with owned migrations. `TagMode.TagTable` keeps event tags in a table of their own for Chapter 13. `appsettings.Development.json` sets `"journal": "Data Source=ohmline.db"`, and `.gitignore` gains `ohmline.db*`.
+`ProviderName.SQLiteMS` is the Linq2Db provider for Microsoft.Data.Sqlite, the most specific name, as the [plugin's documentation](https://github.com/akkadotnet/Akka.Persistence.Sql#the-classic-way-using-hocon) advises for performance. Owned migrations replace `autoInitialize` in section 20.8. `TagMode.TagTable` keeps event tags in their own table (Chapter 13).
 
-An idle node creates no database file: the journal starts with the first persistent actor. The node has no command endpoint until section 12.5, so a test shows the restart: `SqliteNode` starts a generic host with the same `WithSqlPersistence` and `AddChargingContext()` on a temporary file, and `NodeRestartTests` registers and reserves on one node, stops it, starts another on the same file, and reads version 2 with connector 1 still reserved.
+The first persistent actor creates the database file. The node has no command endpoint until section 12.5, so `NodeRestartTests` reserves, restarts on the same file, and reads version 2 with connector 1 still reserved.
 
 > **Try it**
 >
@@ -729,7 +923,7 @@ An idle node creates no database file: the journal starts with the first persist
 
 ## 10.8 A guided tour of the journal
 
-During an incident an operator will open the production journal to see what happened to `OHM-SLC-0042` at 07:40, and should already know what the rows mean. Tag `ch10-s08` adds `JournalTourTests`, which starts a `SqliteNode` on a temporary file with the real `ChargingSerializer`, sends `RegisterChargePoint`, `ReserveConnector` and an `OccupyConnector` for someone else's card, and reads the tables with Microsoft.Data.Sqlite. The SELECT statements live in `JournalTourQueries`, for section 20.1's `Ohmline.JournalInspect` to reuse:
+`JournalTourTests` sends a node on SQLite `RegisterChargePoint`, `ReserveConnector` and an `OccupyConnector` for someone else's card, then reads the tables:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/JournalTour/JournalTourQueries.cs @ ch10-s08
@@ -745,7 +939,7 @@ During an incident an operator will open the production journal to see what happ
 
 ### The tables
 
-`autoInitialize` created three tables on first use. The test prints their DDL, and `docs/journal-tour.md` keeps it:
+`autoInitialize` created three tables. The journal:
 
 ```sql
 -- File: docs/journal-tour.md @ ch10-s08
@@ -766,11 +960,11 @@ CREATE INDEX journal_created_idx ON journal (created)
 CREATE INDEX journal_sequence_number_idx ON journal (sequence_number)
 ```
 
-The unique index `journal_uq` matters most, and section 10.9 tests it. Beside the journal sit `tags`, keyed by `(ordering_id, tag)`, and `snapshot`, keyed by `(persistence_id, sequence_number)`. In tag-table mode the journal has no `tags` column at all.
+The others are `tags`, keyed by `(ordering_id, tag)`, and `snapshot`, keyed by `(persistence_id, sequence_number)`.
 
 ### The rows
 
-The two rows from a real run, as the tour document keeps them, without the payload lines:
+These rows come from a real run, shown without the payloads:
 
 ```text
 # File: docs/journal-tour.md @ ch10-s08
@@ -788,9 +982,7 @@ tags: 0 rows
 snapshot: 0 rows
 ```
 
-Row 2's payload is the reservation as section 10.3's serializer wrote it: `{"tokenUid":"04A2B3C4D5E6F7","expiresAt":"2026-11-04T14:55:00+00:00","connectorNumber":1,...}`. The test reads each payload back with `Sys.Serialization.Deserialize(bytes, identifier, manifest)`, as recovery does.
-
-Column by column:
+Each payload is the JSON of section 10.3, read back with `Sys.Serialization.Deserialize(bytes, identifier, manifest)`, as recovery does. Column by column:
 
 | Column | What it holds | Used by |
 |---|---|---|
@@ -803,9 +995,9 @@ Column by column:
 | `message` | The event as UTF-8 JSON | The serializer only |
 | `writer_uuid` | One id per actor incarnation | The replay filter (section 10.9) |
 
-Look closely at `created`: ticks, not ISO text, from the wall clock of the machine that wrote the row, not from the node's `TimeProvider`. The events' `occurredAt` is the fake clock's 14:40 on 2026-11-04, while `created` is the real run on 2026-11-05. The decision's time is a domain fact and lives in the event; `created` is a storage fact.
+`created` is a storage fact, from the wall clock of the machine that wrote the row, not the node's `TimeProvider`; the decision's time is a domain fact, `occurredAt`.
 
-What is missing teaches as much. There is no row for the rejected `OccupyConnector`: a rejection is a reply, not an event. There is no command anywhere: the journal records what happened, never what was asked. `tags` stays empty until Chapter 13, and `snapshot` until section 11.2.
+The rejected `OccupyConnector` has no row, and no command is stored: the journal records what happened, never what was asked.
 
 > **Warning:** reading these tables is for learning and for incident work. Application code never reads them and never writes them: it asks the aggregate, and from Chapter 13 it reads the read journal. A row edited by hand to fix a poison event breaks the guarantees of this whole chapter (section 11.3).
 
@@ -821,17 +1013,17 @@ What is missing teaches as much. There is no row for the rejected `OccupyConnect
 
 ## 10.9 One writer per persistence id: sequence numbers instead of locks
 
-A repository over a relational table protects an aggregate with **optimistic concurrency**: load the row with its version, decide, and write back only if the version is unchanged, as in Vernon's [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (ch. 10 "Aggregates", section "Implementation", ["Optimistic Concurrency"](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=8)). `ChargePointActor` has no expected-version check anywhere, and that needs justifying.
+A relational repository protects an aggregate with **optimistic concurrency**: load the row with its version, decide, and write back only if the version is unchanged (Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577), ch. 10 "Aggregates", section "Implementation", ["Optimistic Concurrency"](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=8)).
 
 ### The actor is the lock
 
-The justification is the **single-writer guarantee**: at most one live incarnation of each persistence id at any moment. On one node, `ChargePointDirectory` gives it; in a cluster, sharding does, with the split-brain resolver deciding which side of a partition survives (sections 12.1 and 12.2). Helland's ["Life Beyond Distributed Transactions"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007, section 2 "Entities") describes the same shape: an entity with a unique key, updated atomically by one owner, with no transaction spanning entities. ADR 0001 made it Ohmline's rule in Chapter 1.
+`ChargePointActor` relies instead on the **single-writer guarantee**: at most one live incarnation of each persistence id at any moment. On one node, `ChargePointDirectory` gives it; in a cluster, sharding and the split-brain resolver do (sections 12.1 and 12.2). Helland's ["Life Beyond Distributed Transactions"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007, section 2 "Entities") describes the same shape: a uniquely keyed entity, updated atomically by one owner, with no transaction spanning entities.
 
-Given one writer, `Decide` always sees every earlier event, applied in order before the next command left the stash. There is nothing for an optimistic check to catch: the mailbox serializes the decisions, and the sequence number is the aggregate's version, the `Version` in every `CommandAccepted`. An expected version still belongs where a person decided from a stale screen; the command can carry the version they saw (section 19.3).
+Given one writer, its mailbox decides one command at a time and `Decide` always sees every earlier event, so an optimistic check has nothing to catch. Where a person decides from a screen that may be stale, the command can still carry the version they saw (section 19.3).
 
 ### What two writers look like
 
-If the guarantee were broken, say by a deployment that runs the same entities twice (section 21.8), both incarnations would recover to sequence number n and both would write n + 1. Tag `ch10-s09` stages that in `TwoIncarnationsTests`, bypassing the directory to start two `ChargePointActor`s for `OHM-SLC-0042`, named `first` and `second`:
+Two live incarnations would both recover to sequence number n and write n + 1. `TwoIncarnationsTests` stages that by bypassing the directory:
 
 ```mermaid
 sequenceDiagram
@@ -848,7 +1040,7 @@ sequenceDiagram
     Note over second: stashed GetChargePointStatus becomes a dead letter
 ```
 
-`second` runs on a clock 16 minutes later, so from what it recovered the reservation of connector 1 has lapsed, and it accepts someone else's card with two events. The test then checks what happened:
+`second` runs on a clock 16 minutes ahead:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/JournalTour/TwoIncarnationsTests.cs @ ch10-s09
@@ -867,14 +1059,14 @@ sequenceDiagram
             .SqliteErrorCode.ShouldBe(19); // SQLITE_CONSTRAINT
 ```
 
-The observed log line is `akka://ohmline/user/second: Failed to persist event type [Ohmline.Charging.Domain.ChargePoints.ReservationExpired] with sequence number [3] for persistenceId [charge-point-OHM-SLC-0042].`, with the cause `SQLite Error 19: 'UNIQUE constraint failed: journal.persistence_id, journal.sequence_number'.` Four consequences follow, each asserted:
+The logged cause is `SQLite Error 19: 'UNIQUE constraint failed: journal.persistence_id, journal.sequence_number'.` Four consequences:
 
-- **The second write is refused whole.** Only sequence number 3 collided, yet there is no row 4: Akka.Persistence.Sql writes an atomic write in one database transaction. This is the atomicity that the test journal could not show in section 10.6.
-- **`OnPersistFailure` stops the actor.** A watching probe sees `Terminated`, and the sender of the failed command gets no reply at all; it would time out.
-- **Stashed messages become dead letters.** The status query waiting behind the write arrives on the event stream as `DeadLetter`. Chapter 11 turns this into a failure policy, with retries carrying the same idempotency key (section 12.6).
-- **History stays linear.** The journal holds one row per sequence number, all with the first writer's `writer_uuid`, and a fresh incarnation recovers version 3.
+- **The second write is refused whole.** Only sequence number 3 collided, yet there is no row 4: Akka.Persistence.Sql writes an atomic write in one database transaction.
+- **`OnPersistFailure` stops the actor.** The sender gets no reply and would time out.
+- **Stashed messages become dead letters.** Chapter 11 sets the failure policy; retries carry the same idempotency key (section 12.6).
+- **History stays linear.** Every row is from the first writer, and a fresh incarnation recovers version 3.
 
-If two writers ever did get rows in, on a journal without such an index, every row would still carry its writer's `writer_uuid`, and Akka.Persistence's replay filter, `repair-by-discard-old` in [1.5.76's reference configuration](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L142-L152), is documented to discard an older writer's events that overlap a newer one's and to log a warning. The sample does not exercise that path, because SQLite's index stops the second writer first.
+On a journal without a unique index like `journal_uq`, Akka.Persistence's replay filter, `repair-by-discard-old` in [1.5.76's reference configuration](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L142-L152), is documented to use `writer_uuid` to discard an older writer's events that overlap a newer one's, and to log a warning. The sample does not exercise that path.
 
 > **Warning:** none of this is a concurrency strategy. It is the net under the single-writer guarantee, which sharding and the split-brain resolver provide. Never run the same entities in two clusters or two deployments at once (section 21.8).
 
@@ -890,11 +1082,11 @@ If two writers ever did get rows in, on a journal without such an index, every r
 
 ## 10.10 A reusable DeciderActor and the other aggregates
 
-`ChargingSession` and `SitePowerBudget` need shells too. Copying `ChargePointActor` would leave three command paths to fix when Chapter 11 changes them, and three to drift. Every decider has the shape of `IDecider<TState, TCommand, TEvent, TError>` (section 7.6), so the shell can be written once.
+Every decider has the shape of `IDecider<TState, TCommand, TEvent, TError>` (section 7.6), so one abstract base class in `Ohmline.ActorShell` holds the command path.
 
 ### Extracting the shell
 
-Tag `ch10-s10` moves the command path into `Ohmline.ActorShell` as an abstract base class. The constructor and the hooks:
+The constructor registers the handlers, and two abstract members supply the replies:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch10-s10
@@ -928,11 +1120,11 @@ public abstract class DeciderActor<TDecider, TState, TCommand, TEvent, TError>
     protected abstract object Rejected(TError error);
 ```
 
-`TDecider.Decide` and `TDecider.Evolve` call static abstract members, so the decider stays a type with no instance. `Handle` is section 10.4's switch with `Accepted` and `Rejected` in place of concrete replies, and `Apply` evolves, then calls `OnEventApplied`, an empty hook that runs after each stored event but not during recovery; `OnRecovered` runs on `RecoveryCompleted`. Chapter 11 saves snapshots and arms timers from them.
+`Decide` and `Evolve` are static abstract members, so the decider needs no instance. `Handle` is section 10.4's switch, replying through `Accepted` and `Rejected`. Two empty hooks serve Chapter 11's snapshots and timers: `OnEventApplied` runs after each stored event but not during recovery, and `OnRecovered` runs on `RecoveryCompleted`.
 
-The replies are hooks because `Ohmline.ActorShell` may reference no bounded context, so it cannot construct Charging's `CommandAccepted`. Site Energy has its own `BudgetCommandAccepted` and `BudgetCommandRejected` instead, at the cost of two reply hierarchies the HTTP edge of Chapter 12 must handle.
+The replies are hooks because `Ohmline.ActorShell` may reference no bounded context. The cost is that Site Energy has its own `BudgetCommandAccepted` and `BudgetCommandRejected`, a second reply hierarchy for the HTTP edge of Chapter 12.
 
-`ChargePointActor` shrinks from 75 lines to 38. The interesting part of the diff is the class declaration and constructor:
+`ChargePointActor` shrinks from 75 lines to 38:
 
 ```diff
 # git diff ch10-s09 ch10-s10 -- '*ChargePoints/ChargePointActor.cs'
@@ -964,13 +1156,13 @@ The replies are hooks because `Ohmline.ActorShell` may reference no bounded cont
 +            Sender.Tell(State.ToStatus(chargePointId, LastSequenceNr)));
 ```
 
-The rest of the diff deletes `Handle` and `Apply` and adds the two reply overrides. The base class now registers `Command<TCommand>` before the subclass's query handler, which is safe only because queries never derive from the command base; the class's remarks say so. `TypeName` becomes the durable shard type name of Chapter 12.
+The base class registers `Command<TCommand>` before the subclass's query handler, which is safe only because queries never derive from the command base.
 
 ### The other aggregates
 
-`ChargingSessionActor` is a type name, a constructor and the two overrides, with persistence ids `charging-session-` plus the session's Guid. `SitePowerBudgetActor` is the same for `site-power-budget-slc-depot`; its test configures the site, makes two allocation requests, and sees a 120 kW curtailment answered with `BudgetCommandAccepted(5)`, for `CurtailmentApplied` and `AllocationsRebalanced`.
+`ChargingSessionActor` and `SitePowerBudgetActor` are each a type name, a constructor and two overrides. The budget's test reaches `BudgetCommandAccepted(5)` after a configuration, two requests and a two-event curtailment.
 
-Site Energy gets `SiteEnergySerializer`, identifier 9102, with 14 manifests `site-energy.<kebab-name>.v1` and golden files. Two converters read `SiteConfiguration` and `ConnectorConfiguration` back through their `Create` factories, which solves section 10.3's private-constructor problem without loosening the value objects: a stored configuration that breaks the rules is refused with `JsonException`. A `ClosedHierarchies` helper writes variant values inside messages, such as `PriorityClass`, with a `"$kind"` discriminator.
+`SiteEnergySerializer`, identifier 9102, has 14 manifests `site-energy.<kebab-name>.v1` with golden files. Its converters read configurations through `Create`, so constructors stay private and an invalid one is refused with `JsonException`. Variant values inside messages, such as `PriorityClass`, carry a `"$kind"` discriminator.
 
 > **Note:** with `serialize-messages` on, Akka.Persistence copies its own journal-internal messages with Newtonsoft, events included, and that copy failed on `SiteConfiguration`'s private constructor. `ActorTestConfig.With` now installs a `BoundTypeJsonConverter` that hands such objects to their own serializer.
 
@@ -1009,13 +1201,3 @@ Functional core / actor shell; Aggregates and [Vernon's 4 rules](https://www.inf
 3. **Extend.** Starting from `ch10-s08`, extend `JournalTourTests` with a `ReleaseConnector` for connector 2, which changes nothing. Before running it, predict the reply and the number of rows; expect `CommandAccepted(2)` and still two rows.
 4. **Break it.** At `ch10-s03`, change the manifest of `ConnectorReserved` to `charging.connector-held.v1` and run the Charging actor tests. Expect the golden-file theory to fail for the new name with "There is no golden file", and explain from ADR 0007 what this change would have done to a journal that already held reservations.
 5. **Break it.** At `ch10-s04`, make `ChargePointActor` reply to a rejection with `rejected.Error`, the union itself, instead of `rejected.Error.ToReply()`. Run `Given_a_reservation_when_someone_else_plugs_in_then_nothing_is_persisted` with `serialize-messages` on, then off. Expect a `ChargePointError` where a `CommandRejected` was expected both times, empty only with serialization on, and explain which run tells the truth about a cluster.
-
-## Further reading
-
-- Akka.NET, [*Event Sourcing*](https://getakka.net/articles/persistence/event-sourcing.html) (2026). Persist, PersistAll, PersistAsync, DeferAsync, the internal stash and the failure callbacks, from the source.
-- Akka.NET, [*Serialization*](https://getakka.net/articles/serialization/serialization.html) (2026). `SerializerWithStringManifest`, serializer identifiers and the bindings `WithCustomSerializer` writes.
-- Akka.NET, [*Akka.Persistence.Sql*](https://github.com/akkadotnet/Akka.Persistence.Sql) (2026). Providers, tag-table mode, `autoInitialize` and the schema this chapter toured.
-- Aaron Stannard (Petabridge), [*Migrating from CRUD to CQRS and Event-Sourcing with Akka.Persistence*](https://petabridge.com/blog/crud-to-cqrs-akka-persistence/) (2025). The `PersistAll` overloads with `onComplete` and async handlers.
-- Pat Helland, [*Life beyond Distributed Transactions: an Apostate's Opinion*](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007), especially section 2, "Entities". Entities with one owner and no transactions between them, the theory behind section 10.9.
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model: Applications and Integration in Scala and Akka*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (Addison-Wesley, 2015), ch. 6 "Message Construction". Request-Reply and the message contracts that actor protocols are built from.
-- Jérémie Chassaing, [*Functional Event Sourcing Decider*](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider) (2021). The decider shape that lets one `DeciderActor` serve every aggregate.

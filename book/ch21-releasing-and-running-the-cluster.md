@@ -1,11 +1,5 @@
 # Chapter 21. Versioning, Releasing and Running the Cluster
 
-The first rollout of a new build onto Ohmline's staging cluster took eleven minutes, and two things went wrong in them, neither in the domain. Every node reported version `1.0.0`, old and new alike, so sharding started freshly woken charge points on whichever node had the fewest shards, including the one about to be replaced. Then the old gateway pod stopped, and its four hundred simulated chargers reconnected to the remaining gateway in the same second, each with a boot notification, a status per connector and a session lookup. Command latency went to four seconds for a minute.
-
-At the review, someone proposed blue/green "to be safe": a second cluster beside the first, with the traffic moved across. On the same journal, that would have given every charge point two live actors, each deciding on its own copy of the state.
-
-What is missing is the discipline of shipping: what a version promises, where it comes from, how a build becomes pods, what happens while two releases share a cluster, and which ways of trying new behaviour are safe when events are forever. This chapter adds it, ships `v1.0.0`, and then upgrades the platform underneath.
-
 > **In this chapter you will:**
 >
 > - give the services, the contract packages, the manifests and the client API each a version with its own meaning, and check the packages' API on every pack;
@@ -21,13 +15,95 @@ What is missing is the discipline of shipping: what a version promises, where it
 > git checkout ch20-s10
 > ```
 
+::: story
+
+## The story: Eleven minutes
+
+The first snow of the fall came down into the valley on Monday, and Matt's whiteboard had one new line on it: 11 MINUTES.
+
+That was how long the first rollout of a new build onto the new staging cluster had taken, and two things had gone wrong in it. Every node had reported `1.0.0`, the old ones and the new ones alike, a number nobody had typed, so charge points woke up on the node Matt was about to take away. Then four hundred chargers came back to one gateway in the same second.
+
+It was the third of Janet's four quiet weeks. Matt didn't say so, and neither did I.
+
+He brought both to Tuesday's review, with one slide. "Blue/green. To be safe. A second cluster beside the first, and we move the traffic across."
+
+Kevin's team shipped in the same build, so Kevin was at the table. "On the same journal? That's two live actors for every charge point. Two of the one thing we only ever want one of."
+
+Matt looked at his slide a little longer and closed the laptop on it.
+
+Janet had Irene's draft terms for the renewal, which was two weeks off. "One of these is new. Every record we send them names the release that made the decision." She turned a page. "We have a year of records, Rachel's handwriting first. Which build made the last one?"
+
+"Whichever Tuesday's was running," Matt said.
+
+"I can't send them a Tuesday. Tomorrow's build has a number."
+
+She was looking at me. A number is one line in a file, and Matt could have typed one before he went home. I knew what I would have said a year earlier, and how fast. I wrote "number" on my pad and underlined it, and that got me out of the room without having said anything.
+
+By seven that evening it was dark and still snowing, and the Sessions whiteboard had had `1.0.0` on it for about a minute. I had written it there myself, large, and stood back to see how it looked. Kevin had sat down at his old desk by the window without appearing to think about it.
+
+"It isn't 1.0.0." Matt hadn't sat down. "This build is the first to write a phase count into `SessionStarted`. We keep that for good. Anywhere I've worked, that's 2.0.0."
+
+"It's a field with a default," Kevin said. "Old rows read. New rows read."
+
+The Gateway developer, whose team sends Charging its commands, had a different worry. "Do I have to upgrade `Ohmline.Charging.Contracts`?"
+
+"We haven't touched a command."
+
+"Does the number say that?"
+
+Nicole was in the doorway with her coat on. "Did somebody say 2? I can't make the old driver app's builds in the stores update. Are they 'old' now?"
+
+"Nothing changes for the app."
+
+"A 2 doesn't say that either." She took her coat off.
+
+Three people were asking one number three different things. I erased it and wrote up the three questions, with a name beside each, and for two hours we went round them. At nine Matt asked what he should type in the morning, and got three answers.
+
+"Which of you is telling Janet?"
+
+It was me, though not until noon on Wednesday. By then each of the three questions had a number of its own to ask, and I had read Kevin and Matt the subjects of the last forty commits, aloud, which none of us enjoyed.
+
+I practiced the first word on the stairs. Janet's door was open, so there was no time to practice the second.
+
+"No. There's no number today."
+
+She put her pen down.
+
+"Nobody types it. It comes from what each commit says it changed, and I've read the last forty. One of them says 'Tuesday'. Kevin has one that says 'Tidy', and it took him four minutes to find out what he tidied. Three in a row say 'wip'. Those are mine."
+
+"And those don't count."
+
+"None of them says what it changed. So what's running now we call 0.9.0, and then the next one can be 1.0.0 and mean it. That goes out on Tuesday at ten. Matt chose the hour."
+
+She picked the pen up again, wrote on her legal pad, and turned the pad round so that I could read it. "Tue 10:00".
+
+"Thank you," she said.
+
+I stood there a little longer in case there was more. She went back to what she had been reading. That was all of it, and I had allowed twenty minutes.
+
+We spent the afternoon on the form those messages would take from now on, and most of the afternoon on one word. Matt wanted "breaking" to cover anything that might page him. Kevin held it to one thing: a release that cannot roll over the one before.
+
+"So what's running now is 0.9.0," Matt said to him, when that was settled. "It was never 0.9.0."
+
+"It was never anything. Now it's 0.9.0."
+
+On Friday Janet brought down a slide for the board. It had three boxes on it: a number, what changed, what was checked. She put it on my desk and turned to Kevin, who had hardly been upstairs all week.
+
+"How many tests?"
+
+Kevin opened his mouth. I watched him go looking for the number.
+
+"I'd have to look."
+
+"Then look," Janet said, and sat down to wait.
+
+:::
+
 ## 21.1 SemVer at three layers
 
 ### Four readers of one number
 
-The evening before Ohmline's first numbered release, the team cannot agree whether a new field in `SessionStarted` makes the node 2.0.0, whether the team that sends Charging's commands must upgrade `Ohmline.Charging.Contracts`, or whether the driver app builds in the stores are now "old". There is no single answer, because each reader is promised something different.
-
-[Semantic Versioning 2.0.0](https://semver.org/#semantic-versioning-specification-semver) opens its specification with the rule that settles it (item 1): software that uses it "MUST declare a public API". A version is a statement about one public API, and Ohmline has several. The services' reader is the operator and the cluster: can this image join a cluster running the previous one, and can it be rolled back? A contract package's reader is another team's compiler. A manifest's reader is code of every age (Chapter 20). And the client contract's reader is every build of the driver app still on a phone (Chapter 19), which the server can neither roll back nor force forward. Tag `ch21-s01` records the decision in `docs/adr/0016-versioning-policy.md`; its table, condensed:
+[Semantic Versioning 2.0.0](https://semver.org/#semantic-versioning-specification-semver) requires that software "MUST declare a public API" (item 1). Ohmline has several, each with its own reader and version (`docs/adr/0016-versioning-policy.md`, tag `ch21-s01`, condensed):
 
 | Layer | Version | MAJOR | MINOR | PATCH |
 |---|---|---|---|---|
@@ -36,13 +112,13 @@ The evening before Ohmline's first numbered release, the team cannot agree wheth
 | Event or message | `.vN` in each manifest | Never: a new `.vN+1` plus an upcaster | An optional field | — |
 | Client contract | the `v1` in `/app/v1` | `/app/v2` served beside `/app/v1` | Optional field, endpoint or rejection code | — |
 
-The rows are independent on purpose. A new event version is not a MAJOR release of the node, because rows of both versions stay readable for ever (section 20.3). A MAJOR release of the node, say a change of remoting transport, does not touch a single stored byte.
+The rows are independent: a new event version is no MAJOR node release, because both versions stay readable for ever (section 20.3), and a MAJOR node release touches no stored byte.
 
 ### Contracts are a Published Language with a compiler
 
-Evans calls a well-documented shared exchange format a **Published Language**, and pairs it with an **Open Host Service (OHS)** that serves it to many consumers (Evans, [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), 2003, ch. 14 "Maintaining Model Integrity"; in the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=42), "Open-host Service" and "Published Language", pp. 35–36, which notes that the two are often combined). Chapter 16 published Charging's integration events that way, and Chapter 19 made `Ohmline.Charging.Client.Contracts` the app's. Khononov points out that an OHS can expose several versions of its language at once, so that consumers move at their own pace ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch04.html), 2021, ch. 4 "Integrating Bounded Contexts", section "Open-Host Service"); that is exactly the client-contract row, where `/app/v2` would run beside `/app/v1` until the last supported build stops calling it.
+A **Published Language** is a well-documented shared exchange format; an **Open Host Service (OHS)** serves it to many consumers (Evans, [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), 2003, ch. 14; [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=42), pp. 35–36). An OHS can expose several versions, so consumers move at their own pace (Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch04.html), 2021, ch. 4, "Open-Host Service").
 
-For .NET consumers, the Published Language also ships as a package, and a package's promise can be checked by a machine. Tag `ch21-s01` makes the published contracts packable and turns on package validation:
+Ohmline's Published Language also ships as .NET packages, whose API the build validates:
 
 ```xml
 <!-- File: src/Charging/Ohmline.Charging.Contracts/Ohmline.Charging.Contracts.csproj @ ch21-s01 -->
@@ -57,9 +133,7 @@ For .NET consumers, the Published Language also ships as a package, and a packag
   </PropertyGroup>
 ```
 
-`EnablePackageValidation` runs during `dotnet pack`. On its own it checks that the package is consistent with itself; once `PackageValidationBaselineVersion` names a published version, it also compares the new API with that package's and fails the pack on a breaking change. Before the first release there is nothing to compare with, so ADR 0016 sets the baseline after `v1.0.0`. The same block appears in `Ohmline.Charging.Client.Contracts`, `Ohmline.SharedKernel` and `Ohmline.Tariffs.Contracts`. The last is needed because `StartSession` carries a `TariffSnapshot`: the Charging package depends on a Tariffs package, and a dependency that is never published would make it unusable.
-
-An architecture test keeps the list honest:
+`EnablePackageValidation` makes `dotnet pack` check the package against itself and, once `PackageValidationBaselineVersion` names a published version (after `v1.0.0`), fail on a breaking change from it. Three more projects carry the block. `Ohmline.Tariffs.Contracts` must, because `StartSession` carries its `TariffSnapshot`, and an unpublished dependency makes a package unusable. A test guards the list:
 
 ```csharp
 // File: tests/Ohmline.ArchitectureTests/PackagingTests.cs @ ch21-s01
@@ -83,11 +157,9 @@ An architecture test keeps the list honest:
     }
 ```
 
-A second test, `Every_packable_project_validates_its_package`, fails if a packable project turns validation off.
-
 ### Consequences
 
-"1.5.0" now means one thing to an operator: it rolls. Package consumers get a promise their compiler can check, at the cost of a baseline to maintain. The client row is the slowest: a field the app reads leaves the server only after the last build that reads it is unsupported, a product decision per store release. Its JSON shape stays guarded by the golden files of section 19.2.
+The baseline needs maintaining. A field, or all of `/app/v1`, leaves the server only after the last app build that uses it is unsupported.
 
 > **Try it**
 >
@@ -105,9 +177,7 @@ A second test, `Every_packable_project_validates_its_package`, fails if a packab
 
 ### A release is a tag, never an edit
 
-A version typed into a project file is one someone forgets to change. The release process of section 21.3 creates a git tag; everything else should follow from it. [MinVer](https://github.com/adamralph/minver#how-it-works), an MSBuild package, finds the latest tag that is a SemVer version, here with the prefix `v`, and computes the version of the commit being built. On the tagged commit it is the tag's version. On a later commit it is the next patch as a pre-release with the *height*, the number of commits since the tag: two commits after `v1.0.0`, the sample builds `1.0.1-alpha.0.2`. With no `v` tag at all, MinVer starts from `0.0.0-alpha.0`.
-
-Tag `ch21-s02` adds it to every project at once:
+[MinVer](https://github.com/adamralph/minver#how-it-works), an MSBuild package, computes the version from the latest SemVer git tag. The tagged commit gets that version, a later one the next patch as a pre-release with the *height*, the commits since the tag: `1.0.1-alpha.0.2` is two after `v1.0.0`. With no tag, it starts from `0.0.0-alpha.0`.
 
 ```xml
 <!-- File: Directory.Build.props @ ch21-s02 -->
@@ -123,7 +193,7 @@ Tag `ch21-s02` adds it to every project at once:
   </ItemGroup>
 ```
 
-`PrivateAssets="all"` keeps the build tool out of every package's dependencies, and the prefix keeps the hundreds of `chNN-sMM` tags out of the versioning. With normal verbosity, a build says:
+Just before `ch21-s02` was committed, with no `v` tag yet, a build printed:
 
 ```text
 $ dotnet build src/Ohmline.Node -v n
@@ -133,19 +203,17 @@ MinVer: No commit found with a valid SemVer 2.0 version prefixed with 'v'. Using
 MinVer: Calculated version 0.0.0-alpha.0.164.
 ```
 
-(Recorded before the section's commit existed; at the tag, the height is one higher.)
-
 ### The trap: two versions, and Akka.NET reads the wrong one
 
-MinVer sets several properties, and two of them differ on purpose. `AssemblyInformationalVersion` is the whole SemVer, `1.4.2+7e4f0285...`. `AssemblyVersion` is `{Major}.0.0.0` (MinVer's README, ["Version numbers"](https://github.com/adamralph/minver#version-numbers)). That choice is right for libraries: .NET binds assemblies by `AssemblyVersion`, and keeping it stable within a major version spares every consumer binding redirects and strong-name churn.
+MinVer puts the whole SemVer in `AssemblyInformationalVersion` and sets `AssemblyVersion` to `{Major}.0.0.0` ([README](https://github.com/adamralph/minver#version-numbers)), which suits libraries, because .NET binds by `AssemblyVersion`.
 
-Akka.NET reads the other one. Each cluster member carries an **app version**, and its default is `app-version = assembly-version`: the entry assembly's `AssemblyVersion` (Akka.Cluster's [reference configuration](https://github.com/akkadotnet/akka.net/blob/v1.5/src/core/Akka.Cluster/Configuration/Cluster.conf#L80-L105)). Under MinVer, every 1.x release reports `1.0.0`. Sharding relies on that number during a rolling update (section 21.7): new shards go to the nodes with the *highest* app version, and rebalancing pauses while the members' versions differ. When old and new nodes report the same version, both behaviours silently stop: new shards may land on a node that is about to be replaced, and rebalancing runs in the middle of the update. That was the first failure in this chapter's opening.
+A cluster member's **app version**, however, defaults to its entry assembly's `AssemblyVersion` ([reference configuration](https://github.com/akkadotnet/akka.net/blob/v1.5/src/core/Akka.Cluster/Configuration/Cluster.conf#L80-L105)), so every 1.x release reports `1.0.0`. In a rolling update, sharding sends new shards to the *highest* app version and pauses rebalancing while versions differ (section 21.7); if old and new report the same one, both protections silently stop.
 
-The obvious fix has a second trap behind it. Feeding Akka.NET MinVer's whole version works on a release commit and fails everywhere else, because Akka.NET's `AppVersion` parser accepts `1.4.3-rc1` but throws on a dotted pre-release identifier such as `1.4.3-alpha.0.1` or `2.0.0-rc.1`. The actor system then never starts.
+MinVer's whole version works only on a release commit: Akka.NET's parser accepts `1.4.3-rc1` but throws on a dotted pre-release, and the actor system never starts.
 
 ### Three numbers, written by the build
 
-The answer is to give Akka.NET exactly `MAJOR.MINOR.PATCH`, computed by the build from MinVer's parts and stored in the assembly under a key of Ohmline's own:
+So a build target that runs after MinVer's stores exactly `MAJOR.MINOR.PATCH` in the assembly:
 
 ```xml
 <!-- File: Directory.Build.targets @ ch21-s02 -->
@@ -163,7 +231,7 @@ The answer is to give Akka.NET exactly `MAJOR.MINOR.PATCH`, computed by the buil
   </Target>
 ```
 
-It is a target, not a property, because MinVer's properties exist only after MinVer's target has run. The item becomes `[assembly: AssemblyMetadata("OhmlineAppVersion", "1.0.0")]` in the generated `AssemblyInfo.cs`, and the code that reads it refuses anything else:
+The code that reads it refuses anything else:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Clustering/OhmlineAppVersion.cs @ ch21-s02
@@ -190,7 +258,7 @@ public static class OhmlineAppVersion
 }
 ```
 
-`System.Version` has no notion of a pre-release, so `TryParse` rejects `1.4.3-rc1` outright, and the property pattern rejects both `1.4` (no `Build`) and `1.4.3.0` (a `Revision`). `WithOhmlineCluster` gains an `appVersion` parameter that it puts into `ClusterOptions.AppVersion`, and the node and the gateway pass their own assembly's:
+`WithOhmlineCluster` sets `ClusterOptions.AppVersion` from its last argument:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch21-s02
@@ -201,7 +269,7 @@ public static class OhmlineAppVersion
         OhmlineAppVersion.Of(typeof(Program).Assembly))
 ```
 
-`AppVersionTests` pins both traps to Akka.NET's own parser, so an Akka.NET upgrade that changed it would fail here first:
+Tests pin what Akka.NET's parser refuses and how it orders versions:
 
 ```csharp
 // File: tests/Ohmline.ActorShell.Tests/Clustering/AppVersionTests.cs @ ch21-s02
@@ -221,11 +289,9 @@ public static class OhmlineAppVersion
     }
 ```
 
-`MinVer_s_assembly_version_names_only_the_major_version` records the first trap, and `NodeClusterTests` checks that a running node's `SelfMember.AppVersion` is the release.
-
 ### Consequences
 
-Only a `v` tag moves the app version: every build before the first release reports `0.0.0`, and every build after `v1.0.0` reports `1.0.1` until the next tag. A staging cluster rolled between two untagged builds is therefore back in the trap; tag release candidates. MinVer runs `git` in every project, so CI must clone the full history (section 21.4). A source tree with no `.git`, such as a zip, gets `0.0.0-alpha.0` and a MinVer warning, which `-warnaserror` likely turns into an error (untested).
+Untagged builds all report `0.0.0` before the first release and `1.0.1` after `v1.0.0`, until the next tag. A staging cluster rolled between two is back in the trap, so tag release candidates. Without `.git`, a build gets `0.0.0-alpha.0` and a MinVer warning, which `-warnaserror` likely makes an error (untested).
 
 > **Try it**
 >
@@ -253,13 +319,11 @@ Only a `v` tag moves the app version: every build before the first release repor
 
 ### Who decides that it is 1.5.0
 
-MinVer turns a tag into a version, but someone still chooses the tag, and on release day whether any of the last forty commits was breaking is a guess. Their authors knew when they wrote them. So the kind of change goes into the commit message, where a tool can read it.
-
-[**Conventional Commits 1.0.0**](https://www.conventionalcommits.org/en/v1.0.0/#summary) is that format: a subject `type(scope): description`, a body, and footers. A `feat` maps to MINOR, a `fix` to PATCH, and a `!` after the scope or a `BREAKING CHANGE:` footer to MAJOR. Tag `ch21-s03` adopts it from this point on and writes the rules down in `docs/contributing.md`. The scopes are the bounded contexts and deployables in their durable spelling (`charging`, `site-energy`, `tariffs`, `accounts`, `billing`, `gateway`, `mobile`, `deploy`, `shell`), and "breaking" means what ADR 0016 says for a service: this release cannot roll over the previous one. A new event version, an optional field or a new endpoint is never breaking. The bounded context, in other words, becomes part of the commit's ubiquitous language.
+The commit's author decides, in a [**Conventional Commits 1.0.0**](https://www.conventionalcommits.org/en/v1.0.0/#summary) message: a subject `type(scope): description`, body and footers. A `feat` maps to MINOR, a `fix` to PATCH, and a `!` after the scope or a `BREAKING CHANGE:` footer to MAJOR. Scopes are Ohmline's bounded contexts and deployables (`docs/contributing.md`); "breaking" means unable to roll over the previous release, never a new event version, optional field or endpoint.
 
 ### The release PR
 
-[**release-please**](https://github.com/googleapis/release-please#whats-a-release-pr) reads those messages. On every push to `main` it updates one open pull request, the *release PR*, which proposes the next version and the `CHANGELOG.md` section for it. Merging the release PR commits the changelog, records the version, and tags the merge commit `vX.Y.Z`; MinVer does the rest. No person types a version number, and no project file holds one.
+On every push, [**release-please**](https://github.com/googleapis/release-please#whats-a-release-pr) updates one *release PR* with the next version and its `CHANGELOG.md` section. Merging it commits both and tags the merge commit `vX.Y.Z`, which MinVer reads.
 
 ```yaml
 # File: .github/workflows/release-please.yml @ ch21-s03
@@ -284,7 +348,7 @@ jobs:
           manifest-file: .release-please-manifest.json
 ```
 
-The action is pinned to `v5.0.0`, whose only breaking change from v4 is its Node.js 24 runtime ([changelog](https://github.com/googleapis/release-please-action/blob/main/CHANGELOG.md)). release-please has no .NET release type, and Ohmline needs none: the `simple` type writes a changelog, and MinVer writes the version into the build.
+v5's only breaking change from v4 is its Node.js 24 runtime ([changelog](https://github.com/googleapis/release-please-action/blob/main/CHANGELOG.md)). release-please has no .NET release type; `simple` writes the changelog.
 
 *File: release-please-config.json @ ch21-s03*
 
@@ -304,11 +368,11 @@ The action is pinned to `v5.0.0`, whose only breaking change from v4 is its Node
 }
 ```
 
-`include-v-in-tag` produces the `v` prefix MinVer looks for, and `include-component-in-tag: false` keeps the tag `v1.0.0` rather than `ohmline-v1.0.0`. The `simple` strategy can also maintain a `version.txt`; the sample has none, on the understanding that release-please updates it only when it exists. release-please has never run against the sample, which has no GitHub remote, so that detail is unverified.
+The two tag settings give `v1.0.0`, not `ohmline-v1.0.0`. The setup is unverified: with no GitHub remote, release-please has never run.
 
 ### Bootstrapping a history that was not conventional
 
-The sample's history has subjects such as `ch12-s04: Passivation and remember-entities`, a form this chapter's section commits keep. release-please treats a subject that is not a Conventional Commit as invisible: it bumps nothing and appears in no changelog. Two settings make the starting point explicit. `bootstrap-sha` is the commit before `ch21-s03` (the `ch21-s02` commit), so release-please never wades through twenty chapters of history. `.release-please-manifest.json` starts at the version the sample would have had if it had been released before:
+release-please ignores non-conventional subjects. `bootstrap-sha`, the `ch21-s02` commit, stops it reading earlier history, and the manifest holds the starting version:
 
 *File: .release-please-manifest.json @ ch21-s03*
 
@@ -318,11 +382,11 @@ The sample's history has subjects such as `ch12-s04: Passivation and remember-en
 }
 ```
 
-The first release after it should be `1.0.0`, not whatever release-please's rules for versions below 1.0 would propose. `contributing.md` documents release-please's [`Release-As:` footer](https://github.com/googleapis/release-please#how-do-i-change-the-version-number) for that: a commit that carries `Release-As: 1.0.0` asks the next release PR for exactly that version, once. Section 21.9 uses it.
+A [`Release-As:` footer](https://github.com/googleapis/release-please#how-do-i-change-the-version-number) overrides the rules: `Release-As: 1.0.0` sets the next release PR to that version, once.
 
 ### Consequences
 
-The changelog is now a by-product of the history, so the history is written for readers: one scope and one kind of change per commit, and pull request titles in the same format when squash-merging. The version, the changelog and what was merged can no longer disagree.
+Keep one scope and kind of change per commit, and use the format for squash-merged pull request titles too.
 
 > **Try it**
 >
@@ -339,9 +403,9 @@ The changelog is now a by-product of the history, so the history is written for 
 
 ### A tag that built in March must build in November
 
-Evans names **Continuous Integration** among the practices that keep one bounded context's model whole: "merging all code and other implementation artifacts frequently, with automated tests to flag fragmentation quickly" (Evans, [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=12), 2015, "Continuous Integration", p. 5). For Ohmline the promise is wider than "the latest commit is green": a release tag is a rollback target, and every `chNN-sMM` tag is something a reader checks out. Both must build and pass in a year's time.
+**Continuous Integration** keeps one bounded context's model whole: "merging all code and other implementation artifacts frequently, with automated tests to flag fragmentation quickly" (Evans, [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=12), 2015, "Continuous Integration", p. 5). Old tags must also keep building, because a release tag is a rollback target.
 
-Two things erode that silently. A package version that floats (a transitive dependency resolved to whatever is newest today) gives a different build on a different day. And an audit that fails the build when a vulnerability is published turns yesterday's green tag red without a change to it. Tag `ch21-s04` fixes the first with **lock files**:
+Two things break an unchanged tag: a floating package version that resolves differently later, and a build-time audit that fails on a newly published vulnerability. So the build gets **lock files** and loses the audit:
 
 ```xml
 <!-- File: Directory.Build.props @ ch21-s04 -->
@@ -353,11 +417,11 @@ Two things erode that silently. A package version that floats (a transitive depe
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 ```
 
-Every project now has a committed `packages.lock.json`, 73 of them in this tag's diff. `dotnet restore --locked-mode` fails if the graph it would resolve differs from the file, so a change of graph shows up in review as a diff, never as a surprise. The MAUI head is the awkward one: its target frameworks depend on the operating system (section 19.4), so its project file sends a Mac's and a Windows machine's restore to `packages.macos.lock.json` and `packages.windows.lock.json`, and only the Linux file that CI restores is committed. `LockFileTests` fails when a project has no lock file beside it.
+Every project commits a `packages.lock.json` (`LockFileTests` fails when one is missing), and `dotnet restore --locked-mode` fails if it would resolve a different graph. The MAUI head's graph depends on the operating system (section 19.4), so only its Linux lock file, the one CI restores, is committed.
 
 ### The workflow
 
-`.github/workflows/ci.yml` has six jobs. The build job shows the settings they share:
+The build job, with the settings all six jobs share:
 
 ```yaml
 # File: .github/workflows/ci.yml @ ch21-s04
@@ -377,9 +441,7 @@ Every project now has a committed `packages.lock.json`, 73 of them in this tag's
       - run: dotnet build Ohmline.slnx -warnaserror --no-restore
 ```
 
-`fetch-depth: 0` clones the history with its tags; a shallow clone would give MinVer no tag. `global-json-file` installs the SDK the repository pins. `cache: true` keys the NuGet cache by the lock files, which it requires. The `unit` job runs the fast loop of section 9.1; the `integration` job runs `--filter-trait "Category=Integration" --filter-trait "Category=System"` against the runner's Docker, and since xUnit v3 combines repeated trait filters with OR, one job runs both. The `android` job installs the `maui-android` workload and its Android dependencies and builds `mobile/Ohmline.Mobile.slnx` in locked mode.
-
-The last two jobs are the ones that look after old tags:
+A shallow clone would give MinVer no tag, hence `fetch-depth: 0`. The `unit` job runs the fast loop of section 9.1, `integration` the integration and system tests against the runner's Docker, and `android` builds the mobile solution in locked mode. The last two look after old tags:
 
 ```yaml
 # File: .github/workflows/ci.yml @ ch21-s04
@@ -407,11 +469,11 @@ The last two jobs are the ones that look after old tags:
       - run: tools/verify-tags.sh
 ```
 
-The audit fails *today's* main when a package it uses becomes vulnerable, which is the right place to learn of it; the old tags keep building. `verify-tags` runs every Monday at 04:17 (`cron: "17 4 * * 1"`) and on demand. On the schedule, `build` is skipped and with it `unit` and `integration`, which depend on it, so a weekly run is the audit and the tags only.
+The audit fails *today's* main when a package it uses becomes vulnerable; old tags keep building. `verify-tags` runs on demand and every Monday at 04:17, when `build` and the test jobs are skipped.
 
 ### Consequences
 
-A reproducible build costs a diff for every package change, often a large one: almost thirty thousand lines of lock files here. The workflow passes `actionlint` and its commands were run locally, but it has not run on GitHub, because the sample has no remote; treat its first real run as its test.
+Every package change now costs a lock-file diff, often a large one. The workflow passes `actionlint` and its commands ran locally, but the sample has no remote, so it has never run on GitHub.
 
 > **Try it**
 >
@@ -429,9 +491,9 @@ A reproducible build costs a diff for every package change, often a large one: a
 
 ### An image is a release artifact
 
-A release is real once each deployable is an image whose name says which release it is. Instead of four Dockerfiles, the .NET SDK builds the image: `dotnet publish -t:PublishContainer` publishes the project, layers it onto a Microsoft base image chosen for the project (`mcr.microsoft.com/dotnet/aspnet` for a web project, at its runtime version), and writes an OCI image to a registry, a local daemon, or with `ContainerArchiveOutputPath` a tarball that needs no daemon at all.
+The .NET SDK builds an image without a Dockerfile: `dotnet publish -t:PublishContainer` layers the project onto a Microsoft base image (`mcr.microsoft.com/dotnet/aspnet` for a web project) and writes an OCI image to a registry, a local daemon, or with `ContainerArchiveOutputPath` a tarball that needs no daemon.
 
-Two of the SDK's defaults need correcting for Ohmline. The default tag is `latest`, which names a different image every day, so a rollback to "latest" is a rollback to nothing in particular. And a property such as `ContainerImageTags` set in a project file is evaluated before MinVer has computed anything. Tag `ch21-s05` collects the container rules in one imported file:
+The SDK's default tag, `latest`, moves, so it cannot be rolled back to. One imported file sets the container rules:
 
 ```xml
 <!-- File: build/Containers.targets @ ch21-s05 -->
@@ -455,7 +517,7 @@ Two of the SDK's defaults need correcting for Ohmline. The default tag is `lates
   </Target>
 ```
 
-UID 1654 is the `app` user that Microsoft's .NET 8 and later images already define ([Richard Lander, "Secure your .NET cloud apps with rootless Linux Containers"](https://devblogs.microsoft.com/dotnet/securing-containers-with-rootless/), .NET Blog, 2023); writing it down makes "never root" a property of the build rather than of whichever base image is current. `MinVerVersion` has no `+metadata` part, which matters because `+` is not legal in an image tag. A floating `MAJOR.MINOR` tag is deliberately left out as well: an image tag in Ohmline names one build for ever. Each deployable opts in by naming its repository, for example in `src/Ohmline.Node/Ohmline.Node.csproj`:
+UID 1654 is the `app` user that Microsoft's .NET 8 and later images define ([Richard Lander, "Secure your .NET cloud apps with rootless Linux Containers"](https://devblogs.microsoft.com/dotnet/securing-containers-with-rootless/), .NET Blog, 2023). `MinVerVersion` omits the `+metadata` part, which is not legal in an image tag. Each deployable opts in by naming its repository:
 
 ```xml
 <!-- File: src/Ohmline.Node/Ohmline.Node.csproj @ ch21-s05 -->
@@ -465,11 +527,11 @@ UID 1654 is the `app` user that Microsoft's .NET 8 and later images already defi
   </PropertyGroup>
 ```
 
-The gateway, Billing and the migrator name `ohmline/gateway`, `ohmline/billing` and `ohmline/migrator`; these four names are now durable vocabulary, like shard type names. `ContainerTests` checks the four repositories, that no project tags its image by hand, and, by running MSBuild on a throwaway project with a stand-in MinVer target, that a version becomes exactly one tag and that the user is 1654.
+The gateway, Billing and the migrator name `ohmline/gateway`, `ohmline/billing` and `ohmline/migrator`; these names are now durable.
 
 ### Publishing on release
 
-The images are built from the release tag, by CI, after the tests pass. One [GitHub rule](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow) shapes how: a tag that a workflow creates with its own `GITHUB_TOKEN`, as release-please does, starts no other workflow, so an `on: push: tags` trigger would never fire. `release-please.yml` therefore calls `ci.yml` itself when a release was created:
+CI builds the images from the release tag after the tests pass. By a [GitHub rule](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow), a tag that a workflow creates with its own `GITHUB_TOKEN`, as release-please does, starts no other workflow, so an `on: push: tags` trigger would never fire. `release-please.yml` therefore calls `ci.yml` itself:
 
 ```yaml
 # File: .github/workflows/release-please.yml @ ch21-s05
@@ -486,11 +548,11 @@ The images are built from the release tag, by CI, after the tests pass. One [Git
       packages: write
 ```
 
-`ci.yml` gains a `workflow_call` trigger with a `release-tag` input and an `images` job that needs `unit` and `integration`, checks out the tag with full history, logs in to `ghcr.io`, and runs `dotnet publish -t:PublishContainer` once per deployable, with the repository lower-cased under the GitHub owner. A run at `v1.0.0` printed `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0'.`, and `podman image inspect` showed `User` `1654`, entrypoint `dotnet /app/Ohmline.Node.dll` and port 8080.
+`ci.yml` gains a `workflow_call` trigger and an `images` job that needs `unit` and `integration`, checks out the tag and publishes each deployable to `ghcr.io`.
 
 > **Version note:** the .NET 11 SDK (11.0.100) picks `aspnet:11.0`, the floating tag for the project's runtime, so a later publish of the same commit may sit on a newer servicing release. The same SDK can build multi-architecture images with Podman, and setting `SOURCE_DATE_EPOCH`, for example to the commit's time, makes publishes of the same inputs produce the same digest ([What's new in the SDK for .NET 11](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk)). The sample uses neither.
 
-Nothing has been pushed to `ghcr.io`: the sample has no remote and no credentials, so the release path is checked only by `actionlint` and local runs.
+Nothing has been pushed to `ghcr.io`: the release path is checked only by `actionlint` and local runs.
 
 > **Try it**
 >
@@ -506,17 +568,85 @@ Nothing has been pushed to `ghcr.io`: the sample has no remote and no credential
 >
 > The diff ends `9 files changed, 233 insertions(+)`. Publish prints `Building image 'ohmline/node' with tags '0.0.0-alpha.0.N'`, a pre-release because no `v` tag exists yet. The container prints `uid=1654(app) gid=1654(app) groups=1654(app)`, and the run reports 2,623 tests passing.
 
+::: story
+
+## The story: No release this week
+
+One week that fall belongs more to Matt and Doug than it does to me, and I am telling it out of its turn.
+
+Two sheets of paper were taped to the server cupboard in Matt's corner. One named three machines. The other was blank, and was for the pods that would replace them.
+
+"I want the pods to keep names," Matt said. "Today every node joins by the first one's address, and a rollout replaces every pod."
+
+"Call them anything you like," I said. "The morning you bring up a new cluster there are three new pods and no first one. Who told them who the others are?"
+
+He looked at the blank sheet for some time. He didn't write on it. I enjoyed having asked.
+
+Nicole came round the cupboard then, with Amy behind her and Amy's laptop open on her forearm. Whatever they had come for, Doug was ahead of them. He had been waiting, on his feet, as he waits for everything.
+
+"Replaces every pod," he said. "And when it gets to a gateway?"
+
+When a gateway is replaced, every charger on it is cut off together, and four hundred of them come back to the next gateway in the same second.
+
+"That's what a charger does. Cut it off and it comes straight back. It's the one thing every make gets right."
+
+"So the gateway lets them go in batches," Kevin said, with his pencil out.
+
+"I can do that." Matt had the figures. "Twenty-five at a time, over eight seconds."
+
+"And each twenty-five is back a second later. You've made one bad second into eight middling ones." Doug let that stand a moment. "Close each connection with a reason, and put a number of seconds in the reason. A different number for each charger."
+
+Kevin wrote it down and said no more about batches. I enjoyed that as well. It was a good afternoon to have nothing of my own on the table.
+
+Amy had stood through all of it without lowering the laptop. The delivery firm's dispatcher had been on the phone to Nicole. His vans reach the public bays at five, he said, and find them full of cars that finished charging an hour ago.
+
+"I have the same sites." A handful of rows on Amy's spreadsheet were highlighted. "They are full by five. Cars finish, and they sit. I want the idle fee to start after half its fifteen minutes at those sites. As a trial. This week, if I can."
+
+"There's no release this week," Matt said, to the blank sheet.
+
+"I am not asking for a release. I am asking for a switch."
+
+A switch is an `if`. "It can be on staging tomorrow," I said, and I had the file open and the `if` typed, in the place where the idle fee is worked out, before I got to the end of the sentence.
+
+Then I stopped typing, because the fee is worked out in a second place as well: where a session reads its own events back. The `if` would have done what Amy wanted for as long as the switch stayed on, and I could have left it. Nicole, who has heard me say tomorrow more often than anyone alive, was watching my hands.
+
+"Say you switch it off in a month. One of this week's sessions gets read back. The `if` asks the switch, the switch says off, and that session is given the full fifteen minutes, which it never had."
+
+"So I would be reporting on something the system had stopped believing." Amy considered her highlighted rows. "I do that with forecasts. I would rather not do it with receipts."
+
+I deleted the `if`. "You can have a switch. It can't go there. What the switch said on the day a session started has to stay with that session, and I don't know yet what that costs."
+
+"This week?" Doug asked.
+
+"I said tomorrow a minute ago, and I'm taking it back. I'm not going to name a day and hope."
+
+Doug nodded. I hadn't known he was listening.
+
+Nicole had her notebook out. She opened the cover, looked inside it, and closed it again. "Nothing to write down," she said, to nobody in particular.
+
+The Monday after, AssetTrack corrected the last of Doug's sixteen rejected rows. He read their message out to us without expression.
+
+"AssetTrack thanks Ohmlne for its patience." He spelled it. "O, h, m, l, n, e."
+
+"Are you going to tell them?"
+
+"No. They'd open a ticket, and I'd have a row again."
+
+Behind him the second sheet was still taped to the server cupboard, with nothing written on it. I had no day yet to give Amy.
+
+:::
+
 ## 21.6 Kubernetes topology for an Akka cluster
 
 ### Pods have no addresses worth remembering
 
-Under Aspire (section 12.10), the first node was a static seed whose address every other node knew. On Kubernetes a pod's IP exists only while the pod does, and a rolling update replaces every pod. The cluster has to be discovered.
+A pod's IP dies with the pod, so static seed addresses (section 12.10) do not work.
 
-A StatefulSet, the usual answer for "members with stable names", is the wrong one. An Ohmline node has no identity worth keeping: an aggregate's identity is its persistence id, and sharding decides where it lives. A StatefulSet also stops a pod before starting its successor, so each pod's shards move twice, and its rolling update halts on a failed health check. A **Deployment** with `maxSurge: 1` and `maxUnavailable: 0` starts a new pod, waits until it is ready, then stops an old one, so shards move once. That is Petabridge's current guidance (Aaron Stannard, ["Akka.NET + Kubernetes: Everything You Need to Know"](https://petabridge.com/blog/akkadotnet-guide-to-kubernetes/#our-recommendation-use-deployments), 2025, sections "StatefulSet Disadvantages" and "Our Recommendation: Use Deployments"), and tag `ch21-s06` follows it.
+Use a **Deployment**, not a StatefulSet. A StatefulSet's stable names are useless here, since an aggregate's identity is its persistence id; it stops a pod before starting its successor, so shards move twice, and a failed health check halts its update. A Deployment with `maxSurge: 1` and `maxUnavailable: 0` stops an old pod only once a new one is ready, so shards move once (Aaron Stannard, ["Akka.NET + Kubernetes: Everything You Need to Know"](https://petabridge.com/blog/akkadotnet-guide-to-kubernetes/#our-recommendation-use-deployments), 2025).
 
 ### How a node finds the cluster
 
-How a node joins is decided once, from configuration, as a C# 15 union:
+Configuration decides how a node joins:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Clustering/ClusterFormation.cs @ ch21-s06
@@ -545,7 +675,7 @@ public union ClusterFormation(StaticSeedNodes, SelfJoin, KubernetesBootstrap)
 }
 ```
 
-`OHMLINE_KUBERNETES=true` selects `KubernetesBootstrap`, whose defaults are the service name `ohmline`, two required contact points and management port 8558. `WithOhmlineCluster` switches over the union, with the `null` arm the house style requires, and for Kubernetes adds four things:
+`OHMLINE_KUBERNETES=true` selects `KubernetesBootstrap` (defaults: service name `ohmline`, two required contact points, management port 8558), for which `WithOhmlineCluster` adds:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Clustering/ClusterExtensions.cs @ ch21-s06
@@ -568,9 +698,7 @@ public union ClusterFormation(StaticSeedNodes, SelfJoin, KubernetesBootstrap)
                     autoStart: true);
 ```
 
-Above the excerpt, `WithAkkaManagement` starts Akka.Management's HTTP endpoint on port 8558; it and remoting bind `0.0.0.0` and advertise the pod's IP, which the pod spec passes in from `status.podIP`. **Kubernetes API discovery** lists the pods labelled `akka-cluster=ohmline`. [**Cluster bootstrap**](https://github.com/akkadotnet/Akka.Management/blob/dev/src/management/Akka.Management/README.md#how-it-works) probes each on port 8558: if one is already a member, the node joins that cluster; if none is, and enough contact points agree, the pod with the lowest address forms a new cluster and the others join it.
-
-The diagram shows what the base manifests create and what each part talks to:
+Above the excerpt, `WithAkkaManagement` starts Akka.Management's HTTP endpoint on port 8558; it and remoting bind `0.0.0.0` and advertise the pod's IP. **Kubernetes API discovery** lists the pods labelled `akka-cluster=ohmline`, and [**cluster bootstrap**](https://github.com/akkadotnet/Akka.Management/blob/dev/src/management/Akka.Management/README.md#how-it-works) probes each one, a *contact point*, on that port. If one is a member, the node joins its cluster; if none is, and enough contact points agree, the lowest-addressed pod forms a new one:
 
 ```mermaid
 flowchart LR
@@ -592,11 +720,11 @@ flowchart LR
     N --> PG
 ```
 
-The gateway's pods carry the same label, so they are members and contact points too, hosting no shard (section 16.7).
+The gateway's pods are contact points too, but host no shard (section 16.7).
 
 ### The manifests that matter
 
-The headless service holds the one setting without which a new cluster never forms:
+Without `publishNotReadyAddresses` on the headless service, which publishes the pods' addresses, a new cluster never forms:
 
 ```yaml
 # File: deploy/k8s/base/node-headless-svc.yaml @ ch21-s06
@@ -613,7 +741,7 @@ spec:
   publishNotReadyAddresses: true
 ```
 
-In the node's Deployment, the strategy, the grace period and the probes carry the decisions of this chapter and of section 18.5:
+The node's Deployment sets strategy, grace period and probes (section 18.5):
 
 ```yaml
 # File: deploy/k8s/base/node-deployment.yaml @ ch21-s06
@@ -635,17 +763,17 @@ In the node's Deployment, the strategy, the grace period and the probes carry th
             httpGet: { path: /health/live, port: http }
 ```
 
-`rbac.yaml` lets the `ohmline-akka` service account read pods and maintain `leases` in the `akka.io` group, nothing else. `pdb.yaml` lets voluntary disruption take one node pod and one gateway pod at a time. The migrator is a `Job` with the owner's connection string (section 20.8). The `prod` overlay runs three nodes and two gateways, requires three contact points, and names the image tags, the only lines a release changes.
+`rbac.yaml` lets the service account only read pods and maintain `leases`. `pdb.yaml` limits voluntary disruption to one node pod and one gateway pod at a time. The migrator is a `Job` (section 20.8). The `prod` overlay requires three contact points and names the image tags, the only lines a release changes.
 
 > **Note:** the migrator `Job` has a fixed name, and a Job's pod template cannot be changed in place. `ttlSecondsAfterFinished: 600` deletes a finished job after ten minutes, so the next release can apply its own; applying a new release's overlay while the previous job still exists is likely to be refused by the API server. Check `kubectl get job migrator` before an apply.
 
 ### Downing with a lease
 
-Keep-majority (section 12.1) counts members. On Kubernetes, [**lease-majority**](https://getakka.net/articles/clustering/split-brain-resolver.html#lease-majority) adds a referee: when the cluster splits, the side that acquires a Kubernetes lease, `ohmline-akka-sbr`, survives and the other downs itself, so at most one side stays up, even when the halves are equal. Kubernetes restarts the downed pods and they rejoin. The lease's CRD, `deploy/k8s/crds/akka-leases.yaml`, is installed once per Kubernetes cluster by its administrator, never by Ohmline's overlays: a CRD is cluster-wide. As the comment in the excerpt records, `LeaseMajorityOption` only *names* the lease implementation; without `WithKubernetesLease(...)` the cluster daemon crashes at start.
+Keep-majority (section 12.1) counts members. With [**lease-majority**](https://getakka.net/articles/clustering/split-brain-resolver.html#lease-majority), the side of a split that acquires a Kubernetes lease survives and the other downs itself, so at most one side stays up, even with equal halves. Kubernetes restarts the downed pods, which rejoin. The lease's custom resource definition (CRD) is cluster-wide: the administrator installs it once, never Ohmline's overlays.
 
 > **Version note:** the guarantee needs Akka.NET 1.5.76 or later. Before it, a node that froze or paused while the rest of the cluster downed and removed it never learned it was down, and with lease-majority it could take the released lease and run on as a cluster of one that new nodes could join. 1.5.76 downs such a node as soon as a cluster member quarantines it, under a new setting, `akka.cluster.split-brain-resolver.down-self-when-quarantined-by-member`, on by default ([#9003](https://github.com/akkadotnet/akka.net/pull/9003)).
 
-Outside Kubernetes a node in this mode cannot start (bootstrap stops the actor system when discovery finds no API server), so `KubernetesClusterTests` checks the HOCON the builder produces without starting one. Both overlays render with `kubectl kustomize` 1.34.1 and validate with `kubeconform -strict`. They have not been applied to a running cluster, so every statement here about pods forming a cluster rests on Akka.Management's [documented behaviour](https://github.com/akkadotnet/Akka.Management/blob/dev/src/management/Akka.Management/README.md#how-it-works).
+A node in this mode cannot start outside Kubernetes. The overlays render and validate but have never been applied: how pods form a cluster rests on Akka.Management's [documented behaviour](https://github.com/akkadotnet/Akka.Management/blob/dev/src/management/Akka.Management/README.md#how-it-works).
 
 > **Try it**
 >
@@ -662,7 +790,7 @@ Outside Kubernetes a node in this mode cannot start (bootstrap stops the actor s
 
 ### Two releases in one cluster
 
-For a few minutes of every rolling update, two releases share the cluster. The sequence follows one node pod being replaced, as `docs/runbooks/rolling-update.md` (tag `ch21-s07`) describes it:
+During a rolling update, two releases share the cluster. Here one node pod is replaced (`docs/runbooks/rolling-update.md`):
 
 ```mermaid
 sequenceDiagram
@@ -684,11 +812,11 @@ sequenceDiagram
     Note over C: once all app versions match, rebalancing resumes
 ```
 
-Two behaviours of sharding's allocation strategy do the steering (both in Akka.NET's [`AbstractLeastShardAllocationStrategy`](https://github.com/akkadotnet/akka.net/blob/v1.5/src/contrib/cluster/Akka.Cluster.Sharding/Internal/AbstractLeastShardAllocationStrategy.cs)), both driven by section 21.2's app version. Among nodes that are not leaving, new shards go to those with the highest app version, so every aggregate that wakes up during the update starts on a new node. And while app versions differ, the coordinator does not rebalance at all, since moving entities onto a node about to be replaced would move them twice. The cluster looks lopsided until the last old pod is gone, as expected.
+Sharding ([`AbstractLeastShardAllocationStrategy`](https://github.com/akkadotnet/akka.net/blob/v1.5/src/contrib/cluster/Akka.Cluster.Sharding/Internal/AbstractLeastShardAllocationStrategy.cs)) gives new shards to the non-leaving nodes with the highest app version. While versions differ it does not rebalance, since entities moved onto an old node would move twice, so the cluster looks lopsided until the last old pod goes.
 
 ### Thirty-five seconds
 
-Kubernetes sends SIGTERM and kills the pod `terminationGracePeriodSeconds` later, 35 s here. Inside that, the .NET host gives its services `HostOptions.ShutdownTimeout`, and inside that Akka.NET's **coordinated shutdown** runs its phases in order, each with a timeout. Akka.NET's defaults add up to 75 s (`ShutdownBudgetTests.Akka_s_own_defaults_would_not_fit`), more than the pod is given. Tag `ch21-s07` writes one budget down for the node and the gateway alike:
+Kubernetes kills a pod `terminationGracePeriodSeconds`, here 35 s, after SIGTERM. Inside that runs the .NET host's `HostOptions.ShutdownTimeout`, 30 s on both hosts, leaving 5 s to exit, and inside that Akka.NET's **coordinated shutdown**, ordered phases each with a timeout. The defaults total 75 s, so node and gateway share a smaller budget:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Clustering/ShutdownBudget.cs @ ch21-s07
@@ -711,19 +839,15 @@ Kubernetes sends SIGTERM and kills the pod `terminationGracePeriodSeconds` later
         """;
 ```
 
-Both hosts set `HostOptions.ShutdownTimeout` to 30 s, leaving 5 s for the process to exit. `service-unbind` gets 10 s for the gateway's drain; the shard hand-off gets 6 s. One test sums the twelve phases' timeouts, and another reads `terminationGracePeriodSeconds` from both deployment files, so the YAML and the C# cannot drift apart.
-
 ### A message the old node cannot read
 
-A new node can send an old one a message only the new release knows. The old node's serializer throws `SerializationException` for the unknown manifest (section 10.3), and Akka.NET's documentation ([Serialization, "Serializer with String Manifest"](https://getakka.net/articles/serialization/serialization.html#serializer-with-string-manifest)) is specific about what remoting does then: the exception is treated as transient, logged, and the message dropped, while any other exception tears down the connection between the two nodes. That is why every Ohmline serializer throws exactly that type.
+An old node's serializer throws `SerializationException` for a manifest only the new release knows (section 10.3). Remoting logs it and drops the message; any other exception tears down the connection between nodes ([Serialization, "Serializer with String Manifest"](https://getakka.net/articles/serialization/serialization.html#serializer-with-string-manifest)), so every Ohmline serializer throws that type.
 
-The sender's `Ask` times out, the edge answers 504 (section 12.5), and a client that retries with the same command id gets the original answer if the aggregate already took the command (section 12.6). Nothing is decided twice. A few drops for a type the release adds are normal; one for a type the old release already had is a reason to stop. Stored events are not exposed in the same way, because the release that *writes* a new shape follows the one that *reads* it (section 20.2).
+The sender's `Ask` times out, the edge answers 504 (section 12.5), and the client can safely retry with the same command id (section 12.6). A few drops of a type the release adds are normal; one of an older type is a reason to stop. Stored events are not exposed: the release that *reads* a new shape precedes the one that *writes* it (section 20.2). Otherwise an old node that recovers the entity, during the update or after a rollback, could not replay it.
 
 ### Draining the chargers without a storm
 
-The node hands off shards; the gateway hands off *connections*. Close a gateway's hundreds of WebSockets at once and the chargers all arrive at the remaining gateways in the same second: the reconnection storm from this chapter's opening. Tag `ch21-s07` spreads them out twice. The gateway closes connections in shuffled batches across a window, and tells each charger how long to wait, in the close frame: status 1012, *Service Restart* in the [IANA registry of WebSocket close codes](https://www.iana.org/assignments/websocket/websocket.xhtml#close-code-number), with the reason `retry-after=N`. Ohmline's OCPP-style protocol has no message for this, so the hint is Ohmline's own convention (`ReconnectHint`); a charger that ignores it still sees a clean close.
-
-`DrainPlan` is a pure function, with the randomness passed in:
+If a gateway closes all its WebSockets at once, every charger reconnects in the same second, a reconnection storm. So `DrainPlan`, a pure function, closes them in shuffled batches, with status 1012, *Service Restart* ([IANA registry](https://www.iana.org/assignments/websocket/websocket.xhtml#close-code-number)), and the reason `retry-after=N`, Ohmline's own convention; a charger that ignores it still sees a clean close.
 
 ```csharp
 // File: src/DeviceGateway/Ohmline.DeviceGateway/Draining/DrainPlan.cs @ ch21-s07
@@ -746,7 +870,7 @@ The node hands off shards; the gateway hands off *connections*. Close a gateway'
         }
 ```
 
-The defaults are batches of 25 over 8 s, and waits between 5 and 30 s. `ConnectionDrain` stops accepting sockets (a newcomer gets 503 with `Retry-After: 5`), closes each batch at its moment, and waits for every connection to close. Where it runs is the subtle part:
+The defaults are batches of 25 over 8 s and waits of 5 to 30 s. `ConnectionDrain` refuses new sockets (503 with `Retry-After: 5`), closes each batch on time and waits for all to close. It must start before the web server stops:
 
 ```csharp
 // File: src/DeviceGateway/Ohmline.DeviceGateway/Draining/DrainExtensions.cs @ ch21-s07
@@ -772,7 +896,7 @@ The defaults are batches of 25 over 8 s, and waits between 5 and 30 s. `Connecti
             });
 ```
 
-`CoordinatedShutdown.Run` is idempotent, so Akka.Hosting's later call joins the run in progress. Here is a real run on a laptop: a node, a gateway, the simulator's new `reconnect-storm` scenario with six chargers, and SIGTERM to the gateway, restarted at once:
+`CoordinatedShutdown.Run` is idempotent, so Akka.Hosting's later call joins the same run. Here a gateway with six simulated chargers is sent SIGTERM and restarted:
 
 ```text
 $ dotnet Ohmline.Simulator.dll --chargers 6 --scenario reconnect-storm --duration 75
@@ -785,11 +909,9 @@ $ dotnet Ohmline.Simulator.dll --chargers 6 --scenario reconnect-storm --duratio
 18:19:41 OHM-SIM-8701 reconnected, as asked, after 29 s
 ```
 
-The gateway logged `Draining 6 charger connections over 00:00:08` the moment SIGTERM arrived and `6 charger connections closed in 00:00:03.6697756`: six chargers fit in one batch, so they closed together, and their hints spread the return over 19 s. A run without hints was not recorded; without a hint, the scenario's chargers reconnect after one second.
+All six closed in one batch; the hints spread their return over 19 s.
 
 > **Version note:** this gateway came back on the same host and port, the case section 12.10 describes: before Akka.NET 1.5.76 a peer could drop such a node's new incarnation ([#8995](https://github.com/akkadotnet/akka.net/pull/8995), [#8997](https://github.com/akkadotnet/akka.net/pull/8997)). It is one reason the sample pins 1.5.76.
-
-`docs/runbooks/rolling-update.md` turns this section into an operator's checklist, with a table of signals and a "stop when" column that section 21.9 uses.
 
 > **Try it**
 >
@@ -806,9 +928,9 @@ The gateway logged `Draining 6 charger connections over 00:00:08` the moment SIG
 
 ### A pilot that must not rewrite history
 
-Ohmline's operations team wants to try a *dynamic idle fee*: at a few busy sites, the idle fee starts after half the tariff's grace period, so a car that has finished charging frees the connector sooner. Switching it without a release is what a **feature flag** is for. The tempting place to check it is wherever the idle fee is computed, which in an event-sourced aggregate includes `Evolve`, and `Evolve` runs again at every recovery. Turn the flag off next month, and every pilot session replays as if it never had been one.
+A **feature flag** switches behaviour without a release. Ohmline's pilot is a *dynamic idle fee*, which starts after half the tariff's grace period.
 
-The rule is the decider's own (sections 7.4 and 7.5): `Decide` may depend on anything the shell passes in, and `Evolve` only on events. A flag is one more input to `Decide`, like the clock, and what it decided goes into the event. Tag `ch21-s08` adds `FeatureFlags` to `DecisionContext`, and `SessionStarted` gains an optional `PricingModel`, `standard` or `dynamic-idle-fee`, durable values from now on:
+`Decide` may depend on anything the shell passes in, `Evolve` only on events (sections 7.4 and 7.5). A flag is therefore an input to `Decide`, and the event records the outcome: `SessionStarted` gains an optional `PricingModel` with two durable values, `standard` and `dynamic-idle-fee`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Sessions/ChargingSession.cs @ ch21-s08
@@ -832,11 +954,11 @@ The rule is the decider's own (sections 7.4 and 7.5): `Decide` may depend on any
         };
 ```
 
-`SessionTerms.IdleFee` halves the grace period when the model is `dynamic-idle-fee`, and the idle-fee predicate and policy read it from there. The field is optional with a default, the expand step of section 20.2, so every session stored before this tag replays as `standard`; `PricingModelTests` covers both models and the old shape.
+Older sessions replay as `standard` (section 20.2).
 
 ### Evaluated in the shell, without waiting
 
-Microsoft.FeatureManagement 4.8.0 evaluates flags with `IFeatureManager.IsEnabledAsync`. An actor must not await it inside a handler: awaiting would suspend the mailbox and break the shell's consumer span (section 17.5). So the node's host evaluates the flags outside every actor, once before the actor system starts and then every 10 s, and keeps the outcome in an `IFeatureFlagSource` that an entity reads synchronously. `DeciderActor` gains a hook, called for commands only, never during recovery, and the session actor uses it for the one command that needs flags:
+Microsoft.FeatureManagement 4.8.0 evaluates flags asynchronously, and awaiting in an actor's handler would suspend the mailbox and break the consumer span (section 17.5). So the host evaluates them before the actor system starts and then every 10 s, and entities read the outcome synchronously, in a `DeciderActor` hook called only for commands, never during recovery:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Sessions/ChargingSessionActor.cs @ ch21-s08
@@ -845,19 +967,19 @@ Microsoft.FeatureManagement 4.8.0 evaluates flags with `IFeatureManager.IsEnable
         command is StartSession ? context with { Features = _features.Current } : context;
 ```
 
-`Given_a_pilot_session_when_it_recovers_and_meters_then_no_flag_is_read` proves the boundary with a flag source whose `Current` throws: the actor recovers a pilot session and accepts a meter value without touching it. The flag is declared in `appsettings.json` in Microsoft's `feature_management` schema with `telemetry.enabled`, which 4.x requires for telemetry, and tracing now includes the `Microsoft.FeatureManagement` activity source (Microsoft Learn, [".NET Feature Flag Management" (Azure App Configuration), "Telemetry"](https://learn.microsoft.com/en-us/azure/azure-app-configuration/feature-management-dotnet-reference#telemetry)); `FeatureFlagTests` observes its activities.
+Tracing a flag needs `telemetry.enabled` on it and the `Microsoft.FeatureManagement` activity source (Microsoft Learn, [".NET Feature Flag Management", "Telemetry"](https://learn.microsoft.com/en-us/azure/azure-app-configuration/feature-management-dotnet-reference#telemetry)).
 
 > **Anti-pattern: feature flags evaluated during replay**
 >
 > A flag read in `Evolve`, in a recovery handler or in a projection makes history depend on today's configuration. Read it in the shell, pass it to `Decide`, and record the outcome in the event.
 
-There is a cost: flags are evaluated per node per refresh, not per session, so a percentage or targeting filter splits the fleet's *time*, not its drivers, and two nodes may disagree for up to 10 s. Targeting a driver would need evaluation at the edge, with the outcome carried in the command. Either way, what was decided is in the event.
+Flags are evaluated per node per refresh, so a percentage filter splits the fleet's *time*, not its drivers, and nodes may disagree for up to 10 s. Targeting a driver needs evaluation at the edge, the outcome carried in the command.
 
 ### Blue/green is a cut-over
 
-The other familiar tool, **blue/green deployment**, runs the new release (green) beside the old (blue) and moves the load balancer. For a stateless service that is safe. For Ohmline it would host the same aggregates in two clusters on one journal: a charge point with a live actor in each, both recovered to sequence number n. Section 10.9 showed what that looks like: both write n + 1, the unique index refuses whichever batch arrives second, and that incarnation stops without answering its sender. Which side wins is a matter of timing, not of the rules; without the index, the two histories would interleave. Helland's entity is consistent because it lives within a single scope of serializability, one place that updates it (Helland, ["Life beyond Distributed Transactions"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf), CIDR 2007, section 2 "Entities"); two clusters are two places.
+**Blue/green deployment** runs the new release (green) beside the old (blue) and moves the load balancer: safe for a stateless service. Ohmline would have two clusters on one journal, each with a live actor for the same charge point. Both write sequence number n + 1, the unique index refuses the second, and that actor stops without answering (section 10.9): timing, not the rules, picks the winner. Without the index, the histories would interleave. An entity is consistent only because one place updates it (Helland, ["Life beyond Distributed Transactions"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf), CIDR 2007, section 2).
 
-ADR 0017, added in this tag, decides: never two clusters on the same journal at the same time. Blue/green, needed for a release that cannot roll (ADR 0016's MAJOR), is a cut-over with a short, announced write outage, and `docs/runbooks/blue-green.md` is the only way to run it:
+So never run two clusters on one journal at once (ADR 0017). For a MAJOR release, which cannot roll, blue/green is a cut-over with a short, announced write outage (`docs/runbooks/blue-green.md`):
 
 ```mermaid
 sequenceDiagram
@@ -876,7 +998,7 @@ sequenceDiagram
     Op->>In: traffic to green
 ```
 
-Green has its own discovery label and service name, so the two clusters never find each other. What may overlap is what does not write aggregates: projections under a new version (section 20.9), Billing with its own database, and the gateway's connections, which reconnect.
+Green's own discovery label and service name keep the clusters apart. Only what does not write aggregates may overlap: projections under a new version (section 20.9), Billing, and the gateway's connections.
 
 > **Try it**
 >
@@ -889,9 +1011,79 @@ Green has its own discovery label and service name, so the two clusters never fi
 >
 > The diff ends `38 files changed, 729 insertions(+), 42 deletions(-)`, and the run reports 2,661 tests passing. The golden files for `charging.session-started.v1` and the session snapshot now show `"pricingModel": "dynamic-idle-fee"`, while the corpus keeps the first shapes unchanged.
 
+::: story
+
+## The story: Release day
+
+Ten o'clock on Tuesday was Matt's choice, and he chose it for what it isn't. It isn't 07:40, when the night shift comes back to the depot.
+
+Since Sunday night the same code had been running on pods, rebuilt and called 0.9.0. His corner was full. Amy had the chair, Janet and Kevin stood behind her, and Doug stood at the end of the desk, where he could see the door. I stood at the back, against the server cupboard. It was my code, and it was his morning.
+
+He had a printed runbook and a pencil. The runbook gave five reasons to stop, and I could read two of them from where I stood: a new pod not ready after three minutes, and chargers not back on a gateway within two. A third was an error reading any message that 0.9.0 already had. I didn't need to read that one.
+
+"Anybody here can say stop. Only I say go."
+
+The release carried a change of Amy's. A tariff's idle fee could now name a cap. Her capped tariff was drafted, and her hand was resting beside the key.
+
+"Wait. Not while there's a 0.9.0 node left. It would charge your fee without the cap." He wrote that check in at the bottom of the page, below the five.
+
+At ten his list said `0.9.0` three times and `1.0.0` once. Then it said each of them twice. Nobody spoke. An old gateway let go of its chargers in batches, and I could see Doug's lips move as they came back. Janet stood with her arms folded and watched Matt, since the screen told her nothing and he did. I had nothing to do with my hands, and I let them have nothing.
+
+When every row said `1.0.0`, the pencil had touched none of the five. He checked off the line he had written in that morning, and nodded to Amy. "Now."
+
+She published. Her example charge had come to USD 16.59 for as long as I had known it. It came to USD 15.09.
+
+Janet's phone buzzed. She had told the fleet manager that the buses wouldn't notice, and she read the message out: the fleet manager, asking whether we were still going ahead this morning.
+
+"We went," Matt said.
+
+There was one more line on the runbook, lower down, in Doug's handwriting. Unplug the prototype.
+
+"That isn't a release step."
+
+"It's been waiting a year to be anybody's step. Yours get done." Doug already had his keys in his hand. "Kevin. Do you want to do it?"
+
+Kevin, who was down from Energy for the morning, gave the question real thought. "I labeled it. I think that was my share."
+
+So Doug drove out to the depot by himself, and the rest I have from his phone call, which Kevin took on the speaker at Matt's desk. The mini PC was on its shelf in the electrical room, Doug said, with TEMPORARY on tape across its case.
+
+"It's off."
+
+"And?"
+
+"And nothing. A small fan stopped. The room's still humming. I gave it a minute."
+
+"It must have been doing something."
+
+"Not for anybody who's called me." He said he was leaving the tape on.
+
+On Wednesday afternoon I drove east, three hours in the hatchback on the two-lane highway, with snow on the pass. The laptop stayed in Salt Lake, on the kitchen table. My mother had the porch light on when I pulled in, at four in the afternoon. I had missed the last Thanksgiving in that house. Nobody brought it up. She gave me a second helping that night without asking, and I took that to be all she had to say about it.
+
+My father had been up since five, as he was for thirty years of mornings. By twenty to eight on Thanksgiving the sun was barely over the roofs, and he and I were at the sink with a ten-pound bag of potatoes between us and his coffee cup on the drainboard. My mother was at the stove, doing something to the bird that she didn't want help with.
+
+"Who's got the depot today."
+
+"Nobody. Rachel's on leave, she's at her sister's. The office is locked until Monday."
+
+He took the eyes out of a potato with the point of the peeler. "Nobody went in."
+
+"There's nobody to go."
+
+He didn't like that, and he didn't say so. For thirty years, when a board somewhere said a line was dead, a man drove out and looked at it, and often enough he was the man. He peeled the next potato closer than it needed, and the one after it.
+
+"Those need to go in water," my mother said, without turning round.
+
+I stood beside him and let him not like it. I had nothing to show him in any case. It was a holiday morning, and my phone was in my coat, in the hall.
+
+I know now that at 07:40 a notice from Northgate and a request to start a charge reached the depot in the same second. The Sessions room was empty. The boxed corner of the whiteboard said DO NOT ERASE, and Linda's roll of brown paper stood against the wall. Nobody at Ohmline saw either one arrive.
+
+He handed me another potato.
+
+:::
+
 ## 21.9 Release day, end to end
 
-Everything in this chapter meets on one day. Tag `ch21-s09` is four commits after `ch21-s08`, the commits a real repository would contain:
+The release is four commits:
 
 ```text
 $ git log --format='%h %s' ch21-s08..ch21-s09
@@ -901,7 +1093,7 @@ a55fa7b docs: Chapter 21 in the tag index
 50fc3ca feat(charging): idle fee cap per tariff
 ```
 
-The diagram follows the change from commit to running pods; the dashed steps need GitHub or a Kubernetes cluster, which the sample lacks:
+The dashed steps need GitHub or Kubernetes, which the sample lacks:
 
 ```mermaid
 flowchart LR
@@ -913,15 +1105,15 @@ flowchart LR
     O -.-> R["kubectl apply -k: migrator, then rolling update"]
 ```
 
-**The feature.** `50fc3ca` lets a tariff's idle fee name a cap, the most its idle minutes can cost one session: `IdleFee(Money PricePerMinute, TimeSpan GracePeriod, Money? Cap = null)`. In the domain primer's charge (section 8.3), ten idle minutes at USD 0.40 stop at a USD 2.50 cap, and the total becomes USD 15.09 instead of USD 16.59 (`PriceCalculatorTests`). The cap is an optional field, so every tariff and session already stored reads without one, and eight golden files gain `"cap": null`. The commit's footers say `Release-As: 1.0.0` and `Book-Section: ch21-s09`.
+**The feature.** `50fc3ca` lets a tariff cap the idle fee: `IdleFee(Money PricePerMinute, TimeSpan GracePeriod, Money? Cap = null)`. In section 8.3's charge, with ten idle minutes at USD 0.40, a USD 2.50 cap cuts the total from USD 16.59 to USD 15.09. The field is optional, so stored tariffs and sessions read as uncapped. The footer says `Release-As: 1.0.0`.
 
-**The release PR.** `0aa829a` is what merging release-please's PR would commit: `CHANGELOG.md` with a `## 1.0.0 (2026-11-05)` section listing `* **charging:** idle fee cap per tariff` with a short commit hash, and the manifest moved from `0.9.0` to `1.0.0`. It follows release-please's layout but was written by hand (a real one would link to GitHub). It carries the annotated tag `v1.0.0`, from which MinVer gives `AssemblyInformationalVersion` `1.0.0+0aa829a...`, app version `1.0.0` and image tag `1.0.0`. Two commits later, at `ch21-s09`, the build is `1.0.1-alpha.0.2`.
+**The release PR.** `0aa829a`, written by hand, is what merging release-please's PR would commit. Its tag `v1.0.0` gives app version and image tag `1.0.0`.
 
-**The deploy commit.** `4591cf5` changes the four `newTag` lines of the prod overlay from `0.9.0` to `1.0.0`, the edit `kustomize edit set image` makes. Deployment is now a reviewed commit, and a rollback is that commit reverted. Applying it starts the release's migrator job and rolls the nodes and the gateways one pod at a time.
+**The deploy commit.** `4591cf5` sets the prod overlay's four `newTag` lines to `1.0.0`.
 
-**Watching it.** The rollout follows the runbook's "Watch" table (section 21.7) with the dashboards of section 18.7 open, and its stop criteria are concrete: a member Unreachable for more than 20 s, a new pod not ready after three minutes, p99 command latency above 2 s for a minute, a `SerializationException` for a message 0.9.0 already had, or gateway connections not back within two minutes. Any of them means `kubectl rollout undo` for the node and gateway deployments, followed by a revert of the deploy commit so that the overlay says what is running.
+**Watching it.** Stop if a member is Unreachable for more than 20 s, a new pod is not ready after three minutes, p99 command latency exceeds 2 s for a minute, a `SerializationException` names a message 0.9.0 already had, or gateway connections are not back within two minutes (dashboards of section 18.7). Then run `kubectl rollout undo` for the node and gateway deployments, and revert the deploy commit.
 
-Rolling back is mechanically safe: a 0.9.0 node reads a tariff that has a cap, because the tolerant reader of section 20.2 ignores the property it does not know. It is not neutral for drivers, because that node prices the idle fee without the cap. Strictly, the read-before-write rule would ship the cap's reader one release before anything writes it; in practice the operators publish no capped tariff until no 0.9.0 node is left, a check the runbook should name.
+Rolling back is mechanically safe: 0.9.0's tolerant reader (section 20.2) ignores the cap, but its nodes then price the idle fee without it. Strictly, the cap's reader should ship one release before any writer; in practice, publish no capped tariff while a 0.9.0 node is left.
 
 > **Note:** the cap changed the public constructor of `IdleFee` in `Ohmline.Tariffs.Contracts`, one of the packages of section 21.1. Adding a positional parameter removes the old two-parameter constructor and `Deconstruct`, which is a breaking change for a compiled consumer. Here it rides on the move to 1.0.0; after it, with `PackageValidationBaselineVersion` set to `1.0.0` as ADR 0016 plans, `dotnet pack` should refuse the same change in a MINOR release. That check has not been run against the sample, because no baseline package exists.
 
@@ -940,11 +1132,113 @@ Rolling back is mechanically safe: a 0.9.0 node reads a tariff that has a cap, b
 >
 > The diff from `ch21-s08` is `20 files changed, 109 insertions(+), 25 deletions(-)` over four commits. At `v1.0.0` the publish prints `Building image 'ohmline/node' with tags '1.0.0' on top of base image 'mcr.microsoft.com/dotnet/aspnet:11.0'.`, and at `ch21-s09` the run reports 2,664 tests passing.
 
+::: story
+
+## The story: Twelve weeks
+
+Paula opened Monday's operations call at nine, with an invoice.
+
+"Northgate's, for the depot. There is a credit on it. In our favor." For a moment the only sound on the line was the paper roll of her calculator. "I chase debts. I have no column for this."
+
+"Make one," Janet said.
+
+Matt was next. He wanted the Akka.NET upgrade to go in. "It's three lines. Every test is green with them."
+
+"Necessary, not sufficient," Kevin said. "And on a branch."
+
+"On a branch."
+
+Then Janet. "I have a record in my inbox for Thursday. A notice at the depot, at 07:40, with the building locked. It says what was asked and what was decided, to the second, and that the decision was made by release 1.0.0. I've read it three times looking for the part where somebody does something. Nobody does."
+
+At 07:40 on Thursday I had been standing at my mother's sink with a peeler in my hand.
+
+"A start came in with it." Kevin had the journal open. "Same second."
+
+Nobody on the call said what that had done in September. I had pictured it happening again a good many ways, over the year, and in every one of them I was in the room. Paula went on to her second item.
+
+That evening I phoned my father.
+
+"It's Monday."
+
+I told him a notice had come on Thursday, while he and I were doing the potatoes, and that nobody went out. He was quiet for a while, and I let him be.
+
+"And the woman."
+
+"At her sister's."
+
+"Good."
+
+It snowed on Tuesday. Northgate's letter lay flat on Janet's desk, and Irene had brought it herself, because the eleven sites needed Janet's signature in front of her. She sat with her notebook shut on her knee. Rachel, back from leave, had the chair by the window. Russ was by the door with his quote, which was one sheet of paper folded lengthwise.
+
+"The depot is renewed," Janet said, for Rachel, who had come in last. "And the eleven are added. Eleven more connections sized for four that may run ten."
+
+I had waited more than a year for that sentence. When it came it was said to somebody else, as a courtesy, between a letter and a record. I had hold of both arms of my chair. I let go of them.
+
+Thursday's record lay beside the letter, unsigned. Janet passed it across the desk. "Before I sign it. Is there anything you'd add?"
+
+Rachel put her glasses on and read it with a finger under the times. "Who went out to the yard?"
+
+"Nobody. There was nobody to send."
+
+She read the times again. "It has them to the second. Mine never did." She handed it back. "No, nothing."
+
+Janet signed it. Then she turned to the last page of the letter and signed for the eleven, and Irene watched the pen all the way along.
+
+Irene said three things before she left. The first was to Rachel. "I read every one of the handwritten ones."
+
+Rachel took her glasses off and let them hang. I don't think it had occurred to her that anybody did.
+
+The second was to Janet. "The eleven will be reviewed one at a time. I would begin with the one you are least sure of." Janet didn't say which one that was, and I don't know.
+
+Then she stood. "Thank you. That's what I needed."
+
+Russ unfolded the quote far enough to look at the top of it. "Do you want this filed under the depot, or under the eleven?"
+
+"Either. As long as you can find it."
+
+He folded it again. On his way out he stopped beside my chair. "I priced eleven of those."
+
+I said thank you, in case it was a compliment.
+
+When I got back to the Sessions room Kevin was there, standing at the box with a cloth in his hand. The cleaners had gone round that corner every Friday for more than a year. Facilities had once cut a new whiteboard to fit it.
+
+"It says do not erase."
+
+"I know. I wrote that."
+
+He took the count first, the whole column, from the top. The 1 went, and the 5, and the 14. It had taken a winter to write, and it came off in two passes.
+
+"That zero was mine," I said, watching it go.
+
+"The next one's mine."
+
+Then the line about a restart that forgets, which had been up there longer than any of the numbers. Then his own three words along the top, and the four sides. He stopped at the sentence, the site never draws more than it is allowed, and at its owner, `SitePowerBudget`, and folded the cloth. What was left was a sentence in Linda's writing and, after "Owner:", a name in mine.
+
+Janet had come down behind us. She looked at the corner, and then at me.
+
+"Emily. Tony's roaming hub needs somebody for the start of it. I'm lending you to them, for twelve weeks. It's a number I know how to ask for." She waited a moment. "Can you have it in twelve weeks?"
+
+She had asked me that once before in that room, about a different twelve weeks, and it hadn't taken me a second. Kevin had stopped folding.
+
+I went and picked up Linda's roll of brown paper from where it stood against the wall. It was lighter than it looked.
+
+"Who at the hub decides when a session has ended?"
+
+Janet started to answer, and found that she couldn't. "Tony will know who to ask."
+
+"Then I'll start with Tony."
+
+"You'll want a long wall," Kevin said.
+
+I went out with the roll of paper under my arm.
+
+:::
+
 ## 21.10 Upgrading the platform: Akka.NET 1.5 to 1.6
 
 ### Three lines, and what they must not change
 
-At the time of writing (December 2026), Akka.NET 1.6 is in beta: 1.6.0 has not shipped, and the newest prerelease is 1.6.0-beta8. The sample's `main` stays on 1.5.76. The upgrade lives on the branch `upgrade/akka-1.6`, created from `ch21-s09`, at tag `ch21-s10`. Every `Akka.*` package takes its version from one of three properties: one for the core, and one each for Akka.Persistence.Sql and Akka.Management, which ship on their own schedules and are still at 1.5.73. For 1.6 all three move together, so the upgrade itself is three lines:
+At the time of writing (December 2026), Akka.NET 1.6 is in beta: 1.6.0 has not shipped, and the newest prerelease is 1.6.0-beta8. The sample's `main` stays on 1.5.76; the upgrade is tag `ch21-s10` on the branch `upgrade/akka-1.6`. Three version properties move together:
 
 ```diff
 # git diff ch21-s09 ch21-s10 -- Directory.Packages.props
@@ -956,13 +1250,13 @@ At the time of writing (December 2026), Akka.NET 1.6 is in beta: 1.6.0 has not s
 +    <AkkaManagementVersion>1.6.0-beta5</AkkaManagementVersion>
 ```
 
-1.6 targets `net10.0`, which a `net11.0` project loads. With nothing else changed, the solution built without a warning and all 2,664 tests passed on 1.6.0-beta5. That is necessary, not sufficient: tests run one version at a time, and a rolling upgrade runs two, then perhaps rolls back. The work is making sure the lines change nothing on the journal, the wire or shard placement.
+1.6 targets `net10.0`, which a `net11.0` project loads. With nothing else changed, all 2,664 tests passed on 1.6.0-beta5. That is necessary, not sufficient: tests run one version at a time, a rolling upgrade runs two and may roll back. The upgrade must change nothing in the journal, on the wire or in shard placement.
 
 > **Version note:** 1.6.0-beta5 [shipped on 2026-11-04](https://www.nuget.org/packages/Akka/1.6.0-beta5), and the branch stays on it. Re-run this branch's tests against every later 1.6 build before merging; a beta may still change its defaults and its APIs. [1.6.0-beta6](https://github.com/akkadotnet/akka.net/releases/tag/1.6.0-beta6) already did: sharding's `state-store-mode` now defaults to `ddata`, and with remember-entities on, the store follows `remember-entities-store` ([#8905](https://github.com/akkadotnet/akka.net/pull/8905)). Ohmline sets both explicitly (sections 12.2 and 15.3), so the change passes it by, which is what pinning a default buys.
 
 ### Pinning what 1.6 would decide for you
 
-Two 1.6 changes matter to a running cluster. Akka.NET's own serializers are now registered in code rather than in Akka.Remote's HOCON ([#8702](https://github.com/akkadotnet/akka.net/pull/8702)). Measured in a cluster `ActorSystem`, the effective bindings agree today on both versions: strings and integers go to `primitive` (17), actor references and `Status` replies to `akka-misc` (16). But on 1.6 that depends on code a later release may change, and a 1.5 process that does not load Akka.Remote's configuration binds a `string` to JSON, so after a rollback rows that 1.6 wrote with `primitive` may be unreadable to it. And `rebalance-absolute-limit` changes its default from 0 to 20, selecting a new rebalance algorithm ([#8445](https://github.com/akkadotnet/akka.net/pull/8445)); since the coordinator runs on the oldest node, the algorithm would switch at an unpredictable moment of the upgrade. `UpgradePins` writes the 1.5 behaviour down:
+Two 1.6 changes matter to a running cluster. Akka.NET's own serializers are now registered in code rather than in Akka.Remote's HOCON ([#8702](https://github.com/akkadotnet/akka.net/pull/8702)). The effective bindings agree today on both versions, but a later release may change that code, and after a rollback a 1.5 process that does not load Akka.Remote's configuration may be unable to read rows that 1.6 wrote with the `primitive` serializer. And `rebalance-absolute-limit` changes its default from 0 to 20, selecting a new rebalance algorithm ([#8445](https://github.com/akkadotnet/akka.net/pull/8445)); since the coordinator runs on the oldest node, it would switch at an unpredictable moment of the upgrade. `UpgradePins` writes the 1.5 behaviour down:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Clustering/UpgradePins.cs @ ch21-s10
@@ -990,13 +1284,13 @@ Two 1.6 changes matter to a running cluster. Akka.NET's own serializers are now 
         """;
 ```
 
-The pins must also *define* the two serializers, because 1.6's HOCON no longer does. `WithOhmlineCluster` applies them, and `UpgradePinTests` checks the serializer id a node chooses for eight kinds of message (17, 16, and Ohmline's own 9100 and 9101) and the rebalance settings; it passes on both versions. Ohmline's own serializers and manifests do not move, and the golden corpus (section 20.5) shows both versions reading the same bytes.
+The pins must also *define* the two serializers, because 1.6's HOCON no longer does. `UpgradePinTests` passes on both versions, and the golden corpus (section 20.5) shows both reading the same bytes.
 
-The TestKit's `IAsyncLifetime` change ([#8545](https://github.com/akkadotnet/akka.net/pull/8545)) needed nothing: it was [backported to 1.5.72](https://github.com/akkadotnet/akka.net/blob/v1.5/RELEASE_NOTES.md), and no test class in the sample declares its own `InitializeAsync` or `DisposeAsync`. 64-bit system UIDs stay off until no 1.5 node is left. The new **Artery** transport (`akka://`, port 25520) is experimental and [not wire-compatible with classic remoting](https://github.com/akkadotnet/akka.net/blob/dev/RELEASE_NOTES.md) (1.6.0-beta1 release notes), so switching transports is never a rolling update: it is ADR 0016's MAJOR, deployed through the cut-over of section 21.8.
+The TestKit's `IAsyncLifetime` change ([#8545](https://github.com/akkadotnet/akka.net/pull/8545)) was already [backported to 1.5.72](https://github.com/akkadotnet/akka.net/blob/v1.5/RELEASE_NOTES.md). 64-bit system UIDs stay off until no 1.5 node is left. The new **Artery** transport (`akka://`, port 25520) is experimental and [not wire-compatible with classic remoting](https://github.com/akkadotnet/akka.net/blob/dev/RELEASE_NOTES.md), so switching transports is never a rolling update: it is a MAJOR, deployed through section 21.8's cut-over.
 
 ### Unions and closed hierarchies with Akka.Serialization.V2
 
-1.6 also brings `Akka.Serialization.V2`, a source-generated MessagePack serializer. Unlike 1.5's default serializer, which section 3.9 showed silently emptying a union, it round-trips a C# 15 union *as a field*. The learning project `learn/Ch21.SerializationV2.Tests` shows it:
+1.6 also brings `Akka.Serialization.V2`, a source-generated MessagePack serializer. Unlike 1.5's default serializer, which section 3.9 showed silently emptying a union, it round-trips a C# 15 union *as a field*:
 
 ```csharp
 // File: learn/Ch21.SerializationV2.Tests/Authorizations.cs @ ch21-s10
@@ -1014,9 +1308,9 @@ public sealed partial class AuthorizationSerializer : AkkaSerializer
 }
 ```
 
-The manifest and field indexes are the wire contract; the id comes from Ohmline's reserved range (9105 to 9199). `UnionFieldTests` round-trips both cases.
+The manifest and field indexes are the wire contract; the id comes from Ohmline's reserved range (9105 to 9199).
 
-V2 also understands the construct ADR 0003 chose for messages, the closed hierarchy. Its generator knows C# 15's `closed` modifier, so a field typed as a closed base is written as a union over that hierarchy's leaves, each under its own manifest. Two of its rules shape the types. The serializer's protocol type must be an interface (`AKKASG033`), and each leaf is rebuilt from its own constructor, so every `[AkkaField]` belongs to the leaf. Section 3.4's positional `ChargerCommand(string ChargePointId)` fails that second rule with `AKKASG026`; the base declares the shared member abstract instead:
+V2 also supports C# 15's `closed` modifier: a field typed as a closed base is written as a union over that hierarchy's leaves, each under its own manifest. The serializer's protocol type must be an interface (`AKKASG033`), and every `[AkkaField]` belongs to a leaf, which is rebuilt from its own constructor. Section 3.4's positional `ChargerCommand(string ChargePointId)` breaks that second rule (`AKKASG026`), so the base declares the shared member abstract:
 
 ```csharp
 // File: learn/Ch21.SerializationV2.Tests/ChargerCommands.cs @ ch21-s10
@@ -1036,11 +1330,11 @@ public sealed record CommandSent(
     [property: AkkaField(1)] ChargerCommand Command) : IChargerMessage;
 ```
 
-`ClosedHierarchyTests` sends each leaf held as a `ChargerCommand` and finds it written under its own manifest and read back equal; `CommandSent` brings its `RemoteStop` or `Reset` back as the same leaf. Both constructs ADR 0003 weighed now cross the wire as fields, which is what it asked to revisit.
+Each leaf, sent alone or as a field, reads back as the same leaf.
 
 > **Version note:** on 1.6.0-beta5 a union cannot be the message itself: `[AkkaSerializable]` on a union stops the build with `AKKASG051`, and a union not bound to V2 still goes to the default serializer and arrives empty, as in section 3.9. [1.6.0-beta6](https://github.com/akkadotnet/akka.net/pull/8908) accepts a top-level union under its own manifest. The house rule against telling a union stays until this branch moves to such a build and a test shows it.
 
-The journal does not move to V2: a new serializer for a persisted type means a new id for new rows and the old one kept for old rows for ever (section 20.1). `docs/upgrade-akka-1.6.md` lays out the rollout: the bump with the pins as an ordinary rolling release, each 1.6 default adopted later in a release of its own, and Artery never part of it.
+The journal does not move to V2: a new serializer for a persisted type means a new id for new rows and the old one kept for old rows for ever (section 20.1). Ship the bump with the pins as an ordinary rolling release, then adopt each 1.6 default in a release of its own (`docs/upgrade-akka-1.6.md`).
 
 > **Try it**
 >
@@ -1075,14 +1369,3 @@ Continuous Integration; Published Language; OHS; Ubiquitous Language; Event Sour
 4. **Extend.** Starting from `ch21-s07`, make the gateway's readiness report unhealthy while `OpenConnections.Accepting` is false, so Kubernetes stops sending chargers to a draining pod before it closes them. Test it in `GatewayDrainTests`: after the host begins to stop, `/health/ready` no longer answers 200.
 5. **Break it.** At `ch21-s08`, change `ChargingSessionActor.ContextFor` to pass `_features.Current` for every command. Run `ChargingSessionActorTests`: expect `Given_a_pilot_session_when_it_recovers_and_meters_then_no_flag_is_read` to fail, because the actor now reads the flags for a meter value and `UnreadableFlags` throws "Only a session that starts reads the flags."
 6. **Break it.** At `ch21-s07`, raise `service-unbind.timeout` in `ShutdownBudget.Hocon` to `40s`. Expect `Every_phase_of_coordinated_shutdown_fits_in_the_host_s_shutdown_timeout` to fail with a worst case of 60 s, and explain which part of a gateway's shutdown Kubernetes would cut off.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design Reference*](https://www.domainlanguage.com/ddd/reference/) (2015; [PDF](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)). Continuous Integration (p. 5), Open-host Service (p. 35) and Published Language (p. 36), in their shortest form.
-- Pat Helland, ["Life beyond Distributed Transactions: an Apostate's Opinion"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007), section 2, "Entities". Why one entity must have exactly one place that updates it.
-- Tom Preston-Werner, [*Semantic Versioning 2.0.0*](https://semver.org/). The public-API rule (item 1) and the pre-release grammar (item 9) that Akka.NET's parser only half accepts.
-- [*Conventional Commits 1.0.0*](https://www.conventionalcommits.org/en/v1.0.0/). The commit format release-please reads.
-- Aaron Stannard, ["Akka.NET + Kubernetes: Everything You Need to Know"](https://petabridge.com/blog/akkadotnet-guide-to-kubernetes/) (Petabridge, 2025). Deployments over StatefulSets, cluster bootstrap and the headless service.
-- Akka.NET, ["Split Brain Resolver"](https://getakka.net/articles/clustering/split-brain-resolver.html). Keep-majority, lease-majority and their timings.
-- Pete Hodgson, ["Feature Toggles (aka Feature Flags)"](https://martinfowler.com/articles/feature-toggles.html) (martinfowler.com, last revised 2017). Kinds of flags ("Categories of toggles") and where to decide them ("Where to place your toggle").
-- Akka.NET, [`BREAKING_CHANGES_V1.6.md`](https://github.com/akkadotnet/akka.net/blob/dev/BREAKING_CHANGES_V1.6.md). Every behaviour and wire change behind section 21.10.

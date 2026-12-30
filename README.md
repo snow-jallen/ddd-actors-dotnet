@@ -70,6 +70,12 @@ Ohmline is fictional, but its problems are not:
 | "The driver app has to work in an underground car park." | An offline-first .NET MAUI app with a durable outbox and client-generated command IDs. The server de-duplicates retried commands. |
 | "Operations stopped saying 'fault' and started saying 'out of order'." | Renaming a concept when events are forever, with event versioning and upcasting. A golden corpus keeps old events readable. |
 
+## A story runs through it
+
+The second edition tells the same material alongside a short novel. Emily, a developer at Ohmline, is handed the rebuild of the charging back end the day after a bus depot draws more power than its grid agreement allows, with the grid operator's review twelve weeks away. Each chapter interleaves scenes from her story with the numbered sections. A scene shows why an idea was needed, who argued against it and what it cost; the sections that follow build it.
+
+The story is set in a serif face with a rule down the margin, so you can tell the two tracks apart at a glance. You can skip every scene and lose no technical content. If you would rather read the book without the story, [edition v1.2.1](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/v1.2.1) is the last one without it.
+
 ## Learn by diffing: 174 tagged steps
 
 The companion repository, [**ddd-actors-dotnet-sample**](https://github.com/snow-jallen/ddd-actors-dotnet-sample), has one annotated tag for every section that changes code. Each tag builds with zero warnings and passes its tests, and each one is a small, readable diff:
@@ -126,7 +132,7 @@ You are a C# developer who has shipped web APIs, perhaps read part of Evans, and
 ## Read it
 
 - **See it first** on the [book's website](https://snow-jallen.github.io/ddd-actors-dotnet/), which animates six of the failures the book takes apart.
-- **Download** the PDF (800+ pages, with a clickable outline), the EPUB, or the single-page HTML from the [latest release](https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest). Every push to `main` also refreshes the [latest build](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/latest-build).
+- **Download** the PDF (about 680 pages, with a clickable outline), the EPUB, or the single-page HTML from the [latest release](https://github.com/snow-jallen/ddd-actors-dotnet/releases/latest). Every push to `main` also refreshes the [latest build](https://github.com/snow-jallen/ddd-actors-dotnet/releases/tag/latest-build).
 - **Browse** the Markdown in [`book/`](book/) right here on GitHub, where the diagrams render inline.
 - **Follow along** with the sample: `git clone --recurse-submodules https://github.com/snow-jallen/ddd-actors-dotnet.git`.
 
@@ -136,7 +142,9 @@ You are a C# developer who has shipped web APIs, perhaps read part of Evans, and
 tools/build-book.sh     # build/book.md always; HTML and EPUB with pandoc; PDF with Chrome/Chromium and pypdf (or uv)
 ```
 
-`.github/workflows/book.yml` runs the same script on every push and attaches the results to the release. Prerequisites and options are documented at the top of [`tools/build-book.sh`](tools/build-book.sh). The cover is generated from [`tools/cover/make-cover.py`](tools/cover/make-cover.py).
+The chapter and interlude files in `book/` are assembled from two drafts each, a story draft and a build draft, in [`editorial/story-drafts/`](editorial/story-drafts/). Edit the drafts, then run `python3 editorial/story-drafts/assemble.py all`, which checks them and writes `book/`.
+
+`.github/workflows/book.yml` runs the build script on every push and attaches the results to the release. Prerequisites and options are documented at the top of [`tools/build-book.sh`](tools/build-book.sh). The cover is generated from [`tools/cover/make-cover.py`](tools/cover/make-cover.py).
 
 To build and test the sample, install the .NET SDK named in its `global.json` and run `dotnet test --solution Ohmline.slnx` inside `sample/`. Integration tests need Podman or Docker.
 
@@ -144,15 +152,15 @@ To build and test the sample, install the .NET SDK named in its `global.json` an
 
 | Path | What it is |
 |---|---|
-| [`book/`](book/) | The manuscript: front matter, 21 chapters, references index, appendices |
+| [`book/`](book/) | The manuscript: front matter with the cast, 21 chapters, six course interludes, further reading, references index, appendices |
 | `sample/` | The [Ohmline sample](https://github.com/snow-jallen/ddd-actors-dotnet-sample) as a submodule, one tag per section |
 | [`research/`](research/) | The research notes behind the book, with verified versions and spike code |
-| [`editorial/`](editorial/) | The outline, style guide and sample-architecture contract every chapter was written against, plus the verification records (errata, review log, reference ledgers) |
+| [`editorial/`](editorial/) | The outline, style guide and sample-architecture contract every chapter was written against, plus the verification records (errata, review log, reference ledgers), the story plan (`story-bible.md`) and the drafts each chapter is assembled from (`story-drafts/`) |
 | [`tools/`](tools/) | The book build, the cover generator and helper scripts |
 
 ## How this book was made
 
-This book was produced with [Claude Code](https://claude.com/claude-code), which coordinated teams of AI agents for research, coding, writing, editing and testing. An editor agent held the outline and the style guide. Coders built the sample one section, commit and tag at a time. Writers could only quote code from the repo at a named tag. Testers rebuilt every tag and checked every listing. Fresh, independent agents verified every reference against its source.
+This book was produced with [Claude Code](https://claude.com/claude-code), which coordinated teams of AI agents for research, coding, writing, editing and testing. An editor agent held the outline and the style guide. Coders built the sample one section, commit and tag at a time. Writers could only quote code from the repo at a named tag. Testers rebuilt every tag and checked every listing. Fresh, independent agents verified every reference against its source. The story in the second edition was planned, written and edited the same way, against the plan in `editorial/story-bible.md`.
 
 The verification records are in `editorial/`, so you can see what was checked and what was fixed. If you find a mistake, please [open an issue](https://github.com/snow-jallen/ddd-actors-dotnet/issues).
 

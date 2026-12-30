@@ -1,11 +1,5 @@
 # Chapter 1. Taming Complexity: Why Domain-Driven Design Meets the Actor Model
 
-At 07:40 on a weekday, five electric cars are charging at Ohmline's bus depot, `slc-depot`. The grid connection allows 200 kW, Ohmline keeps 10 kW in reserve, and the five sessions share the remaining 190 kW at 38 kW each. In the same second, Northgate Grid, the grid operator, asks the site to give back 40 kW for an hour, and a sixth driver taps an RFID card at connector `OHM-SLC-0043/2`.
-
-In Ohmline's old system, each request was handled correctly on its own. The curtailment handler read the five allocations, scaled them to fit 150 kW and saved them. The start handler read the same allocations, still at 38 kW, shared the old 190 kW among six cars and saved last, so its numbers won. For the next forty minutes the depot drew 190 kW against a curtailed limit of 160 kW, and the penalty arrived on Northgate Grid's next invoice.
-
-No line of that code was wrong. The defect lived between two correct handlers, in a rule no single piece of code owned: the site never draws more than it is allowed. Domain complexity, consistency and concurrency look like three problems, but here they are one. You must decide what the rules are, which software owns each rule, and how that owner sees changes one at a time.
-
 > **In this chapter you will:**
 >
 > - tell essential from accidental complexity in a charging scenario, and name what CRUD thinking hides;
@@ -17,39 +11,103 @@ No line of that code was wrong. The defect lived between two correct handlers, i
 
 > **Starting point:** none. The sample repo begins at this chapter's first tag. Clone it as described in "How to follow along" at the front of the book, and run `git checkout ch01-s02` when you reach section 1.2.
 
+::: story
+
+## The story: Forty minutes
+
+I wasn't at the depot on Tuesday. What I have is Rachel's shift sheet, and I have read it enough times now that I can see the morning.
+
+At 07:40 she was in the depot office watching the live board. Five cars were on charge at 38 kW each. The depot's connection is good for 200 kW and we keep 10 back, so 190 was everything we had to give, and the five of them had it.
+
+Then two things happened in the same second. Northgate Grid, who own the wires, sent a notice: give back 40 kW for an hour. And a sixth driver held a card to connector `OHM-SLC-0043/2`.
+
+The board did the subtraction for her. Limit 160, draw 190.
+
+Rachel waited for the draw to come down. At 07:44 it hadn't, and she phoned Doug. He went through six chargers looking for the broken one and couldn't find it.
+
+"They're all doing what they were told," he said.
+
+"Then somebody told them wrong."
+
+At 08:20 he stopped looking and turned each one down by hand. Rachel wrote both times on the sheet, and the difference, forty minutes. Then she asked him to show her how he'd done it. I keep going back to that line. She was getting ready for the next one.
+
+On Wednesday Janet put everybody who might explain it into one meeting room. I was there because the driver app's API is mine, and somebody thought the app might have done it. It hadn't, which I enjoyed for about ten minutes.
+
+I had been at Ohmline five years by then, and to that building I was "the app's API person". Twice I had asked to work on the charging side, which is the thing the company actually sells, and twice I had been told after the next release. That meeting room was the nearest I had come.
+
+Northgate's penalty would be on the next invoice, Janet said. Russ, who runs Finance, had taken the chair by the door. He wrote that on a sheet of paper folded lengthwise, put the sheet in his inside pocket and left. He had heard the part that was his.
+
+"Tell me what it did," Janet said to the rest of us.
+
+Kevin had brought the logs, and he explained them the way you'd explain your own handwriting. "Two of my handlers ran at once. One read the five cars, scaled them down to fit 150 and saved. The other read the same five, still at 38, shared the old 190 among six and saved a moment later. Its numbers won."
+
+"Which one is broken?"
+
+"Neither." He put his tests on the projector, all passing. "Give either one Tuesday by itself and it does the right thing."
+
+Nobody spoke. I can't leave a silence alone, so I was at the whiteboard before I had decided to stand up. "It's one database, and whoever saves last wins. Split it up. Three services: sessions, chargers, payments."
+
+I had wanted to say that in front of Janet for a long time. Kevin let me finish the third box.
+
+"Tuesday's rule," he said. "Which of your three does it live in?"
+
+My pen went to "sessions" and stopped there, because the rule needed the chargers as well. "I'll come back to that," I said. Kevin nodded as if I had given him a date.
+
+Janet asked what she could buy so that Tuesday didn't happen again. Kevin, naturally, had a printed list: a bigger database server, a second, monitoring that phones somebody.
+
+The woman at the end of the table, whom I had taken for Northgate's, was Linda, a contractor on her first day. "Janet, what does Ohmline promise Northgate at the depot? One sentence."
+
+"That the site never draws more than it is allowed."
+
+"Kevin, which item on your list owns that sentence?"
+
+He read down his own list, and it took him a while. "None of them. Neither handler does either. It's true as long as they don't run in the same second."
+
+Janet folded the list and kept it. "Kevin, what can you do by Friday?"
+
+"Stop those two saving over each other."
+
+"Do that. Emily, from tomorrow the Sessions team is yours, and so is whatever replaces this. Kevin joins you when his fix is in."
+
+I said yes. I was still holding the pen.
+
+Doug had sat through all of it with his arms folded. "That'll be the third rewrite since I started. The first two never asked me anything."
+
+"Then this one starts there," Linda said. "Emily, before you draw another box, follow one charge with Doug. Plug to receipt."
+
+It was on the stairs that I worked out what I had been given: a rebuild I couldn't describe yet, and the man who had ended my only idea in under a minute.
+
+:::
+
 ## 1.1 Essential versus accidental complexity
 
-In ["No Silver Bullet: Essence and Accidents of Software Engineering"](https://www.cs.unc.edu/techreports/86-020.pdf) (1986, reprinted in [*IEEE Computer* in 1987](https://doi.org/10.1109/MC.1987.1663532)), Fred Brooks split the difficulty of software into two kinds. The *essence* is the conceptual construct itself: the data, their relationships, the algorithms and functions. *Accidents* are the difficulties of expressing that construct with particular languages, machines and tools. Brooks argued, in the paper's abstract, that much of the accidental difficulty had already been removed, so no new tool could promise a tenfold gain; what remained was essential.
+In ["No Silver Bullet: Essence and Accidents of Software Engineering"](https://www.cs.unc.edu/techreports/86-020.pdf) (1986, reprinted in [*IEEE Computer* in 1987](https://doi.org/10.1109/MC.1987.1663532)), Fred Brooks split software's difficulty in two: *essence*, the concept itself (data, relationships, algorithms), and *accidents*, the difficulties of expressing it in particular languages, machines and tools. Much accidental difficulty was already gone, so no new tool could promise a tenfold gain.
 
-Ohmline has plenty of essence. A site may draw its grid connection limit less curtailment and a safety margin, shared fairly between sessions that come and go. A session is priced from the tariff in force when it started. Idle fees apply after a grace period, but only if the car, not Ohmline, stopped the charge. No framework makes those rules go away.
-
-Ohmline also has accident: HTTP retries, JSON mapping, lock ordering. Concurrency is where the two get confused. In the opening story, "two requests arrive in the same second" is essential: the domain must say what happens then. "The last save wins" is accidental. It could not have happened if one piece of software had owned the site's power budget and seen the two requests in order.
+Ohmline's essence is its rules; its accidents are HTTP retries, JSON mapping and lock ordering. "Two requests arrive in the same second" is essential: the domain must say what happens. "The last save wins" is accidental: it cannot happen if one piece of software owns the rule and sees requests in order.
 
 ### Modeling failures that look like infrastructure failures
 
-Many teams have split a system like this into microservices and ended up worse off. A common split follows the tables: sessions, chargers, payments. Starting a charge needs the connector's status, the token's validity, the site's capacity and a payment hold, so every start becomes a chain of synchronous calls, a shared database, or a distributed transaction. The services deploy separately but change together. The network gets the blame, but the boundaries were drawn around data instead of around the rules that use it. Domain-Driven Design (DDD) draws boundaries around rules instead: bounded contexts in Chapter 5, aggregates in Chapter 7.
+Microservices split by table deploy separately but change together: every start needs chained synchronous calls, a shared database or a distributed transaction. The network gets the blame, but the boundaries follow the data. Domain-Driven Design (DDD) draws boundaries around rules instead: bounded contexts, each the area where one model applies (Chapter 5), and aggregates (Chapter 7).
 
 ### The cost of CRUD thinking
 
-CRUD thinking treats the domain as rows to create, read, update and delete. A CRUD Ohmline has `PUT /sessions/{id}` and a `Status` column, and stopping a session sets `Status = 'Stopped'`. The database now knows *that* the session stopped but not *why*: the driver pressed stop, the spend cap was reached, or a curtailment paused it. The why decides the price, and section 8.6 rebuilds exactly that distinction.
+CRUD thinking treats the domain as rows to create, read, update and delete: `Status = 'Stopped'` loses *why* a session stopped (the driver, the spend cap or a curtailment), and the why decides the price (section 8.6). Rules scatter into controllers, nightly jobs and stored procedures, leaving Martin Fowler's [*anemic domain model*](https://martinfowler.com/bliki/AnemicDomainModel.html) (2003). CRUD suits simple contexts (Billing, section 16.3) but is costly where rules are rich and change often.
 
-Without intent in the model, rules move to wherever updates are issued: controllers, nightly jobs, stored procedures. Martin Fowler calls the result an [*anemic domain model*](https://martinfowler.com/bliki/AnemicDomainModel.html) (bliki entry "AnemicDomainModel", 2003). CRUD is not wrong everywhere (Billing is deliberately simple, section 16.3), but it is costly where rules are rich and change often, which is where Ohmline makes its money.
-
-The practical takeaway: when you meet a defect like the one in the opening story, write the violated rule as one sentence a domain expert would accept, then ask which code owns it. If the answer is "several" or "none", the bug is in the model.
+When two correct pieces of code together produce a wrong result, state the violated rule in one sentence a domain expert would accept. Which code owns it? If "several" or "none", the bug is in the model.
 
 ## 1.2 Meet Ohmline: one charge, told end to end
 
-Ohmline is a fictional charge point operator with about 300 sites: public car parks, workplaces and one bus depot. Drivers start a charge with an RFID card or the driver app, and Ohmline must keep three promises at once:
+Ohmline, a fictional charge point operator with about 300 sites, promises to:
 
-- keep every site within the power its grid connection allows, less whatever the grid operator has asked it to give back;
-- price every charging session from the tariff that applied when the session started;
-- take payment as a hold on the driver's card, later captured for the final amount or released.
+- keep every site within its grid limit, less what the grid operator asks back;
+- price every session from the tariff in force when it started;
+- take payment as a card hold, later captured or released.
 
-Every company here is fictional, including TallyPay (payments), Northgate Grid and AssetTrack (a legacy registry). The charger protocol is a simplified subset in the style of [OCPP 1.6](https://openchargealliance.org/protocols/open-charge-point-protocol/) in its JSON form (OCPP 1.6J), with no claim of conformance.
+Its charger protocol is a simplified subset in the style of [OCPP 1.6](https://openchargealliance.org/protocols/open-charge-point-protocol/) JSON (OCPP 1.6J), with no claim of conformance.
 
 ### One site
 
-A *site* is a location with one grid connection and therefore one power budget. The sample's domain primer draws the depot like this:
+A *site* has one grid connection, so one power budget. The sample's primer draws the bus depot:
 
 *File: docs/ohmline-primer.md @ ch01-s02*
 
@@ -75,27 +133,27 @@ flowchart TB
     grid -->|"supply and curtailment requests"| conn
 ```
 
-Power flows through the single connection to three *charge points*, each with two numbered *connectors*. Each connector delivers 5 kW to 50 kW, so six cars at full speed would ask for 300 kW. The connection allows 200 kW, and the 10 kW *safety margin* leaves an *effective capacity* of 190 kW to share. Power is scarcer than plugs.
+Each *charge point* has two *connectors* of 5 kW to 50 kW each, so six cars could ask for 300 kW. The 200 kW limit less the 10 kW *safety margin* leaves an *effective capacity* of 190 kW.
 
 ### One charge, end to end
 
-A driver arrives at 07:52 and plugs into connector `OHM-SLC-0042/1`, which stops being *Available*. She taps her RFID card; the charge point sends its *id token*, and Driver Accounts decides whether she may charge. Three more things happen within seconds. Tariffs copies the site's *tariff* into a *tariff snapshot* (USD 0.42 per kWh, a USD 1.00 session fee, and an *idle fee* of USD 0.40 per minute after a 15-minute *grace period*) that later tariff changes never touch. Billing asks TallyPay for a *hold* of USD 40.00, which is also the session's *spend cap*. Site Energy's *fair-share allocation* grants the connector 38 kW, because five sessions now share 190 kW, and Ohmline sends the charge point a *charging profile* with that limit.
+At 07:52 a driver plugs into `OHM-SLC-0042/1` and taps her RFID card. Driver Accounts checks its *id token*. Tariffs copies the *tariff* into a *tariff snapshot* that later changes never touch: USD 0.42 per kWh, a USD 1.00 session fee, and an *idle fee* of USD 0.40 per minute after a 15-minute *grace period*. Billing asks payment provider TallyPay for a USD 40.00 *hold*, which is also the *spend cap*: charging stops when the cost reaches it. Site Energy's *fair-share allocation* grants 38 kW (190 kW across five sessions), sent as a *charging profile*.
 
-The *charging session* starts, and every minute the charge point sends a *meter reading*: its cumulative energy register in Wh, which must never go backwards. At 08:15 Northgate Grid asks the site to shed 40 kW for an hour. That *curtailment* lowers the effective capacity to 150 kW, every allocation is recomputed, and this connector drops to 30 kW. At 08:40 the car is full and stops drawing power. The session is *suspended by the EV*, not by Ohmline, so the grace period starts.
+During the *charging session* a *meter reading* every minute reports cumulative energy in Wh, which must never decrease. At 08:15 a one-hour *curtailment* of 40 kW cuts the effective capacity to 150 kW and this connector to 30 kW. At 08:40 the car is full: the session is *suspended by the EV*, not Ohmline, starting the grace period.
 
-She unplugs at 09:05, ten minutes after the grace period ended, with 27.6 kWh delivered. The *price breakdown* is USD 11.59 for energy (27.6 kWh at USD 0.42, rounded), USD 1.00 for the session and USD 4.00 for ten idle minutes: USD 16.59. Billing *captures* that from the hold, releases the rest and issues a receipt, perhaps long after she has left.
+She unplugs at 09:05 after 27.6 kWh. The *price breakdown* is USD 11.59 for energy, USD 1.00 for the session and USD 4.00 for ten idle minutes: USD 16.59. Billing *captures* that, releases the rest and issues a receipt.
 
-Notice the three time scales (seconds for the start, hours for the charge, later still for settlement) and that five contexts each decided something, while none could decide everything.
+Starting takes seconds, charging hours, settlement perhaps longer. Five contexts each decided part.
 
 ### Why this domain and not e-commerce
 
-Online shops are the usual teaching domain, but their rules are mostly data entry, and their concurrency problems rarely show up in a small example. In charging, invariants are quantitative: "at most 190 kW", against numbers that change every second. Time is everywhere: reservations expire, grace periods end, time-of-use bands follow site-local time. Charge points behave like actors, each external system needs its own translation, and drivers in underground car parks have no signal (Chapter 19).
+Unlike e-commerce, charging has quantitative *invariants*, rules that must always hold ("at most 190 kW"), and rules about time.
 
 ### The sample repo is born
 
-Tag `ch01-s02` is the sample repo's first commit: `README.md`, an MIT `LICENSE`, a `.gitignore` from `dotnet new gitignore`, a `.gitattributes` that normalizes line endings to LF, and `docs/ohmline-primer.md`, which tells this story as an 11-step table and lists the five invariants the sample enforces.
+`docs/ohmline-primer.md` (tag `ch01-s02`) holds this charge in 11 steps and the sample's five invariants.
 
-Every section that changes the sample adds one commit on `main` with an annotated tag `chNN-sMM`, the state at the end of that section; code-free sections such as 1.1 have no tag. The README shows the commands you will use throughout:
+Each section with code is one commit on `main`, tagged `chNN-sMM`; other sections have no tag. The README lists the commands:
 
 ```bash
 # File: README.md @ ch01-s02
@@ -107,7 +165,7 @@ git log --format='%h %s' ch01-s02..ch01-s04
 git checkout main                       # back to the latest state
 ```
 
-A checked-out tag leaves you on a detached `HEAD`; to experiment, create a branch first with `git switch -c my-experiments ch01-s02`.
+A checked-out tag leaves you on a detached `HEAD`; to experiment, create a branch with `git switch -c my-experiments ch01-s02`.
 
 > **Try it**
 >
@@ -118,25 +176,101 @@ A checked-out tag leaves you on a detached `HEAD`; to experiment, create a branc
 >
 > Git prints the annotated tag's header first, then the commit subject `ch01-s02: Meet Ohmline: one charge, told end to end` and `5 files changed, 702 insertions(+)`.
 
+::: story
+
+## The story: Three capacities
+
+I parked my hatchback, which was eleven years old and ran on gas, on the street side of the depot fence. Doug watched me do it and said nothing, which I took for a remark.
+
+The depot's electrical room is a cupboard that hums. By Thursday afternoon I had spent two hours behind Doug, following one charge, and I had written the word "capacity" eleven times without being sure once what I meant. So I asked the electrician at the main breaker what the depot's was.
+
+"Two hundred kilowatts. That's the connection."
+
+"A hundred and sixty," Doug said from the doorway. He had Tuesday's notice folded in his shirt pocket and took it out to show me. "He's telling you what's bolted to the wall. I'm telling you what we were allowed."
+
+I wrote down both. Back at the office I asked Kevin the same thing, with Doug standing next to me, and I didn't tell him what the other two had said. I am not proud of that. I wanted, once, to know something he didn't.
+
+"On Tuesday, 150," Kevin said. "We keep 10 back, so 150 is what there was to hand out. I wrote the allocator. It has never given anybody a share of 160."
+
+Three people and three numbers, and not one of them wrong. I asked where the system kept it, and Kevin opened the old database. There is one `Capacity` column, with one value for each of about 300 sites.
+
+"Which of the three is in a row?" I asked.
+
+"Depends who filled it in. All three are in here somewhere."
+
+"Then rename it. Today. Ten minutes, and the name stops lying."
+
+"To what?"
+
+I didn't have a name. He gave me a moment to notice that.
+
+"And then there's everything that reads it," he said. "Eleven reports that I know of. There's a twelfth in Finance, which I only hear about when I break it."
+
+"So we leave a column we know is wrong."
+
+"It's wrong the same way every month. Rename it and it's wrong a new way, on a day I don't pick."
+
+Doug had been working something out. "Which one did the start handler think it had on Tuesday?"
+
+"A hundred and ninety. Mine, as it stood at 07:39."
+
+That bothered Kevin enough to send him into the history, and for a few minutes Doug and I watched the back of his head. He found the commit where the column stopped meaning one thing. "Four years old. The message says 'fix capacity'. The author is me." He sat back. "I'd like a word with him."
+
+It was the first time I had liked him.
+
+"Write it down this time," Doug said. "Which word goes with which number. Before you build anything on top."
+
+"Would you read it?" I asked.
+
+He thought about it properly. "Nobody's shown me one before. Keep it short."
+
+"And the decisions," Kevin said. "Somewhere the next person finds them, which isn't a commit message. I was the next person."
+
+So the column kept its name, and I owed Doug a page. I wrote 200, 160 and 150 on a clean sheet, with Tuesday's 190 under them. By the end of the day I had one word to put beside four numbers.
+
+That evening was a warm one, the middle of September, and I sat at my kitchen table with the window open and the sheet in front of me. I took a pen out of the glass insulator on the sill and phoned my father, who climbed poles for the power co-op in Vernal for thirty years. The insulator came from him, blue-green, off an old pole, the day I moved out. He had been retired four years by then, and he still answered the kitchen phone as if it might be dispatch.
+
+"Walt."
+
+"It's me."
+
+"It's Thursday."
+
+I told him I had been given a team. Then I told him about Tuesday, and what the thing I'd been given is supposed to do, which took longer, and he let it. My mother, after thirty years of fourth graders, would have had questions by then, but she didn't come on the line.
+
+"How much capacity has that depot got," he said, and before I had my mouth open, "Nameplate, or what they'll let you pull?"
+
+I looked at the sheet. That was two of my three in one breath, from a man who has never read a line of code. The third was new to him. "Ten what," he said, when I told him we kept ten back.
+
+"Kilowatts."
+
+"Anything trip on Tuesday."
+
+"No."
+
+"Then the wire was fine with it. It's the paper that minded." I heard him put his cup down. "This fellow who built the old one works for you now. How's he taking it."
+
+I said fine. I had no idea how Kevin was taking it.
+
+:::
+
 ## 1.3 Models, language and the people who know the business
 
-Ask three people at Ohmline for the depot's "capacity". The electrician says 200 kW. The operations lead, holding Northgate Grid's notice, says 160 kW. The allocator's author says 150 kW, after the safety margin. The old system had one `Capacity` column filled three ways: the opening story's overload began as a vocabulary problem.
+One word with several meanings, such as "capacity", is a modeling defect. Eric Evans's [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003) answers with five ideas his [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015) groups under "Putting the Model to Work" (part I, pp. 1–8):
 
-Eric Evans's [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003) answers with five of the ideas that his [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015) groups under "Putting the Model to Work" (part I, pp. 1–8):
-
-- **Model-Driven Design.** The code *is* the model, and the two change together. If the code says "capacity" while the experts say "effective capacity", there are two models, and they will drift.
-- **Ubiquitous Language.** One language, built with the domain experts, used in conversation, documents, type names and test names. Changing the language changes the model. It is ubiquitous only *within* a bounded context, which is why Chapter 5 draws boundaries.
-- **Hands-on Modelers.** Those who shape the model touch the code, and those who write code take part in modeling; insight is lost in a handover. In this book, you are the hands-on modeler.
-- **Refactoring Toward Deeper Insight.** Models improve in jumps, when a conversation reveals that one word is really two concepts. Ohmline's jump comes in section 8.6, when "suspended" splits into *suspended by the EV* and *suspended by the charger*.
-- **Continuous Integration.** In Evans's sense (*DDD Reference*, p. 5) this is more than a build server. Everyone in a context merges often, with automated tests that flag fragmentation quickly, *and* keeps exercising the language together, so the model does not split into private dialects.
+- **Model-Driven Design.** The code *is* the model; they change together.
+- **Ubiquitous Language.** One language, built with domain experts, used in conversation, documents, type names and test names, but only *within* a bounded context (Chapter 5). Changing the language changes the model.
+- **Hands-on Modelers.** Modelers touch the code, and coders take part in modeling.
+- **Refactoring Toward Deeper Insight.** Models improve in jumps, when one word proves to be two concepts (section 8.6).
+- **Continuous Integration.** Everyone in a context merges often, automated tests flag fragmentation quickly, *and* everyone keeps exercising the language (*DDD Reference*, p. 5).
 
 ### Events are forever
 
-This book's architecture raises the price of deeper insight. In a CRUD system, renaming a column is a migration and the old name is gone. In an event-sourced system the history *is* the data: an event written last year as `ConnectorFaulted` keeps that name in the journal forever. Insight arrives as new event types plus translation of old ones as they are read, which Chapter 20 does for a real rename. Choose names that reach the journal with care.
+In an event-sourced system, which stores every change as an event, the history *is* the data: an event written as `ConnectorFaulted` keeps that name forever. Renaming means a new event type and translating old ones on reading (Chapter 20).
 
 ### The code: a glossary and decision records
 
-Tag `ch01-s03` adds `docs/glossary.md`, a `Term | Context | Meaning` table of 13 terms. Its opening paragraph sets the rule that keeps it alive:
+Tag `ch01-s03` adds `docs/glossary.md`, 13 terms under this rule:
 
 *File: docs/glossary.md @ ch01-s03*
 
@@ -144,9 +278,9 @@ Tag `ch01-s03` adds `docs/glossary.md`, a `Term | Context | Meaning` table of 13
 > conversations, in documents, in type and member names, and in test names. When a conversation
 > produces a better word, change the glossary first and the code in the same commit.
 
-Two of its rows settle the capacity argument: *Effective capacity* is "Grid connection limit minus active curtailment minus safety margin", owned by Site Energy, and *Grid connection limit* is "The maximum power the site may draw from the grid". Section 4.5 expands the glossary per context once there are types to name.
+The glossary settles "capacity": *Effective capacity* (Site Energy) is "Grid connection limit minus active curtailment minus safety margin".
 
-The commit also starts a habit: an Architecture Decision Record (ADR) for every decision that is expensive to reverse. `docs/adr/template.md` follows the format of context, decision and consequences from Michael Nygard's ["Documenting Architecture Decisions"](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions) (2011), and ADR 0000 adopts it:
+Every decision expensive to reverse gets an Architecture Decision Record (ADR): context, decision and consequences, after Michael Nygard's ["Documenting Architecture Decisions"](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions) (2011). ADR 0000 adopts it:
 
 *File: docs/adr/0000-record-architecture-decisions.md @ ch01-s03*
 
@@ -156,8 +290,6 @@ The commit also starts a habit: an Architecture Decision Record (ADR) for every 
 > - A record is written in the same commit as the change it explains.
 > - Once accepted, a record is not edited, apart from its status line and links. A changed decision
 >   gets a new record, and the old record's status becomes "Superseded by NNNN".
-
-The last rule is deliberate. ADRs are append-only, like the events the sample will persist: the past stays readable as it was, and a change of mind is a new record that points back at the old one. The commit also rewords one line of the primer, which at `ch01-s02` pointed to a glossary that did not exist yet.
 
 > **Try it**
 >
@@ -169,28 +301,80 @@ The last rule is deliberate. ADRs are append-only, like the events the sample wi
 >
 > The first diff ends with `4 files changed, 78 insertions(+), 1 deletion(-)`. The second shows the one reworded sentence, which now says the glossary "defines the most important of them and grows with the book".
 
+::: story
+
+## The story: A transaction around both
+
+By nine on Friday Kevin had Tuesday as a test: a notice and a card in the same second, six cars sharing 190 kW. He turned his screen so Linda and I could watch it fail. He seemed pleased with it, the way you are pleased to finally catch the mouse.
+
+"Two fixes," he said. "One database transaction around both handlers, so the second waits for the first. Or a version column on the allocations, so whichever saves second gets stopped."
+
+I had been waiting since Wednesday for somebody with authority to tell him this was the wrong kind of fix. I looked at Linda.
+
+"That works," Linda said. "While both handlers save to one database, either works. I'd ship the smaller one today."
+
+"That's all?" I said.
+
+"It's a good patch."
+
+So Kevin took the version column, and by noon it was live at every site. He wrote to Janet that the sequence that occurred on Tuesday could not recur. I noticed the noun. He hadn't written that Tuesday couldn't.
+
+Linda waited until the note had gone. "Try another one. A card and the app, on one connector, in the same second. Each reads the connector as free."
+
+"Version column on the connector. Same fix."
+
+"What else does a start need before the car gets any power?"
+
+He counted on his fingers. "A good token. Power at the site. A hold on the card, at TallyPay."
+
+"Is TallyPay inside your transaction?"
+
+"TallyPay is an HTTP API at another company. It doesn't join things. It answers requests."
+
+Here, I thought, was my opening. I started a list of ways to make several systems commit together, and I had two of them down when I looked up and saw that Kevin was already somewhere past me, and not enjoying it.
+
+"Say it would join," he said. "Split up the way you wanted on Wednesday: connector, token, site power, TallyPay. Four things, and every one has to say yes before a car starts." He turned over a printout and multiplied by hand. "Each of them up 99.9 percent of the time. All four at once, about 99.6. We'd have built that on purpose. The patch is still right for today."
+
+"For as long as it's one database," Linda said.
+
+I crossed out my two ways. What was left in my notes was a question, so I read it out. "If it isn't a lock, and it isn't a transaction round everything, what else gives a rule one owner?"
+
+Linda took a long time over that. "A telephone switch ran one small process for each call. No process ever shared a call's state with another."
+
+"One per call," Kevin said. "So when two things wanted the same call..."
+
+"That's where I stop. I know switches. I don't know chargers. Whatever plays the part of a call here has to come from the people who do."
+
+"That isn't an answer."
+
+"No. It's somewhere I've seen one."
+
+I wrote "one small process per call, shares nothing" on a page and tore it out to take to lunch. Kevin had turned back to his screen, where the patch was doing exactly what he had told Janet it would. I have never seen anyone ship a fix and look so little cheered by it.
+
+:::
+
 ## 1.4 Consistency without distributed transactions
 
-Two drivers reach connector `OHM-SLC-0042/1` at the same moment: one taps a card, the other presses "start" in the driver app. Both requests read the connector as *Available*, and both write *Occupied* with their own session. The rule "a connector hosts at most one session" is broken, and nothing crashed. Inside one database, a row lock or a version column would stop the second writer. But starting a session also needs the token, the site's power budget and a hold from TallyPay, and those live in other stores, one of them at another company.
+Two requests to start a session reach one connector together. Both read it as *Available* and write *Occupied*, and "a connector hosts at most one session" breaks silently. In one database, a row lock or version column prevents this. But the token, power budget and TallyPay hold live elsewhere.
 
 ### Why two-phase commit does not save you
 
-The textbook answer is two-phase commit (2PC). A coordinator asks each participant to *prepare* (write durably, lock, vote), and if all vote yes, to *commit*. A participant that voted yes holds its locks until it hears the outcome; if the coordinator fails then, it is *in doubt* and blocks everyone who needs those rows. Availability multiplies: four participants each up 99.9% of the time give about 99.6%. Locks are held across network round trips. And TallyPay's HTTP API will never take part in your two-phase commit.
+In two-phase commit (2PC), a coordinator asks each participant to *prepare* (write durably, lock, vote) and, if all vote yes, to *commit*. A yes-voter holds its locks across network round trips until it hears the outcome; if the coordinator fails first, that participant is *in doubt*, blocking everyone needing those rows. Availability multiplies: four participants at 99.9% give about 99.6%. TallyPay's HTTP API will never take part.
 
 ### Helland's entities and activities
 
-Pat Helland built transaction systems for years before writing ["Life Beyond Distributed Transactions: An Apostate's Opinion"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007, revised in [*ACM Queue* in 2016](https://doi.org/10.1145/3012426.3025012)). He argues that systems which must keep growing end up with one shape:
+In ["Life Beyond Distributed Transactions: An Apostate's Opinion"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007, revised in [*ACM Queue* in 2016](https://doi.org/10.1145/3012426.3025012)), Pat Helland argues that ever-growing systems share one shape:
 
-- Data is divided into **entities**, each with a unique key and updated atomically on its own. No transaction spans two entities, which may live on different machines tomorrow.
-- Work across entities is an **activity**: each entity remembers what it knows about its partners, and they agree through messages.
-- Messages may be resent, so receivers must be **idempotent**: handling a message twice has the effect of handling it once.
-- Uncertainty is handled by the business, with tentative operations that are later confirmed or cancelled. A payment hold is one.
+- Data is divided into **entities**, each uniquely keyed and updated atomically. No transaction spans two entities.
+- Work across entities is an **activity**: each entity tracks its partners and agrees by message.
+- Messages may be resent, so receivers must be **idempotent**: handling twice has the effect of handling once.
+- The business handles uncertainty with tentative operations (payment holds), later confirmed or cancelled.
 
-Martin Thompson's [*single-writer principle*](https://mechanical-sympathy.blogspot.com/2011/09/single-writer-principle.html) (2011) makes the same point on one machine: data that only one thread writes needs no locks.
+Within one machine, Martin Thompson's [*single-writer principle*](https://mechanical-sympathy.blogspot.com/2011/09/single-writer-principle.html) (2011) says data only one thread writes needs no locks.
 
 ### The code: ADR 0001
 
-Tag `ch01-s04` records this as Ohmline's first decision. Helland's entity becomes an *aggregate* in DDD terms, a consistency boundary whose invariants are checked together (Chapter 7):
+Tag `ch01-s04` applies this to DDD's *aggregate* (Helland's entity), a consistency boundary whose invariants are checked together (Chapter 7):
 
 *File: docs/adr/0001-single-writer-per-aggregate.md @ ch01-s04*
 
@@ -205,7 +389,7 @@ Tag `ch01-s04` records this as Ohmline's first decision. Helland's entity become
 >   activity (a process manager in DDD terms), and is eventually consistent. Every such message
 >   may be delivered more than once, so its receiver must handle it idempotently.
 
-A fourth bullet handles uniqueness across many entities by making the unique value an aggregate's identity; section 12.7 builds the id token that way. With one writer for charge point `OHM-SLC-0042`, the race above has nowhere to happen:
+A fourth bullet handles uniqueness by making the unique value an aggregate's identity (section 12.7). One writer for `OHM-SLC-0042` removes the race above without locks, version checks or retries:
 
 ```mermaid
 sequenceDiagram
@@ -219,9 +403,7 @@ sequenceDiagram
     CP-->>App: Rejected, connector 1 is not Available
 ```
 
-The card's command wins only because it arrived first. When the writer reaches the app's command, its state already says *Occupied*, so the rule holds without a lock, a version check or a retry.
-
-The ADR is clear about the costs. Aggregate boundaries become the central design decision, because only a rule whose data sits in one aggregate is checked immediately; rules across aggregates hold *eventually*. One writer is a throughput ceiling (section 15.8). Questions across many aggregates need read models (Chapter 13). And a network partition could create two writers, which is why the split-brain resolver (section 12.1) and journal sequence numbers (section 10.9) exist.
+The costs: aggregate boundaries become the central design decision, as rules across them hold only *eventually*. One writer caps throughput (section 15.8). Cross-aggregate queries need read models (Chapter 13). A network partition could create two writers, hence the split-brain resolver (section 12.1) and sequence numbers in the journal, the store of events (section 10.9).
 
 > **Try it**
 >
@@ -232,19 +414,69 @@ The ADR is clear about the costs. Aggregate boundaries become the central design
 >
 > The diff reports `1 file changed, 74 insertions(+)`.
 
+::: story
+
+## The story: Something smaller
+
+I spent lunch reading, and came back to the Sessions room with a word older than I am: actors. Kevin and Linda were where I had left them. I drew the depot on the whiteboard as one.
+
+"A box with a queue in front of it. It takes messages one at a time, so the notice and the card can't both go first." I wrote `UpdateStatus` on the arrow going in and stood back, fairly pleased.
+
+"Which rule does it own?" Kevin asked. He had learned that question on Wednesday and it was his now. "Somebody sends your depot a status. Who worked out what the status ought to be?"
+
+"Whoever sent it."
+
+"Then that's who has the rule. Your box takes dictation."
+
+So I put the rule inside. Next to the first box I drew a charge point that takes a start, reads the clock, checks the connector, calls TallyPay for the hold, saves the session and replies.
+
+Kevin followed the steps with one finger. "How do I test it? It calls TallyPay. The hold is USD 40.00, I run my tests a couple of hundred times a day, and I'd like to keep my card. And when it runs twice? Things do. Is that a second hold?"
+
+I went down the steps again myself and could not put my finger on the one that was the rule.
+
+About three Janet came down, and she didn't sit. "Two things. Northgate has read Kevin's note. Their reviewer is a woman called Irene. Irene accepts that Tuesday's sequence is closed. She asks what other sequences could take the depot over its limit, and who at Ohmline answers for it."
+
+"I can't list them," Kevin said. "If I could, I'd have closed them this morning. And nobody answers for it."
+
+"She is not reassured, and I wouldn't be. The second thing is a date. Northgate reviews the depot's agreement on the first Thursday of December. That is twelve weeks, counting this one. One more draw over the limit before then and the agreement ends, which means a bigger connection or chargers switched off, and the bus operator's contract goes with them. Linda is with us for the same twelve weeks. At the review they want something that owns that sentence. Can you have it?"
+
+"Yes," I said.
+
+Janet looked at my two boxes. "Is that it?"
+
+"Those are two things it isn't," Kevin said. "We found both since lunch."
+
+She let that pass. At the door she turned. "Emily. A page, before you go home. What this company is for, in words I could say to a customer."
+
+"Yes."
+
+When she had gone, Linda wrote in the top left corner of the board: the site never draws more than it is allowed. Under it she wrote "Owner:" and left a line.
+
+Kevin drew a box round the sentence and the blank, and printed DO NOT ERASE along the top. "The cleaners do the boards on Fridays." He capped the pen and turned to me. "You've said yes twice since three o'clock, and neither took you a second."
+
+He was right, and I had nothing to say that wasn't a third one.
+
+"So show me on something smaller than the whole system," he said. "One thing I can read all of, and run, and break."
+
+I didn't know what the small thing was. I started with where it would live, because that I could do: an empty solution and one scratch project. By half past four it built on my laptop. Kevin pulled it, and his build failed. We both typed `dotnet --version`, and the two machines gave different answers.
+
+"It builds on mine," I said, and heard how that sounded.
+
+"I believe you." Kevin looked at the empty line in the box. "So far it has one owner, and it's your laptop."
+
+:::
+
 ## 1.5 Actors as the runtime for consistency boundaries
 
-ADR 0001 asks for one writer per aggregate, processing commands one at a time, wherever in a cluster it runs. Chapter 2 builds that from a queue and a loop, but the idea already has a name and a mature .NET runtime.
-
-In 1973 Carl Hewitt, Peter Bishop and Richard Steiger [proposed the *actor*](https://www.ijcai.org/Proceedings/73/Papers/027B.pdf) as the one primitive of computation. Later work by Gul Agha, starting with his book [*Actors*](https://doi.org/10.7551/mitpress/1086.001.0001) (1986), made the model precise; in ["A Foundation for Actor Computation"](https://doi.org/10.1017/S095679689700261X) (Agha, Mason, Smith and Talcott, 1997) it comes down to three primitives an actor may use in response to a message: **send** messages to actors whose addresses it knows, **create** new actors, and **become**, choosing the behaviour for its next message. An actor shares no memory; only messages reach it.
+In 1973 Carl Hewitt, Peter Bishop and Richard Steiger [proposed the *actor*](https://www.ijcai.org/Proceedings/73/Papers/027B.pdf); Gul Agha's [*Actors*](https://doi.org/10.7551/mitpress/1086.001.0001) (1986) made the model precise. An actor shares no memory and answers messages with three primitives (["A Foundation for Actor Computation"](https://doi.org/10.1017/S095679689700261X), Agha, Mason, Smith and Talcott, 1997): **send** messages to actors whose addresses it knows, **create** new actors, and **become**, choosing its behaviour for the next message.
 
 ### The mailbox is the lock
 
-Messages wait in the actor's *mailbox*, and the actor handles them one at a time. No other code holds a reference to its state, so the single-writer principle comes with the runtime. Make each charge point an actor, and the card tap and the app request of section 1.4 become two messages in the mailbox for `OHM-SLC-0042`; whichever is handled second sees *Occupied*. *Become* covers lifecycles: a charger that has not booted refuses remote starts, which section 2.6 builds with Akka.NET's `Become` and `Stash`. From Chapter 7 on, the book keeps lifecycles in the state itself instead, where tests can reach them without an actor.
+An actor handles its *mailbox* one message at a time, and no other code can reference its state, so it is the single writer. *Become* covers lifecycles: an unbooted charger refuses remote starts (section 2.6). From Chapter 7 lifecycles live in the state, testable without an actor.
 
 ### Location transparency
 
-You talk to an Akka.NET actor through an `IActorRef`, and a message is sent the same way whether the actor is local or remote. With cluster sharding (Chapter 12) you do not even hold a reference: you address the entity `OHM-SLC-0042`, and the shard region finds its node, starts it if needed and delivers the message. That is how one writer per identity spans a cluster.
+You send to an Akka.NET `IActorRef` the same way for local and remote actors. With cluster sharding (Chapter 12) you address the entity `OHM-SLC-0042`, and the shard region finds or starts it: one writer per identity across a cluster.
 
 ### A first map from DDD to Akka.NET
 
@@ -257,21 +489,26 @@ These properties line up with DDD's building blocks:
 | Process manager (Helland's activity) | Persistent actor with timers | Section 15.3 |
 | Anticorruption layer (ACL) | Translating actor around a pure translator | Sections 16.7, 16.8 |
 
-The repository row has no `Load` and no `Save`: loading is recovery from the journal when the entity starts, and saving is persisting events. Vaughn Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (2015) explores many of these correspondences on the JVM, in Scala and Akka, including process managers for domain-driven designs and event-sourced persistent actors.
+A repository, DDD's way to load and save aggregates, here loads by recovery from the journal and saves by persisting events. Vaughn Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (2015) explores many such mappings in Scala and Akka.
 
 ### What actors do not give you: a model
 
-An actor is state with a queue in front of it. Nothing stops a `ChargePointActor` from keeping a mutable `Status` string, accepting `UpdateStatus` and leaving the rules to its callers: CRUD with a mailbox, the *anemic actor*. Nothing stops it from mixing rules with persistence and calls to TallyPay in one handler (*logic in Receive*), from becoming one actor per connector for a rule that one record could check (*one actor per database row*), or from waiting on another aggregate's reply mid-decision while its own mailbox stalls (*Ask chains*). Appendix C gives each of these anti-patterns a page. Actors give a consistency boundary a runtime; where the boundaries go and what the rules are is modeling work, and section 2.10 hands over to it.
+Boundaries and rules remain modeling work (section 2.10). Actors do not stop four anti-patterns (Appendix C):
 
-The practical takeaway: when someone proposes "make it an actor", ask which invariant that actor will own.
+- *Anemic actor*: a mutable `Status` string and `UpdateStatus` message, rules left to callers.
+- *Logic in Receive*: rules mixed with persistence and payment calls in one handler.
+- *One actor per database row*: an actor per connector for a rule one record could check.
+- *Ask chains*: awaiting another aggregate's reply mid-decision while its own mailbox stalls.
+
+Before making an actor, ask which invariant it owns.
 
 ## 1.6 Functional core, actor shell
 
-Picture a first "start session" handler in a charge point actor: it reads the clock to check a reservation, checks the connector, calls TallyPay for a hold, persists `SessionStarted`, mutates three fields and replies. Testing any rule now needs an actor system, a journal, a fake payment provider and a timeout. Worse, on replay after a restart, applying `SessionStarted` must not call TallyPay again or judge yesterday's reservation by today's clock, which is hard to guarantee when rules and effects are interleaved.
+If rules mix with effects such as payment calls, tests need the effects or fakes, and replaying stored events after a restart could call TallyPay again or judge yesterday's reservation by today's clock.
 
-Gary Bernhardt's ["Functional Core, Imperative Shell"](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell) screencast (2012) separates the two. The *core* makes every decision as a pure function over values: same inputs, same outputs, no I/O. The *shell* gathers inputs, calls the core and carries out what it decided. The core has many paths and no dependencies, so it gets most of the unit tests; the shell has few paths, so a handful of integration tests covers it.
+Gary Bernhardt's ["Functional Core, Imperative Shell"](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell) screencast (2012) separates them. The *core* makes every decision as a pure function: same inputs, same outputs, no I/O. The *shell* gathers inputs, calls the core and executes its decisions. Most unit tests cover the core; the shell needs a few integration tests.
 
-Jérémie Chassaing's ["Functional Event Sourcing Decider"](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider) (2021) gives the core a fixed shape for an event-sourced aggregate: an initial state and two core functions, recorded in ADR 0002 like this (Chassaing's Decider also has an `isTerminal` predicate, which this book leaves out):
+Jérémie Chassaing's ["Functional Event Sourcing Decider"](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider) (2021) gives an event-sourced core an initial state and two functions (this book omits his `isTerminal`):
 
 *File: docs/adr/0002-functional-core-actor-shell.md @ ch01-s06*
 
@@ -280,11 +517,11 @@ Decide : State × Command → Events | Error
 Evolve : State × Event   → State
 ```
 
-**Decide** holds the rules. Given the state of charge point `OHM-SLC-0042` and "start a session on connector 1 for token A", it returns the events that record what happened or an error explaining why not, and changes nothing. **Evolve** returns the next state for one event. It never validates and never fails, because an event is a fact: refusing to believe `SessionStarted` would make the history unreadable. Recovery is a *fold* of `Evolve` over the stored events, and a test is the same fold followed by one `Decide`, so the rule you test is the rule that runs during replay.
+**Decide** holds the rules: it changes nothing and returns events recording what happened, or an error. **Evolve** returns the next state for one event. It never validates or fails: an event is a fact, and refusing it would make the stored history unreadable. Recovery is a *fold* of `Evolve` over stored events; a test is that fold, then one `Decide`.
 
 ### The code: ADR 0002 and a vision
 
-Tag `ch01-s06` adds ADR 0002. It puts the core in `Ohmline.SharedKernel` and the `*.Domain` projects, which reference the .NET base library only, and lists the shell's work per command:
+ADR 0002 (tag `ch01-s06`) puts the core in `Ohmline.SharedKernel` and the `*.Domain` projects, which reference only the .NET base library. Per command, the shell must:
 
 *File: docs/adr/0002-functional-core-actor-shell.md @ ch01-s06*
 
@@ -293,7 +530,7 @@ Tag `ch01-s06` adds ADR 0002. It puts the core in `Ohmline.SharedKernel` and the
 > 3. persist the events it returns, or reply with the error;
 > 4. apply each persisted event with `Evolve`, then reply and send any messages that follow.
 
-The current time is an *input* to `Decide`; the core never reads a clock, and new ids arrive as data too. The diagram shows both paths through the shell, live commands and recovery, sharing one `Evolve`:
+The core reads no clock: time and new ids are *inputs* to `Decide`. Live commands and recovery share `Evolve`:
 
 ```mermaid
 flowchart LR
@@ -318,7 +555,7 @@ flowchart LR
     journal -->|"recovery: fold"| evolve
 ```
 
-Only values cross the boundary of the core. ADR 0002 sums up what lives where in a short table:
+Only values cross the core's boundary. ADR 0002 sums up what lives where:
 
 *File: docs/adr/0002-functional-core-actor-shell.md @ ch01-s06*
 
@@ -329,11 +566,11 @@ Only values cross the boundary of the core. ADR 0002 sums up what lives where in
 > | Prices, allocations, deadlines as values | Reading the clock, running timers |
 > | What should happen next, as data | Sending messages, calling other contexts |
 
-The same commit drafts `docs/vision.md`, a *Domain Vision Statement* in Evans's sense (*Domain-Driven Design*, ch. 15 "Distillation"; [*DDD Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 42): a short statement of the core domain and its value. It opens with "Ohmline turns limited grid connections into reliable, fairly priced charging," names power allocation as the reason site owners choose Ohmline, and lists payments, hardware, maps and accounting as things to buy or keep simple. A functional core is an investment; the vision says where to make it. Section 5.8 revises it.
+The commit also drafts `docs/vision.md`, a *Domain Vision Statement* (*Domain-Driven Design*, ch. 15 "Distillation"; [*DDD Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 42): the core domain and its value, in brief. Ohmline's core is power allocation, the reason site owners choose it; the rest is bought or kept simple.
 
 ### Honest trade-offs
 
-There is more ceremony: separate command and event types, two functions instead of one handler. Immutable state allocates on every change, which is cheap at aggregate size but not free. Time-based behaviour is split: the core decides that a reservation expires at 08:10, and the shell schedules the timer (section 11.4). Effects the core asks for, such as placing a hold, are returned as data, one more hop in a debugger. And the rule erodes unless the build enforces it, which section 5.3 does. In return, most tests become millisecond functions over values (Chapter 9), and Akka.NET can be upgraded without touching the model (section 21.10).
+You write more types, and two functions instead of one handler. Immutable state allocates on every change, cheaply at aggregate size. Returning effects as data adds a hop when debugging. Time is split: the core decides when a reservation expires, the shell runs the timer (section 11.4). The split erodes unless the build enforces it (section 5.3). In return, most tests run in milliseconds (Chapter 9), and Akka.NET upgrades leave the model alone (section 21.10).
 
 > **Try it**
 >
@@ -346,11 +583,11 @@ There is more ceremony: separate command and event types, two functions instead 
 
 ## 1.7 Setting up the workbench
 
-Tag `ch01-s07` adds no code, only the files that make every build give the same answer on every machine.
+Tag `ch01-s07` makes builds repeatable.
 
 ### Install the SDK
 
-The sample was verified on SDK `11.0.100`, the [first release of .NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (2026-11-10). On Linux or macOS, Microsoft's install script adds that exact version beside your other SDKs; on Windows, use `dotnet-install.ps1` or the installer.
+The sample was verified on SDK `11.0.100`, the [first release of .NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (2026-11-10). On Windows, use `dotnet-install.ps1` or the installer; on Linux or macOS:
 
 ```bash
 curl -sSL https://dot.net/v1/dotnet-install.sh -o dotnet-install.sh
@@ -377,7 +614,7 @@ export PATH="$DOTNET_ROOT:$PATH"
 }
 ```
 
-`rollForward: latestFeature` accepts this SDK or a later 11.0 patch or feature band, never 12.0, and `allowPrerelease: false` keeps it from choosing a preview SDK you may have installed for something else. xUnit v3 4.x, used from Chapter 2, runs on Microsoft.Testing.Platform (MTP) v2 by default ([xUnit.net v3 4.0.0 release notes](https://xunit.net/releases/v3/4.0.0)), and MTP v2 [no longer runs through VSTest on .NET 10 and later SDKs](https://learn.microsoft.com/en-us/dotnet/core/testing/microsoft-testing-platform-migration-from-v1-to-v2#compatibility-with-vstest-based-dotnet-test). Without this section, `dotnet test` fails at build time with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later.](https://github.com/microsoft/testfx/blob/main/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets)" In MTP mode, `dotnet test` must be told what to run: `dotnet test --solution Ohmline.slnx`.
+`rollForward: latestFeature` accepts a later 11.0 patch or feature band, never 12.0. xUnit v3 4.x, the sample's test framework, defaults to Microsoft.Testing.Platform (MTP) v2 ([xUnit.net v3 4.0.0 release notes](https://xunit.net/releases/v3/4.0.0)), which [no longer runs through VSTest on .NET 10 and later SDKs](https://learn.microsoft.com/en-us/dotnet/core/testing/microsoft-testing-platform-migration-from-v1-to-v2#compatibility-with-vstest-based-dotnet-test). Without the `test` section, `dotnet test` fails with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later.](https://github.com/microsoft/testfx/blob/main/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets)" With it, run `dotnet test --solution Ohmline.slnx`.
 
 ### Settings for every project
 
@@ -404,9 +641,9 @@ MSBuild imports the nearest `Directory.Build.props` into every project below it:
 </Project>
 ```
 
-C# 15 is the default for `net11.0`, so unions need no preview flag. `TreatWarningsAsErrors` makes every warning a failure, which section 3.3 relies on. `Deterministic` and, on CI, `ContinuousIntegrationBuild` make builds reproducible.
+`net11.0` defaults to C# 15, so unions need no preview flag.
 
-With Central Package Management, every version lives in `Directory.Packages.props`, and no `PackageReference` carries a `Version`:
+With Central Package Management, `Directory.Packages.props` holds every version, and no `PackageReference` carries a `Version`:
 
 ```xml
 <!-- File: Directory.Packages.props @ ch01-s07 -->
@@ -424,26 +661,26 @@ With Central Package Management, every version lives in `Directory.Packages.prop
 </Project>
 ```
 
-All seven labelled item groups are empty. Each package arrives in the commit that first uses it, starting with `xunit.v3` and `Shouldly` in section 2.1, and the two Akka.NET properties the comment promises arrive with their packages, in sections 10.7 and 21.6. `NuGet.config` clears every other source and maps all packages to nuget.org, so a machine-wide feed cannot change what a tag restores. `Directory.Build.targets` stays empty until section 5.3 imports the domain purity check. `.editorconfig` sets LF, UTF-8 and a 100-character limit for C#, the width of this book's code blocks. `Ohmline.slnx`, the XML solution format, is an empty `<Solution>` element until section 2.1 adds projects.
+Packages arrive with their first use. `NuGet.config` allows only nuget.org, so machine-wide feeds cannot affect a tag.
 
 ### Containers and the Aspire CLI
 
-From Chapter 12, integration tests start Postgres in a container, so you need Docker or Podman. The sample was verified with rootless Podman on Linux, which needs its Docker-compatible socket:
+From Chapter 12, integration tests start Postgres in Docker or Podman; rootless Podman on Linux needs its Docker-compatible socket:
 
 ```bash
 systemctl --user enable --now podman.socket
 export DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock
 ```
 
-The Aspire CLI 17 runs the local multi-node cluster from section 12.10. Install it with the instructions at [aspire.dev](https://aspire.dev/get-started/install-cli/).
+The Aspire CLI 17, from [aspire.dev](https://aspire.dev/get-started/install-cli/), runs section 12.10's local multi-node cluster.
 
 ### Following along
 
-Each chapter starts from the last tag of the chapter before it. Each **Try it** box checks out its section's tag and diffs it against the previous tag that exists; from section 2.1 on, it also runs `dotnet test --solution Ohmline.slnx`.
+Each **Try it** box diffs against the previous tag and, from section 2.1, runs the tests.
 
 ### Checking every tag
 
-`tools/verify-tags.sh` checks out each tag in book order into a temporary git worktree (yours is never touched), cleans it with `git clean -ffdxq`, and verifies it:
+`tools/verify-tags.sh` verifies each tag in a temporary git worktree, never touching yours:
 
 ```bash
 # File: tools/verify-tags.sh @ ch01-s07
@@ -465,7 +702,7 @@ verify() {
 # ...
 ```
 
-A tag fails if the build fails, a test fails, or either leaves files behind in the source tree. A tag whose `Ohmline.slnx` has no `<Project` element is skipped, and that is every tag so far, because an empty solution cannot pass. At `ch01-s07` the build reports `error : Unable to find a project to restore!` (a restore warning that `-warnaserror` promotes), and `dotnet test --solution Ohmline.slnx` stops with `Unhandled exception: The solution configuration '|' is invalid.` Neither is a fault in your setup. From section 2.1 onward, every tag must pass both commands.
+Tags without projects (all so far) are skipped because they cannot pass: the build prints `error : Unable to find a project to restore!`, a restore warning that `-warnaserror` promotes to an error, and `dotnet test` stops with `Unhandled exception: The solution configuration '|' is invalid.` Neither is your setup's fault.
 
 > **Note:** the script's `mapfile` needs bash 4 or later; macOS ships bash 3.2, so install a newer bash first.
 
@@ -500,13 +737,3 @@ Domain; Ubiquitous Language; Model-Driven Design; Hands-on Modelers; Refactoring
 3. **Extend.** On your own branch from `ch01-s07`, add "Spend cap" and "Idle fee" to `docs/glossary.md` using the definitions in section 1.2. It worked if `git diff ch01-s07 -- docs/glossary.md` shows exactly two added rows in the existing format.
 4. **Extend.** Write a new ADR from `docs/adr/template.md` for a decision Ohmline has not made, such as "duplicate meter readings are ignored", with at least two costs under Consequences. Check it against the rules in ADR 0000.
 5. **Break it.** At `ch01-s07`, run `dotnet build Ohmline.slnx` with and without `-warnaserror`. Expect `Build succeeded.` with one warning, then `Build FAILED.` with one error, both reading `Unable to find a project to restore!`. Explain the difference.
-
-## Further reading
-
-- Frederick P. Brooks, Jr., [*No Silver Bullet: Essence and Accidents of Software Engineering*](https://doi.org/10.1109/MC.1987.1663532), *IEEE Computer* 20(4): 10–19 (1987); the 1986 version is free as [UNC technical report TR86-020](https://www.cs.unc.edu/techreports/86-020.pdf). The source of section 1.1's distinction.
-- Eric Evans, [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015). Free and short; part I, "Putting the Model to Work" (pp. 1–8), defines every pattern in section 1.3.
-- Pat Helland, [*Life Beyond Distributed Transactions: An Apostate's Opinion*](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007); updated in [*ACM Queue* 14(5), 2016](https://doi.org/10.1145/3012426.3025012). Entities, activities and idempotence: the theory behind ADR 0001.
-- Carl Hewitt, Peter Bishop and Richard Steiger, [*A Universal Modular ACTOR Formalism for Artificial Intelligence*](https://www.ijcai.org/Proceedings/73/Papers/027B.pdf) (IJCAI 1973). Where actors began.
-- Jérémie Chassaing, [*Functional Event Sourcing Decider*](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider) (2021). The Decide/Evolve shape of this book's core.
-- Gary Bernhardt, [*Functional Core, Imperative Shell*](https://www.destroyallsoftware.com/screencasts/catalog/functional-core-imperative-shell) (2012). The screencast that names the split.
-- Microsoft, [*Testing with `dotnet test`*](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test#mtp-mode-of-dotnet-test) (2026), section "MTP mode of `dotnet test`". Why `global.json` needs the `test` section.

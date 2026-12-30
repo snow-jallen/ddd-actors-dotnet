@@ -1,11 +1,5 @@
 # Chapter 4. Discovering the Domain: Storytelling and EventStorming
 
-On Monday at 09:00 the billing specialist opens the weekly operations call with a line from her list: "A transaction failed at the west garage on Friday night." The developer searches the logs for rolled-back database transactions and finds none. The charging operations lead finds a clean `StopTransaction` from connector `OHM-SLC-0107/2` at 19:15. For forty minutes, three competent people look in three places for a failure none of them can see.
-
-Nothing had failed. A car finished charging at 18:40 and stayed plugged in, the idle fee pushed the price to USD 45.79 against a USD 40.00 hold, TallyPay declined the larger capture, and Ohmline took the USD 40.00 and recorded a debt of USD 5.79. Each person used "transaction" correctly, and each meant something different: a payment, a database commit, a charging session in the charger's protocol.
-
-Part II starts here, before any aggregate exists, because code written now would freeze one of those meanings into types, and in an event-sourced system some names reach stored data and never change. This chapter goes from conversations with Ohmline's people to a vocabulary the compiler checks, leaving an artifact in `docs/` at every step.
-
 > **In this chapter you will:**
 >
 > - record a business scenario as a numbered domain story with a sequence diagram;
@@ -20,21 +14,89 @@ Part II starts here, before any aggregate exists, because code written now would
 > git checkout ch03-s09
 > ```
 
-## 4.1 Domain Storytelling with Ohmline's people
+::: story
 
-Chapter 1 walked one charge from plug-in to receipt using the primer, written on the developers' side of the table. The people who know where the business hurts are elsewhere: the operations lead, the duty officer who watches the depot, the billing specialist who chases debts. Ask them for "requirements" and you get a wish list. Ask them what happened last Tuesday, and they talk for an hour.
+## The story: Monday, 09:00
+
+Paula runs the Monday operations call from a numbered list. On the first Monday of October, item one was a single sentence.
+
+"A transaction failed at the west garage on Friday night."
+
+Linda had asked Paula whether she could listen, and Paula had said she could. So Linda had the chair by the door of the Sessions room, and the phone sat on speaker in the middle of my desk.
+
+Kevin went into the logs after a database transaction that had rolled back. He didn't find one. Doug, at his own desk in charging operations, went after the charger, and came back with a clean `StopTransaction` from connector `OHM-SLC-0107/2` at 19:15.
+
+"It's on my list," Paula said.
+
+That went on for forty minutes. Kevin widened his search to the whole weekend. Doug read us the charger's Friday evening, one message at a time. I pulled the logs from the app's API, which nobody had asked for, because it was something to pull. We were three people who are good at our jobs, each sure that something had failed, each proving in turn that it hadn't. Every few minutes Paula told us, without any heat, that it was on her list.
+
+At 09:40 I asked her what the list said, word for word. I asked because I had run out of places to look.
+
+She read it out. A car had finished charging at 18:40 and stayed plugged in. The idle fee had taken the price to USD 45.79, against a hold of USD 40.00. TallyPay declined the larger capture. Ohmline took the 40.00, and the driver owes USD 5.79.
+
+"So nothing failed," Kevin said.
+
+"A payment failed. That is a transaction."
+
+"Not in my database."
+
+"Not on my charger," Doug said.
+
+I wrote "transaction" at the top of a page and three meanings under it: a payment, a database commit, and a charger's word for one car's charge. When I looked up, Linda had her hands in her lap and was regarding the phone with real affection.
+
+On Wednesday we tried it her way, out at the depot. The canyons had started to turn, and from the street where I parked you could see a streak of yellow up one of them. I came ready. I had two pages headed "Requirements", numbered, which I had written at my kitchen table the night before and thought well of, and I put them on the desk in the depot office where Doug couldn't miss them.
+
+Linda turned them face down. She did it lightly, with two fingers. Doug watched her do it.
+
+"The last driver you watched," she said to him. "What did he do first?"
+
+He plugged in, Doug said. Connector `OHM-SLC-0042/1`.
+
+"And then?"
+
+That was the whole of it. And then, and then. She had a length of brown paper off her roll taped along the wall beside the kettle, and whatever he told her she drew as an arrow with a number on it. This was the man who had said in September that two rewrites had gone past without asking him anything. He stood with his back against the door frame and talked for twenty minutes, and she never had to ask him for anything twice. A hold of USD 40.00 on the driver's card. Then 50 kW asked of the site, and 38 given. At the fifteenth arrow, a receipt for USD 16.59.
+
+I minded about my two pages for the first five arrows or so. After that I was counting. Four of the fifteen left the box marked "Ohmline" and came straight back into it, and next to the box Linda wrote that Ohmline might not be one thing.
+
+Rachel told the second one, with the fleet manager in the chair beside her: 40 kW to give back, and buses on charge. Kevin was keeping the notes by then, and he wrote that Northgate Grid curtails the depot. Rachel read it over his arm.
+
+"They don't. They ask. We apply it. And the buses are served first."
+
+Kevin crossed out a verb. He wrote the old curtailment handler himself, and in all the time it had run nobody had told him who was doing the curtailing.
+
+Paula had driven out with Friday night on a printout, and she told it in the order it was printed. Then she put the printout down. "I chase debts. I don't chase errors. And a capture asked for twice must never take the money twice."
+
+Nobody had asked for one twice. Kevin wrote it down anyway.
+
+He looked along the three drawings. "Three people, one path each. Nobody from pricing. How do we know we've heard everything?"
+
+"You don't," Linda said. "Who else should have been here?"
+
+Her list, when she had finished it, came to eight people, for four hours, in the drivers' training room upstairs, which has one long wall. She got Janet on the depot's desk phone and put her on the speaker.
+
+"Half a day of eight people," Janet said. "What do I get?"
+
+"A list of what nobody has decided. In the order your people want it decided."
+
+Janet was quiet while she priced that. "You have the room. And a date?"
+
+"Not from this."
+
+:::
+
+## 4.1 Domain Storytelling with Ohmline's people
 
 ### The idea: stories in a pictographic language
 
-[*Domain Storytelling*](https://www.informit.com/store/domain-storytelling-a-collaborative-visual-and-agile-9780137458912), by Stefan Hofer and Henning Schwentner (Addison-Wesley, 2021), turns that hour into a model. A domain expert tells one concrete example and a moderator draws it live, in a small pictographic language: **story actors** (the people and systems that act), **work objects** (what they act on or pass along: an RFID card, a hold) and **activities** (arrows labelled with verbs). Numbered arrows turn the picture into sentences the moderator reads back, and the expert corrects them on the spot (Hofer and Schwentner, ch. 2, "The Pictographic Language"; the authors summarize it in their [quick-start guide](https://domainstorytelling.org/quick-start-guide)).
+In [*Domain Storytelling*](https://www.informit.com/store/domain-storytelling-a-collaborative-visual-and-agile-9780137458912) (Hofer and Schwentner, 2021), a domain expert tells one concrete example while a moderator draws **story actors** (people and systems that act), **work objects** (what they act on or pass along) and **activities** (arrows labelled with verbs). The numbered arrows are read back as sentences for the expert to correct (ch. 2; [quick-start guide](https://domainstorytelling.org/quick-start-guide)).
 
-Each story is scoped on three axes (Hofer and Schwentner, ch. 4, "Scope"): *granularity* (coarse or fine), *point in time* (as-is or to-be) and *domain purity* (pure, with only people and paper, or digitalized, with existing systems as story actors). Ohmline's stories are fine-grained, as-is and digitalized: the goal is to learn today's business, including the systems it depends on.
+A story's scope has three axes (ch. 4): *granularity* (coarse or fine), *point in time* (as-is or to-be) and *domain purity* (pure, with only people and paper, or digitalized, with existing systems). Ohmline's stories are fine-grained, as-is and digitalized.
 
 > **Note:** a story actor is a person or a system role that does something in a story. It is not an Akka.NET actor. Some story actors will later be served by Akka.NET actors and many will not; the story does not decide that.
 
 ### The code: three stories in `docs/domain-stories/`
 
-Tag `ch04-s01` adds three stories, each with a header table, numbered sentences, a Mermaid `sequenceDiagram`, its work objects and its lessons. In story 01, the RFID charge, `autonumber` keeps each arrow in step with its sentence:
+In the first of three stories at tag `ch04-s01`, each arrow matches a numbered sentence:
 
 *File: docs/domain-stories/01-rfid-charge.md @ ch04-s01*
 
@@ -62,9 +124,9 @@ sequenceDiagram
     Ohm->>Driver: sends receipt
 ```
 
-Look at arrows 5, 6, 9 and 13: Ohmline talking to itself. The file calls them "the first hint that 'Ohmline' is not one thing". Checking a token, locking a price, sharing the site's power and pricing a session are done by different people today, and a box that keeps drawing arrows to itself hides several models.
+In arrows 5, 6, 9 and 13 Ohmline talks to itself, a hint that the one box hides several models.
 
-Story 02, from the duty officer and the fleet manager, is a curtailment at `slc-depot`: Northgate Grid asks for 40 kW back and fleet sessions are served first. Its lessons are about words: Northgate Grid *requests* a curtailment and Ohmline *applies* it, and "rebalance" means recomputing allocations, not moving shards. Story 03 is this chapter's opening, told by the billing specialist:
+Story 02 is a curtailment in which fleet sessions are served first, and it fixes two words: Northgate Grid *requests* a curtailment and Ohmline *applies* it; "rebalance" means recomputing allocations, not moving shards. In story 03, TallyPay declines a capture:
 
 *File: docs/domain-stories/03-failed-capture.md @ ch04-s01*
 
@@ -76,11 +138,11 @@ Story 02, from the duty officer and the fleet manager, is a curtailment at `slc-
 > 8. **TallyPay** confirms the *capture*.
 > 9. **Ohmline** records a *debt* of USD 5.79 against the driver's account.
 
-Real numbers are why this works. While the car charged, the price stayed below the USD 40.00 spend cap; the idle fee alone pushed it over the hold. No abstract requirement would have exposed that, and the story records the outcome as a debt, not an error. Its variation, in which TallyPay does not answer, adds a rule developers should hear from a billing specialist rather than learn in production: "a capture that is asked for twice must never take the money twice."
+The outcome is a debt, not an error. For the case where TallyPay does not answer, the story adds: "a capture that is asked for twice must never take the money twice."
 
 ### Consequences
 
-Stories are cheap, and they capture the first words of the ubiquitous language in the experts' own mouths. They are also linear: each follows one path through one case, so no set of stories tells you that you have heard every event that matters, or who else should have been in the room.
+Each story follows one path, so stories cannot show that you have heard every event that matters, or who was missing.
 
 > **Try it**
 >
@@ -94,25 +156,95 @@ Stories are cheap, and they capture the first words of the ubiquitous language i
 > The diff ends with `3 files changed, 247 insertions(+)`. The section adds documents only, so the run still reports `total: 137` and `failed: 0`.
 
 
-## 4.2 Big Picture EventStorming
+::: story
 
-Three stories came from three people. The pricing analyst has not spoken, nobody has mentioned a charge point going offline, and the stories disagree about when a session "starts". You need the whole business on one surface, with everyone who knows a piece of it in front of it at once.
+## The story: The wall
+
+The drivers' training room is over the depot office. It has stacking chairs, one long blank wall, and a window that looks down on the yard. On Thursday morning Linda ran brown paper off her roll from one end of that wall to the other, and I came along behind her with the tape.
+
+There were eight of us. Everybody got a pad of orange stickies and a marker out of the bag I had carried up, and Linda asked for things that had happened at Ohmline, one to a sticky, with no talking. I had expected to hate it. But it is hard to stand next to Doug while he prints CAR PLUGGED IN and slaps it on a wall, and not want to get one of your own up before his next. In twenty-five minutes about 120 went up, and a fair number were mine. Kevin's had ids on them. Anything nobody could answer went up in magenta.
+
+Paula walked the wall with her list under her arm, and stopped at "Charging suspended".
+
+"Suspended by whom?"
+
+Nobody spoke. Kevin opened his mouth, looked at the sticky a moment longer, and closed it.
+
+"If we paused it, no idle fee is due."
+
+Not one of the eight of us could say who had. So it went up in magenta, in Paula's handwriting. By the end there were ten questions on the wall, and when we voted on them hers got the most. Six.
+
+Friday was a clear, bright morning, with the sun full on the yard. We went back along the wall from the left, and every sticky had to say what had caused it, which was slower and less fun. Kevin stopped at one of his own, a remote start. "I tell the charger to start, and nothing comes back. How long do I wait?"
+
+"Sixty seconds," Doug said. "After that it isn't going to."
+
+Kevin wrote the rule out himself. If the session has not started 60 seconds after the remote start, release the allocation, void the hold, unlock the token.
+
+At 10:12 Rachel's phone buzzed on the windowsill. She read it standing. "Northgate. Forty back, for an hour."
+
+"The handler will apply it," Kevin said. "It's two buses."
+
+"Three more due in by eleven." She was at the door already. "It applied it last time too."
+
+We listened to her go down the stairs. Kevin had his own laptop open on his knees before she reached the bottom. He had said the handler would apply it, and I think he believed that, and he went to look anyway.
+
+I propped my laptop on a chair under the wall, with the live board on it. Limit 160. Draw 76. There was nothing else on that screen for me to do, so I went to the window.
+
+I had a marker in my hand, and I know that because I held it for the next hour. From up there the yard made no sound through the glass. Rachel went along the row. At each charger she stopped and did something at its screen that I couldn't make out, and then she went on to the next. A bus turned in off the street. She showed its driver a flat palm, and the driver stood and waited with the cable. Behind me Linda kept the wall going. People answered her, and stickies went up. From time to time I crossed the room to the laptop, where the number had climbed again, and crossed back, and each time she was one charger further along.
+
+At 10:51 the board said 158. A minute later it said 150, and it held there until 11:12.
+
+"The fifth one plugged in while I was at the fourth charger," Rachel said when she came up. She took the chair she'd had before, and looked along the wall to find our place. Nobody said anything about the hour, to her or to me. I found the cap of the marker in my other hand and put it back on.
+
+Kevin had been in the log. "The handler ran at 10:12. The start handler ran for every bus after that."
+
+"And I set each charger myself. So that's three of us."
+
+Janet phoned before lunch, and I took it by the window. Had the software kept the depot under?
+
+"Some of it. Rachel did the rest. I can't tell you which part mattered."
+
+The line was quiet for long enough that I looked at the phone.
+
+"Eight weeks to the review," Janet said. "And today she was upstairs at your wall."
+
+She hung up. I stayed at the window a good while longer than the call.
+
+In the afternoon Linda asked what rule had been at work that morning. Nobody answered at once. Then Rachel took a yellow sticky and wrote on it without stopping to think: the site never draws more than it is allowed. I read it twice. It was the sentence in the box on our whiteboard, in a hand I had only seen on shift sheets.
+
+Kevin photographed the wall with the yellow sticky in the middle of it. "That sticky didn't bring one charger down this morning." By Monday the photograph was on his second screen.
+
+Linda gave the sticky a name, "Site power budget", one for each site. With the charge point, the session and the id token, that made four things with rules of their own.
+
+The fleet manager was in the room that afternoon. So I asked my question from the week before, in the company Rachel had told me to ask it in. A connector is held for a bus, and somebody else's card taps it.
+
+"Refused," Doug said. "A reservation admits its own token and nobody else's."
+
+"And when the bus is late?"
+
+"Nobody gets it until the reservation goes," Rachel said.
+
+"After how long?"
+
+Rachel looked at the fleet manager. The fleet manager looked at Rachel. From the far end of the wall Paula wanted to know whether anyone was billed for the wait.
+
+:::
+
+## 4.2 Big Picture EventStorming
 
 ### The idea: one wall, orange stickies, past tense
 
-Alberto Brandolini's EventStorming ([*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming), Leanpub) does this with a long roll of paper. A *Big Picture* session runs in phases. Brandolini's chapter 4, "Running a Big Picture Workshop", names them kick-off, chaotic exploration, enforcing the timeline, people and systems, problems and opportunities, and pick your problem. The steps below compress them for a small group and borrow one concept, pivotal events, from the ddd-crew [EventStorming Glossary & Cheat sheet](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet), which also lists the terms and sticky colours:
+Alberto Brandolini's EventStorming ([*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming), Leanpub) puts the whole business on one long roll of paper. These *Big Picture* steps condense his chapter 4 and add pivotal events from the ddd-crew [EventStorming Glossary & Cheat sheet](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet), which lists terms and colours:
 
-1. **Chaotic exploration.** Everyone writes *domain events* on orange stickies, in the past tense ("Hold placed"), without discussion. The past tense forces people to name facts, and experts agree on facts more readily than on procedures.
-2. **Enforcing the timeline.** The group merges duplicates and orders events left to right. Disagreements about order are arguments worth keeping.
-3. **Pivotal events.** The group marks "the few most significant events in the flow", which the glossary notes are often the ones the most people are interested in. Brandolini's chapter 4 has no separate phase for this; the glossary lists it among its Big Picture concepts.
-4. **People and external systems.** Small yellow stickies for people, large pink ones for systems Ohmline does not control.
-5. **Hotspots.** Every question, conflict or risk goes on a magenta sticky turned on its corner (Brandolini's "Problems and opportunities"), and the group then chooses which to tackle first (his "Pick your problem").
-
-Later levels add blue commands, lilac policies, green read models and large pale yellow aggregates (Brandolini, ch. 14, "Process Modeling Building Blocks", and ch. 17, "Running a Design-Level EventStorming").
+1. **Chaotic exploration.** Without discussion, everyone writes *domain events* on orange stickies, in the past tense ("Hold placed"), which forces facts.
+2. **Enforcing the timeline.** Merge duplicates, order events left to right and keep the disagreements.
+3. **Pivotal events.** Mark "the few most significant events in the flow".
+4. **People and external systems.** Small yellow stickies for people, large pink ones for systems outside Ohmline's control.
+5. **Hotspots.** Put questions, conflicts and risks on magenta stickies turned on their corners, and choose which to tackle first.
 
 ### The code: `docs/eventstorming/big-picture.md`
 
-Tag `ch04-s02` records a four-hour session with five domain experts, two developers and a facilitator; about 120 stickies went up in the first 25 minutes. The enforced timeline:
+Tag `ch04-s02` records a four-hour session of eight people:
 
 *File: docs/eventstorming/big-picture.md @ ch04-s02*
 
@@ -129,15 +261,13 @@ timeline
     Settling : Session priced : Payment captured (pivotal) : Debt recorded : Receipt sent
 ```
 
-The pivotal events cut the wall into phases, and the group named each phase. "Connector faulted" and "Charge point went offline" can happen in any phase, so they went on a strip below the wall; events that ignore the timeline usually belong to something that outlives one process.
+Pivotal events cut the wall into phases. Three become types: `SessionStarted`, `SessionEnded` and `PaymentCaptured`. "Curtailment requested" does not: it is Northgate Grid's fact. An event possible in any phase, such as "Connector faulted", sits below the wall and usually belongs to something that outlives one process.
 
-The four pivotal events are *Session started* (energy flows, the price is locked, money is held), *Curtailment requested*, *Session ended* (the connector is free, the session can be priced) and *Payment captured* (the money has moved). Three become types: `SessionStarted`, `SessionEnded`, `PaymentCaptured`. "Curtailment requested" does not. It is Northgate Grid's fact, and section 4.4 shows what Ohmline records instead.
-
-The hotspots are the most valuable output. The file lists ten, each with its votes and the place that answers it. The top four: H2, who suspended the charge, since no idle fee is due when Ohmline paused it (6 votes; section 8.6 answers it as a refactoring toward deeper insight); H3, idle fees pushing the price above the hold (5, the settle-session board); H1, three words for one thing (4, section 4.5); and H8, whether a retry can take the money twice (4, section 15.6). H9, a tariff change mid-session, got no votes: the pricing analyst settled it on the spot.
+The file lists ten hotspots. H2, which got the most votes, asks who suspended the charge, because no idle fee is due when Ohmline did (section 8.6).
 
 ### Consequences
 
-The stickies also clustered around five vocabularies with their own experts: connectors and sessions, capacity and curtailment, tariffs, tokens, and holds and debts. Chapter 5 turns them into bounded contexts. A common failure: developers write technical events ("Row inserted") or states ("Charging"). Neither is a fact an expert would recognize, and the facilitator should move them off the wall.
+The stickies cluster around five vocabularies, the bounded contexts of Chapter 5. Move technical events ("Row inserted") and states ("Charging") off the wall: an expert would recognize neither as a fact.
 
 > **Try it**
 >
@@ -152,17 +282,15 @@ The stickies also clustered around five vocabularies with their own experts: con
 
 ## 4.3 Process-Level EventStorming
 
-The Big Picture says *what* happens between "Car plugged in" and "Session started", not *why* each event happens, who asks for it, or what they must know first. Those answers decide which part of Ohmline does the work, so the next session zooms into starting a charge and settling a session.
-
 ### The idea: the grammar of a process
 
-A process-level board adds three colours and a grammar (Brandolini, ch. 14, "Process Modeling Building Blocks"). An event follows either a **command** (blue, imperative: "Place hold") or an **external system** (pink) that reports it. A command comes from a person or from a **policy** (lilac) reacting to an earlier event, written "whenever *X*, then *Y*" (the ddd-crew glossary's [policy entry](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet#:~:text=whenever%20X%20happens) reads "whenever X happens, we do Y"). A person who issues a command needs information first, a **read model** (green). Read left to right, the wall becomes a chain, and an event that nothing causes is a question for the room.
+A process-level board says *why* each event happens (Brandolini, ch. 14). An event follows a **command** (blue, imperative: "Place hold") or a report from an **external system** (pink). A command comes from a person, informed by a **read model** (green, the information needed to decide), or from a **policy** (lilac) reacting to an event: "whenever *X*, then *Y*" (ddd-crew's [policy entry](https://github.com/ddd-crew/eventstorming-glossary-cheat-sheet#:~:text=whenever%20X%20happens)). An event with no cause is an open question.
 
-Pink stickies change role at this level: they now receive commands, and they can refuse them. The charge point is told to start and TallyPay is asked for a hold. Ohmline controls neither, so every arrow into a pink sticky needs an answer to "and if it says no, or nothing?"
+Pink stickies now receive commands too, and can refuse them, so every arrow into one needs an answer to "and if it says no, or nothing?"
 
 ### The code: two process boards
 
-Tag `ch04-s03` adds `process-start-charging.md` and `process-settle-session.md`. The happy path for starting a charge:
+Tag `ch04-s03` adds two boards. The happy path for starting a charge:
 
 *File: docs/eventstorming/process-start-charging.md @ ch04-s03*
 
@@ -194,15 +322,15 @@ flowchart LR
     classDef person fill:#ffec99,stroke:#e67700,color:#000
 ```
 
-The driver does one thing: taps a card. Everything after "Token locked for session" is driven by policies, each sending a command to a different owner: TallyPay for the hold, the site for power, the charge point to start. The file's policy table adds the unhappy paths: P4 and P5 handle a refused token and a declined hold, and P6 says that if the session has not started 60 s after the remote start, Ohmline releases the allocation, voids the hold and unlocks the token. P6 is a *time-triggered policy*: its trigger is a clock, not an event. Each undo step is a business decision; voiding a hold is not the same as never placing one, because the driver's bank shows both.
+In the file's policy table, P4 and P5 handle a refused token and a declined hold. P6 is a *time-triggered policy*: if the session has not started 60 s after the remote start, Ohmline releases the allocation, voids the hold and unlocks the token. Each undo step is a business decision: the driver's bank shows even a voided hold.
 
-The order of P1 and P2 is a business decision too: Ohmline holds the money before it commits power, so a declined card never takes power from other cars at the site.
+The order of P1 and P2 is a business decision too: Ohmline holds the money before it commits power, so a declined card never takes power from other cars.
 
-The settle-session board fans out from "Session ended" into independent branches: release the power within seconds, and price, capture or record a debt. Policy P8 retries an unanswered capture after 1, 5 and 30 minutes with the same idempotency key (hotspot H8). Releasing power, pricing and unlocking the token need know nothing of each other, while the capture chain must count its attempts: "that memory is what makes the chain a process rather than a set of reactions".
+On the settle-session board, P8 retries an unanswered capture after 1, 5 and 30 minutes with the same idempotency key, an id by which TallyPay recognizes a repeat, so it cannot take the money twice (section 15.6). Releasing power, pricing and unlocking the token are independent; the capture chain must count its attempts.
 
 ### Consequences
 
-The boards already sort policies into two kinds of code. Independent reactions to one event become subscribers (sections 8.5 and 15.1); a chain with memory and deadlines becomes a process manager, the charging journey of section 15.2, with P6 as its energy-flow timeout (section 15.5). The read models carry one honest compromise, which the pricing analyst accepted: the tariff snapshot is copied from a *current site tariff* read model that may be seconds old.
+Independent reactions become subscribers (sections 8.5 and 15.1); a chain with memory and deadlines becomes a process manager (section 15.2). One accepted compromise: the tariff snapshot that locks a session's price is copied from a read model that may be seconds old.
 
 > **Try it**
 >
@@ -217,11 +345,9 @@ The boards already sort policies into two kinds of code. Independent reactions t
 
 ## 4.4 Design-Level EventStorming and the sticky-to-code map
 
-The process boards say that "Occupy connector" leads to "Connector occupied". They do not say who refuses it when another car is already plugged in, or when the connector is reserved for someone else. A rule like "a connector hosts at most one session" needs an owner, and the owner needs a memory.
-
 ### The idea: who decides, and what must it remember?
 
-At design level the room asks one question of every blue sticky, which the sample's file states like this:
+The sample states the design-level question (Brandolini, ch. 17):
 
 *File: docs/eventstorming/design-level.md @ ch04-s04*
 
@@ -230,7 +356,7 @@ At design level the room asks one question of every blue sticky, which the sampl
 > answer is a large yellow sticky placed between the command and its events: an aggregate. An
 > aggregate is the smallest thing that can keep one of Ohmline's rules true on its own.
 
-Grouping commands by the rule they need, and rules by the memory they need, produced four aggregates:
+Grouping commands by the rule they need, and rules by the memory they need, gives four aggregates:
 
 | Aggregate | Rule it keeps true | Keyed by | Shard type name |
 |---|---|---|---|
@@ -239,13 +365,18 @@ Grouping commands by the rule they need, and rules by the memory they need, prod
 | Site power budget | Allocations within effective capacity and connector limits | `slc-depot` | `site-power-budget` |
 | Id token | One account, at most one active session | Token UID | `id-token` |
 
-The file records why. A charge point lives for years and changes a few times a day; a session lives for an hour and records a meter value every minute, so nesting sessions would make every meter value wait behind connector changes. The site budget's rule spans every connector at a site, so it cannot be split (section 15.8 says how to measure how hot it gets). The id token stands alone because hotspot H7 is a rule about the token. Chapter 7 tests these boundaries with the ddd-crew [Aggregate Design Canvas](https://github.com/ddd-crew/aggregate-design-canvas).
+The file records why they are separate:
 
-Some blue stickies found no yellow one. "Price session" needs no memory beyond the snapshot and the readings, so it became a pure domain service (section 8.3). The payment commands go to Billing. And "Curtailment requested" stays on its pink sticky: a translator turns Northgate Grid's signal into the command `ApplyCurtailment`, and the site power budget records its own fact, `CurtailmentApplied` (section 16.8).
+- A charge point changes a few times a day for years; a session records a meter value every minute for an hour. If sessions were nested in charge points, meter values would wait behind connector changes.
+- The site budget's rule spans all of a site's connectors, so it cannot be split (section 15.8).
+
+Chapter 7 tests these boundaries with the ddd-crew [Aggregate Design Canvas](https://github.com/ddd-crew/aggregate-design-canvas).
+
+Some commands need no aggregate here. "Price session" needs only the snapshot and the readings, so it is a pure domain service (section 8.3). Payment commands go to Billing. A translator turns Northgate Grid's request into the command `ApplyCurtailment`; the site budget records its own fact, `CurtailmentApplied` (section 16.8).
 
 ### The code: the sticky-to-code map
 
-Tag `ch04-s04` adds `docs/eventstorming/design-level.md`: the charge point board, the eight command and event pairs that section 4.6 compiles, the other aggregates' commands and events, and the table that connects the wall to the rest of this book:
+Tag `ch04-s04` adds each aggregate's commands and events, and this map:
 
 | Sticky | Becomes | Lives in | Example | Sections |
 |---|---|---|---|---|
@@ -259,11 +390,9 @@ Tag `ch04-s04` adds `docs/eventstorming/design-level.md`: the charge point board
 | Small yellow: person | Client of an HTTP endpoint or the driver app | `*.Api`, mobile | a reservation endpoint | 12.5, 19 |
 | Magenta: hotspot | Open question in an ADR, or a test named after the rule | `docs/`, `tests/` | H2 | 8.6 |
 
-The map is close to one-to-one, which is why this book pairs EventStorming with a functional core in an actor shell.
-
 ### Consequences
 
-Two consequences shape the sample. First, **commands live in `Contracts` and events in `Domain`**: the Device Gateway and the HTTP edge send a charge point its commands, so they may reference them, while the events are the aggregate's own memory and other contexts get a published version (section 16.1). Second, **the names on the wall are permanent**: shard type names end up in every persistence id, and event names in stored manifests.
+**Commands live in `Contracts` and events in `Domain`**: other projects send commands, but events are the aggregate's own memory, and other contexts get a published version (section 16.1).
 
 > **Try it**
 >
@@ -278,13 +407,13 @@ Two consequences shape the sample. First, **commands live in `Contracts` and eve
 
 ## 4.5 Ubiquitous language: glossary, naming rules and durable vocabulary
 
-Hotspot H1 is this chapter's Monday call. Evans's [*Ubiquitous Language*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (section 1.3; Evans, *Domain-Driven Design Reference*, "Ubiquitous Language", pp. 3–4) asks for one language in conversation, documents and code. It does not ask that one word mean one thing across the whole company, and in Ohmline it cannot: the charger's protocol already owns "transaction", and so does every bank.[^reader-ch04]
+A [*Ubiquitous Language*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (section 1.3; Evans, *Domain-Driven Design Reference*, pp. 3–4) is one language in conversation, documents and code, not one meaning per word company-wide: the charger's protocol already owns "transaction", and so does every bank.[^reader-ch04]
 
 [^reader-ch04]: If you are reading this for a Snow College course: the first three students to submit the word *brushless* to the Hidden Messages assignment in Canvas earn 2 points of extra credit.
 
 ### The idea: one language per context
 
-A ubiquitous language is ubiquitous *within a bounded context*; the Reference's own wording is "Within a bounded context, use the same language in diagrams, writing, and especially speech." The fix for H1 is not to ban a word but to say which context owns each meaning, and where a word stops:
+The Reference says "Within a bounded context, use the same language in diagrams, writing, and especially speech." So each meaning has an owning context:
 
 | Word | Context | Meaning | Inside Ohmline |
 |---|---|---|---|
@@ -292,13 +421,13 @@ A ubiquitous language is ubiquitous *within a bounded context*; the Reference's 
 | Charging session | Charging | One charge on one connector, start to end | `ChargingSession` |
 | Payment | Billing | A money movement at TallyPay: hold, capture or void | Never "transaction" |
 
-The protocol's words stop at the gateway: `StartTransaction` becomes `StartSession` and `Authorize` becomes `LockForSession`. The same treatment settles "hold" (money, in Billing) versus "reservation" (a connector, in Charging), and "rebalance" (allocations) versus shard rebalancing.
+The protocol's words stop at the gateway: `StartTransaction` becomes `StartSession` and `Authorize` becomes `LockForSession`. A "hold" is money, in Billing; a "reservation" is a connector, in Charging.
 
 ### The code: a glossary per context and naming rules
 
-Tag `ch04-s05` rewrites `docs/glossary.md` into sections: words used in every context, one section per context, the Device Gateway's protocol words, and a table of words with several meanings. Its *In code* column names the type that carries each term, and a name there is reserved "from the moment it appears here, even before the section that adds the type". That is how the id token's events (`TokenRegistered`, `TokenBlocked`, `TokenLockedForSession`, `TokenUnlocked`) are fixed now, although section 12.7 writes them.
+Tag `ch04-s05` splits `docs/glossary.md` by context; its *In code* column reserves type names before the types exist.
 
-The tag also adds `docs/naming-rules.md`. Commands are an imperative verb plus a glossary noun (`ReserveConnector`); domain events are the noun plus a past participle (`ConnectorReserved`); no name repeats its kind (`ReserveConnectorCommand`). Two of its rules carry most of the weight:
+In the new `docs/naming-rules.md`, commands are an imperative verb plus a glossary noun (`ReserveConnector`), domain events are the noun plus a past participle (`ConnectorReserved`), and no name repeats its kind (`ReserveConnectorCommand`). Two more rules:
 
 *File: docs/naming-rules.md @ ch04-s05*
 
@@ -309,13 +438,13 @@ The tag also adds `docs/naming-rules.md`. Commands are an imperative verb plus a
 >   was plugged in. `ConnectorStatusChanged { Status = 2 }` says only that a column moved, and
 >   every reader has to work out why.
 
-The banned names follow: `Update*`, `Set*`, `*Changed` for a whole state, `*Manager`, `*Helper`, `*Util` and a bare `Transaction`. The one exception is `SetChargingProfile`, a charger-protocol action that keeps its external name. A process manager is named after its process: `ChargingJourney`, never `ChargingProcessManager`.
+Banned names: `Update*`, `Set*` (except the charger protocol's `SetChargingProfile`), `*Changed` for a whole state, `*Manager`, `*Helper`, `*Util` and a bare `Transaction`. A process manager is named after its process: `ChargingJourney`.
 
 > **Anti-pattern: anemic actor and logic in Receive.** An aggregate whose protocol is `SetConnectorStatus(Status)` has no rules: its sender decides. An intention such as `OccupyConnector` puts the decision where the memory is. Its mirror image, rules in `Receive` handlers, is section 10.10's.
 
 ### Durable names
 
-Most names can be refactored: rename a C# type, run the tests, done. A few are written into stored data or a running cluster, and `naming-rules.md` lists them: shard type names, persistence ids (`charge-point-OHM-SLC-0042`), the number of shards, event manifests (`charging.connector-reserved.v1`), serializer ids, tags and projection ids. Its first rule explains why a C# rename stays safe:
+Durable names are written into stored data or a running cluster: shard type names (part of every persistence id), persistence ids, the number of shards, event manifests (`charging.connector-reserved.v1`), serializer ids, tags and projection ids. Two rules protect them:
 
 *File: docs/naming-rules.md @ ch04-s05*
 
@@ -330,7 +459,7 @@ Most names can be refactored: rename a C# type, run the tests, done. A few are w
 
 ### Consequences
 
-The glossary is now a contract with the code: a better word changes the glossary first and the code in the same commit, except for durable names, which stay and gain an alias. Section 20.7 does this when operations start saying "out of order" instead of "fault".
+A better word changes the glossary first and the code in the same commit; durable names stay and gain an alias (section 20.7).
 
 > **Try it**
 >
@@ -345,17 +474,15 @@ The glossary is now a contract with the code: a better word changes the glossary
 
 ## 4.6 From stickies to types: the vocabulary compiles
 
-A glossary in Markdown cannot fail a build. Scott Wlaschin's [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (2018) argues that types can be documentation a domain expert reads. Its preface promises code that does double duty, "first as readable documentation of the domain but also as a compilable framework", and chapter 5, "Domain Modeling with Types", sets out to make the code look as simple as the text-based design that chapter 2 shows to the domain expert. Types are also what the compiler checks. So before any behaviour exists, the charge point's vocabulary becomes code.
+Unlike a glossary, types can fail a build, and a domain expert can still read them (Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), 2018, ch. 5).
 
 ### The idea: closed hierarchies with empty leaves
 
-Commands and events cross actor boundaries, and events reach the journal. ADR 0003 (section 3.4) settled what such messages are: a `closed record` base with `sealed record` leaves. Only the base's own assembly can derive from it, so a switch over it in any other project knows every case without a discard arm.
-
-The leaves carry no data yet, on purpose. Data needs value objects (Chapter 6) and decisions about what each event records (section 7.2); names need neither.
+Commands and events cross actor boundaries, so ADR 0003 (section 3.4) makes them a `closed record` base with `sealed record` leaves. Only the base's assembly can add a case (CS9382), so a switch elsewhere needs no discard arm.
 
 ### The code: two projects and two files
 
-Tag `ch04-s06` creates Charging's first two projects under the `/src/Charging/` solution folder. The commands go in `Ohmline.Charging.Contracts`, which references only `Ohmline.SharedKernel`:
+Tag `ch04-s06` puts the commands in `Ohmline.Charging.Contracts`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Contracts/ChargePoints/ChargePointCommand.cs @ ch04-s06
@@ -382,7 +509,7 @@ public sealed record ExpireReservation : ChargePointCommand;
 public sealed record ClearConnectorFault : ChargePointCommand;
 ```
 
-`public closed record ChargePointCommand;` has neither a parameter list nor a body, which C# accepts; section 7.2 gives the base a `ChargePointId`. Each summary uses glossary words, and the eight leaves match the design-level table. The events go in `Ohmline.Charging.Domain`:
+Events go in `Ohmline.Charging.Domain`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/ChargePoints/ChargePointEvent.cs @ ch04-s06
@@ -405,7 +532,7 @@ public sealed record ConnectorFaulted : ChargePointEvent;
 public sealed record ConnectorFaultCleared : ChargePointEvent;
 ```
 
-The event leaves need no comments: a past-tense name is already the sentence an expert would say. The Domain project file states both dependency and purity:
+The Domain project file shows what the model may depend on:
 
 ```xml
 <!-- File: src/Charging/Ohmline.Charging.Domain/Ohmline.Charging.Domain.csproj @ ch04-s06 -->
@@ -424,13 +551,11 @@ The event leaves need no comments: a past-tense name is already the sentence an 
 </Project>
 ```
 
-`Domain` references `Contracts`, because a decider takes commands and returns events; `Contracts` references only the shared kernel, so senders never pull in Charging's model. Section 5.3 enforces both rules.
+`Domain` references `Contracts`, because a decider takes commands and returns events; `Contracts` references only the shared kernel, so senders never pull in Charging's model.
 
 ### Consequences
 
-This tag adds no tests: the types have no behaviour, and the compiler is the check. As section 3.4 showed with `Ch03.ClosedLib`, a closed base keeps other assemblies from adding a case (CS9382) and makes switches over it exhaustive across assemblies, so with CS8509 an error since section 3.3, a switch that misses a leaf breaks the build. Exercises 5 and 6 show both against the real types.
-
-The cost is that every new command or event is a reviewed change in one specific project, which is the intended friction.
+The compiler is the check: a switch that misses a leaf breaks the build (CS8509, an error since section 3.3). The cost: every new command or event is a reviewed change in one project.
 
 > **Try it**
 >
@@ -445,17 +570,87 @@ The cost is that every new command or event is a reviewed change in one specific
 > The diff shows `5 files changed, 87 insertions(+)`. The build output gains `Ohmline.Charging.Contracts -> .../Ohmline.Charging.Contracts.dll` and the same line for `Ohmline.Charging.Domain`, with 0 warnings and 0 errors. The run still reports `total: 137` and `failed: 0`.
 
 
+::: story
+
+## The story: Where the best people go
+
+On Wednesday Janet came down to the Sessions room with the wall's ten questions typed on one sheet, and stood at the end of my desk with it.
+
+"The two of you can't be everywhere. Where first?"
+
+It was a fair thing to ask two people who had just spent two days on a hyphen.
+
+The week after the wall had begun with names. On Monday's call Paula proposed that nobody say "transaction" in that meeting again, and Doug said that every charger we own sends `StartTransaction`, and that he could not ban the charger. That afternoon Kevin wanted `charge-point` or `chargepoint` settled before another id got typed. I liked it without the hyphen. I also said it hardly mattered: pick one, and we could rename it later.
+
+"`status2`," Kevin said.
+
+That was a column in the old database, and somebody was going to rename it later. So we went looking for the names that get written down with the data, and there were three: the prefix, the id it begins, `charge-point-OHM-SLC-0042`, and the name stored with each event, `charging.connector-reserved.v1`. A name like those is reviewed before its first commit and never edited afterward. The hyphen stayed in. It took me most of Monday and Tuesday to lose that argument.
+
+By Tuesday night the wall's words existed as code: eight commands and eight events, records with nothing in them, and the same 137 tests as the week before. Kevin printed both files, went down them with his pencil, found nothing wrong and signed the printout, which nobody had asked him to do. I took the events over to Doug, who read all eight names aloud.
+
+"It's a good list," he said. "It doesn't do anything."
+
+Janet was still waiting, and all I had to put beside her ten questions was the signed printout.
+
+"Everything on that list matters," I said. It was true, and I could hear as I said it that it was no use to her.
+
+"I can't staff 'everything'. Which one loses us the depot?"
+
+It was mine to answer, and I didn't know. Kevin wasn't going to guess in front of her. Linda got up and drew a square on the whiteboard. Along the bottom she wrote how hard the rules are. Up the side, whether doing it well is a reason anybody buys from Ohmline.
+
+She put card payments at the bottom right.
+
+"We buy those," Janet said. "TallyPay."
+
+"What don't you buy?"
+
+Janet took her time over it. "The thing we sell. A site owner has a connection sized for four chargers, and we run ten on it."
+
+Site power allocation went in the top right corner, with charging sessions a little below.
+
+"So the one piece I can't buy is the piece that failed at 07:40." Janet got out her phone and photographed the square. In two weeks of workshops it was the first thing she could put in front of the board, and she took it upstairs with her. It had cost Linda about a minute and one marker. The sheet of ten questions stayed on my desk.
+
+Kevin had been waiting for Janet to go. He unfolded a drawing of his own. In it every part of Ohmline was an actor with every event stored, Billing included. "Money wants a history. And it's one way to build, and one thing a new hire has to learn."
+
+It was a handsome drawing. It came from the man who in September had turned over a printout and multiplied by hand to show me what four separate parts would cost us. I didn't say so. I phoned Paula and asked what her accountants want to see.
+
+"Tables. A row each, with a date."
+
+"What if we gave them a list of everything that ever happened to a payment?"
+
+"They'd ask me to turn it into a table."
+
+Kevin had heard. He folded the drawing in half. In ADR 0004 Billing got scripts over tables and no actors, and Kevin asked for one sentence of his own in it: a part starts as the simplest thing its rules allow, and moves up by a new ADR.
+
+"Then when Billing does grow a rule," he said, "nobody has to pretend I was wrong in October."
+
+That left the order of the work, and the order was mine to set. Nobody else was asking for it. I went by the square: the budget first, since it was the piece that had failed and the piece Janet could not buy. Paula's question, the one with six votes, I put fourth. I wrote the list out myself, by hand, and I liked the look of it.
+
+On Friday I listed for Janet what two weeks of workshops had produced. It filled a page. She read to the bottom of it.
+
+"And code that decides anything?"
+
+"Not yet."
+
+"Seven weeks," Janet said.
+
+I had the order of the work with me, in my own hand. She didn't ask.
+
+:::
+
 ## 4.7 Subdomains: core, supporting, generic
 
-Ohmline cannot model everything with the care section 4.4 gave the charge point. A *subdomain* is a part of what the business does, with or without software, and classifying subdomains decides where the best people and the most careful modeling go.
+A *subdomain* is a part of what the business does, with or without software. Its type decides where the best people and most careful modeling go.
 
 ### The idea: three types and four questions
 
-Evans's [distillation](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) names the *Core Domain*, where the business wins or loses, and *Generic Subdomains*, problems everybody has and somebody has solved (*Domain-Driven Design Reference*, part V, "Distillation for Strategic Design", pp. 40–41). Vernon's [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (2013) adds *supporting* subdomains: specific to the business, necessary, but no differentiator (ch. 2, "Domains, Subdomains, and Bounded Contexts", p. 52). Vlad Khononov's [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (2021) turns the classification into questions: does it give a competitive advantage, is the logic complex, is it volatile, could you buy it? (ch. 1, "Analyzing Business Domains", section "Comparing Subdomains"). Two lenses help with borderline cases: the ddd-crew [Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas#strategic-classification)'s *business-model role* (revenue generator, engagement creator or compliance enforcer, with cost reduction as a fourth value in the canvas's [YAML template](https://github.com/ddd-crew/bounded-context-canvas/blob/master/tools/yaml-version/bounded-context-canvas.yaml)) and Simon Wardley's *evolution* stages (genesis, custom built, product, commodity; [*Wardley Maps*](https://learnwardleymapping.com/book/), ch. 2, "Finding a Path").
+Evans's [distillation](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (*Domain-Driven Design Reference*, pp. 40–41) names the *Core Domain*, where the business wins or loses, and *Generic Subdomains*, problems everybody has and somebody has solved. Vernon's [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (2013, p. 52) adds *supporting* subdomains: specific and necessary, but no differentiator. Khononov's [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (2021, ch. 1) asks four questions: is it a competitive advantage, is it complex, is it volatile, could you buy it?
+
+For borderline cases, use the ddd-crew [Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas#strategic-classification)'s *business-model role* (revenue generator, engagement creator, compliance enforcer or, in its [YAML template](https://github.com/ddd-crew/bounded-context-canvas/blob/master/tools/yaml-version/bounded-context-canvas.yaml), cost reduction) and Simon Wardley's *evolution* stages (genesis, custom built, product, commodity; [*Wardley Maps*](https://learnwardleymapping.com/book/), ch. 2).
 
 ### The code: `docs/subdomains.md`
 
-Tag `ch04-s07` classifies eleven subdomains by type, evolution stage, build or buy, business-model role and rationale: two core, four supporting, and five generic ones that are bought or integrated, such as card payments through TallyPay. Khononov's chart of complexity against differentiation (*Learning Domain-Driven Design*, ch. 1) summarizes it:
+Tag `ch04-s07` classifies eleven subdomains: two core, four supporting and five generic (bought or integrated). Khononov's chart of complexity against differentiation (ch. 1) summarizes it:
 
 *File: docs/subdomains.md @ ch04-s07*
 
@@ -479,13 +674,13 @@ quadrantChart
     Accounting: [0.75, 0.06]
 ```
 
-Site power allocation sits alone in the top right. At most sites power is scarcer than chargers, and the allocator decides many times a minute how effective capacity is shared: fleet before public, every connector within its limits, never over the line. That lets a site owner run ten chargers on a connection sized for four, and no product does it for Ohmline's mix of sites; Site Energy gets the sample's most careful model (sections 7.8 and 9.4).
+Site power allocation is core: it runs ten chargers on a connection sized for four, and no product does that for Ohmline's mix of sites.
 
-Tariffs is the instructive borderline. It scored "complex" and "volatile", two signs of core, and stays supporting because, in the file's words, "the volatility is in the *data*, not in the model": a new tariff is a new row, not a new rule. Section 8.2 builds tariffs as a Knowledge Level for that reason. On the chart Tariffs even sits just inside the generic quadrant: complex, not differentiating. The chart is a sketch, not a verdict; the heuristics table's last question keeps Tariffs in-house, because no product prices a session with Ohmline's snapshot rule.
+Tariffs is complex and volatile, two signs of core, but stays supporting because "the volatility is in the *data*, not in the model": a new tariff is a new row, not a new rule (section 8.2). The chart is a sketch: it puts Tariffs just inside generic, yet no product has Ohmline's snapshot rule.
 
 ### Consequences
 
-The classification does not decide which bounded contexts exist (Chapter 5) or how each is built (the next section). It is not permanent either: core subdomains drift toward supporting as the market catches up, so the file is reviewed whenever Ohmline's strategy changes.
+The classification does not decide the bounded contexts (Chapter 5). Core subdomains drift toward supporting as the market catches up, so review it when strategy changes.
 
 > **Try it**
 >
@@ -500,22 +695,20 @@ The classification does not decide which bounded contexts exist (Chapter 5) or h
 
 ## 4.8 Choosing a business-logic pattern per subdomain
 
-Every aggregate so far is headed for a pure decider, a sharded persistent actor, a journal, permanent manifests, snapshots and projections. Billing records holds, captures, debts and receipts; the charge point's machinery would make that bookkeeping harder to change, not safer.
-
 ### The idea: four patterns, chosen by the subdomain
 
-Khononov catalogs four ways to implement business logic (*Learning Domain-Driven Design*, ch. 5, "Implementing Simple Business Logic", ch. 6, "Tackling Complex Business Logic", and ch. 7, "Modeling the Dimension of Time"), the first three from Martin Fowler's [*Patterns of Enterprise Application Architecture*](https://martinfowler.com/books/eaa.html) (2002; Transaction Script and Domain Model in ch. 9, "Domain Logic Patterns", Active Record in ch. 10, "Data Source Architectural Patterns"):
+Khononov catalogs four ways to implement business logic (*Learning Domain-Driven Design*, chs. 5–7), the first three from Martin Fowler's [*Patterns of Enterprise Application Architecture*](https://martinfowler.com/books/eaa.html) (2002, chs. 9 and 10):
 
-- **[Transaction script](https://martinfowler.com/eaaCatalog/transactionScript.html):** one procedure per operation, inside a database transaction.
+- **[Transaction script](https://martinfowler.com/eaaCatalog/transactionScript.html):** one procedure per operation, in a database transaction.
 - **[Active record](https://martinfowler.com/eaaCatalog/activeRecord.html):** transaction scripts over objects that load and save themselves.
 - **[Domain model](https://martinfowler.com/eaaCatalog/domainModel.html):** aggregates and value objects that protect invariants under any sequence of commands.
 - **Event-sourced domain model:** a domain model whose state is the fold of its stored events.
 
-His decision heuristic (ch. 10, "Design Heuristics", section "Tactical Design Decision Tree") asks about the logic rather than the label: money, an audit log or deep analytics point to an event-sourced domain model; otherwise complex rules get a domain model, complex data an active record, and the rest a transaction script. Core subdomains usually end with one of the two domain-model patterns, supporting ones with an active record or a transaction script. In this book the choice has a second dimension, because event sourcing also means Akka.NET: the subdomain type decides how much Akka.NET to spend.
+His heuristic (ch. 10, "Tactical Design Decision Tree"): money, an audit log or deep analytics point to an event-sourced domain model; otherwise complex rules get a domain model, complex data an active record, and the rest a transaction script. Core subdomains usually end with a domain model of either kind, supporting ones with an active record or transaction script. In this book event sourcing also means Akka.NET.
 
 ### The code: ADR 0004
 
-Tag `ch04-s08` records the decision in `docs/adr/0004-implementation-style-per-subdomain.md`:
+Tag `ch04-s08` records the decision:
 
 | Context | Type | Pattern | Akka.NET |
 |---|---|---|---|
@@ -525,14 +718,16 @@ Tag `ch04-s08` records the decision in `docs/adr/0004-implementation-style-per-s
 | Driver Accounts | Supporting | Small event-sourced reservation aggregate | A sharded persistent actor |
 | Billing | Supporting | Transaction scripts on Npgsql, inbox and outbox | **None** |
 
-Two rows are not what the heuristic alone predicts. Driver Accounts is supporting yet event-sourced, because uniqueness across aggregates is awkward with Akka.NET actors, and keying a small aggregate on the token UID turns "one active session per token" into a local check (section 12.7). Billing moves money, which the heuristic sends toward event sourcing, yet it has no actors, no journal and no decider (section 16.3). That is a judgment call. The ADR argues that Billing's audit trail is its tables and its outbox, which is what accountants expect; the session events behind each amount are in Charging's journal anyway. The ADR also closes the door on the obvious temptation:
+Later chapters explain Cohesive Mechanism (section 7.8), Knowledge Level (section 8.2), cluster singleton (section 12.8), and inbox and outbox (section 16.3).
+
+Two rows depart from Khononov's heuristic. Driver Accounts is event-sourced because uniqueness across aggregates is awkward with actors; a small aggregate keyed on the token UID makes "one active session per token" a local check (section 12.7). Billing moves money, yet has no actors, journal or decider (section 16.3), a judgment call: event sourcing would make bookkeeping harder to change, not safer, and accountants expect tables as the audit trail. The ADR rules out a default:
 
 *File: docs/adr/0004-implementation-style-per-subdomain.md @ ch04-s08*
 
 > We will not make a context event-sourced, or put it in an actor, because the rest of the sample
 > is built that way.
 
-And it names the pitfall it exists to prevent:
+And it says when to move up:
 
 *File: docs/adr/0004-implementation-style-per-subdomain.md @ ch04-s08*
 
@@ -543,7 +738,7 @@ And it names the pitfall it exists to prevent:
 
 ### Consequences
 
-The sample now runs two styles side by side: an Akka.NET cluster (`Ohmline.Node` and the gateway) and an ordinary web service (`Ohmline.Billing`), integrated through published contracts and HTTP rather than actor references (Chapter 16). Even inside one context the choice varies: section 11.7 keeps only the latest state of the charge point listing.
+The Akka.NET cluster and `Ohmline.Billing`, an ordinary web service, integrate through published contracts and HTTP, not actor references (Chapter 16). One context can mix patterns (section 11.7).
 
 > **Try it**
 >
@@ -577,13 +772,3 @@ Domain Storytelling; EventStorming (Big Picture / Process / Design Level); Ubiqu
 4. **Extend.** Starting from `ch04-s06`, add `Sessions/SessionCommand.cs` to `Ohmline.Charging.Contracts` with the five session commands from the design-level board, and `Sessions/SessionEvent.cs` to the Domain project with its seven events. Switch over `SessionCommand` in the Domain project with five arms and no discard. It worked when `dotnet build Ohmline.slnx -warnaserror` reports 0 warnings and 0 errors.
 5. **Break it.** At `ch04-s06`, add a switch expression over `ChargePointCommand` to the Domain project that leaves out `ClearConnectorFault`. Expect the build to fail with `error CS8509`, "[The switch expression does not handle all possible values of its input type (it is not exhaustive)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/pattern-matching-warnings#pattern-completeness-and-redundancy)", naming the pattern `Ohmline.Charging.Contracts.ChargePoints.ClearConnectorFault` as not covered.
 6. **Break it.** At `ch04-s06`, add `public sealed record Sneaky : ChargePointCommand;` to `Ohmline.Charging.Domain`. Expect `error CS9382: 'Sneaky': cannot use a closed type 'ChargePointCommand' from another assembly as a base type.` Remove it, rename `RegisterChargePoint` to `UpdateChargePoint` and build again: it succeeds. Naming rules are enforced by review, which is why they are written down.
-
-## Further reading
-
-- Stefan Hofer and Henning Schwentner, [*Domain Storytelling: A Collaborative, Visual, and Agile Way to Build Domain-Driven Software*](https://www.informit.com/store/domain-storytelling-a-collaborative-visual-and-agile-9780137458912) (Addison-Wesley, 2021), with the authors' site at [domainstorytelling.org](https://domainstorytelling.org/). The pictographic language (ch. 2) and scope factors (ch. 4).
-- Alberto Brandolini, [*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming) (Leanpub), with [eventstorming.com](https://www.eventstorming.com/). All three levels, from the method's author: Big Picture (ch. 4), process modeling (chs. 13–15) and design level (ch. 17).
-- Eric Evans, [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015). Ubiquitous Language (p. 3), Core Domain (p. 40) and Generic Subdomains (p. 41) in Evans's words.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (O'Reilly, 2021). Subdomain heuristics (ch. 1), the four business-logic patterns (chs. 5–7) and the decision heuristics behind ADR 0004 (ch. 10).
-- ddd-crew, [*Bounded Context Canvas*](https://github.com/ddd-crew/bounded-context-canvas) (V5). The business-model roles and evolution stages used in `docs/subdomains.md` ("Strategic Classification").
-- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018). From EventStorming (ch. 1) to types that document the domain (ch. 5).
-- Martin Fowler, [*Patterns of Enterprise Application Architecture*](https://martinfowler.com/books/eaa.html) (Addison-Wesley, 2002), with the online [catalog of patterns](https://martinfowler.com/eaaCatalog/). The original Transaction Script and Domain Model (ch. 9) and Active Record (ch. 10).

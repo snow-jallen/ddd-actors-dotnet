@@ -1,11 +1,5 @@
 # Chapter 2. Actors from First Principles
 
-At 17:58 on a Friday, connector `OHM-SLC-0042/1` at `slc-depot` is free. A driver taps an RFID card on the charger. In the same instant a second driver, still crossing the car park, presses "Start charging" in the driver app for the same connector. Both requests reach Ohmline's prototype back end within a few milliseconds.
-
-The prototype keeps each connector as an object in memory. Each request checks that the connector is free, asks the token service whether the credential may charge, and records the session. The token service takes 40 ms to answer. Both requests check, both wait, both record, and both drivers see "Charging started". Only one car is plugged in, and the support desk spends Monday morning working out which receipt to void.
-
-Chapter 1 named the cure: one writer per aggregate, handling one message at a time (ADR 0001), with the actor as its runtime. This chapter builds it twice: first by hand from a `Channel` and a loop, so that you see every moving part, then on Akka.NET 1.5.76. All of it lives in `learn/` projects; no product code is written until Part II has modeled the domain.
-
 > **In this chapter you will:**
 >
 > - reproduce a double-booked connector deterministically with a `Barrier`, and fix it with a lock and then with a mailbox;
@@ -21,9 +15,73 @@ Chapter 1 named the cure: one writer per aggregate, handling one message at a ti
 > git checkout ch01-s07
 > ```
 
+::: story
+
+## The story: Which one do I void?
+
+I had spent the weekend after that first Friday looking for something small. Kevin had asked for one thing he could read all of, and run, and break, and by Sunday night I had a page of candidates on the kitchen table. Every one of them needed all the others before it would do anything.
+
+On Monday morning, the day before Nicole put on the vest, Sam found it for me without trying to.
+
+The tickets Sam can't answer live on the left-hand side of the support desk. That morning two receipts lay in the middle of the desk, side by side, with a pen across both, and Kevin and I had been sent for. He and I had never walked anywhere together. I spent the length of the floor failing to think of something to say that wasn't about his laptop and my build.
+
+"Same connector," Sam said. "`OHM-SLC-0042/1` at `slc-depot`. Same minute, 17:58 on Friday. One driver tapped a card on the charger. The other pressed 'Start charging' in the app. Which one do I void?"
+
+Kevin had brought his laptop and was already in a log. "They both went to the prototype."
+
+I knew the prototype as a repository with Kevin's name all through it. What I hadn't known, until Doug walked me past it on Thursday, was that you could put a hand on it: a mini PC on a shelf in the depot's electrical room, with a strip of tape across its case and TEMPORARY printed on the tape in marker. I had wondered who at the depot wrote such careful capitals. Five months before, Kevin had built the depot a charger status service. It took him two weeks, and he meant it to last a few more. It kept each connector as an object in memory, fed the board in the depot office and answered the driver app, all from that shelf.
+
+"The temporary one," Sam said. "Five months."
+
+"It was temporary when I wrote that."
+
+So that was whose capitals they were.
+
+He read us the log. The card had come first and the app a few milliseconds behind it. "Each one checked the connector was free, waited 40 ms on the token service and recorded a session. And they'd both checked before either of them recorded."
+
+Both drivers had been told "Charging started". One car was plugged in. The system kept one session, whichever was written last, and that was the app's.
+
+"The app's driver was still crossing the car park," Sam said. "She got to the charger and found a car on the cable and a man putting his card away. So the one your system kept is the one that didn't happen." Sam took the pen off the receipts and wrote VOID across the app's.
+
+I thought about her standing at that charger with a phone in her hand that said "Charging started", looking at somebody else's car.
+
+"It's the depot again," I said. "Smaller."
+
+"It's forty milliseconds of token service." But he didn't scroll away from it.
+
+He sat down at the end of Sam's desk, very straight, and started to type. I write APIs. An API is a polite thing: somebody asks and it answers, and if two people ask in the same instant you assume that somebody further down has thought about that. Kevin was the somebody further down. Before Sam had finished the next phone call he had a test that held each driver inside the token check until the other one arrived, and both starts succeeded. He ran it again, and they both succeeded again.
+
+Sam watched it go red twice. "On Friday it went wrong once. You've got it to go wrong every time. And that's better."
+
+"Much," Kevin said.
+
+The fix took him ten minutes. One lock around the check, the token call and the write, and after that exactly one start, on every run. It would be on the mini PC that night, he said. I watched it go green and had the feeling I'd had on Friday at noon, when his patch went out to every site: that he would be finished before I had started. On Friday I had waited for Linda to tell him it was the wrong kind of fix, and she had called it a good patch. Linda wasn't at the support desk.
+
+"What does the lock do while that call is slow?" I said. "Not 40 ms. Four seconds."
+
+"It's held. Everything for that connector waits behind it, on a service that isn't ours." He could have stopped there and left me my point. "And it's a lock in one process. The day somebody runs a second copy there are two locks, and Sam gets two receipts."
+
+"Is somebody going to run a second copy?" Sam asked.
+
+"Nobody was going to run the first one for five months."
+
+He turned his chair around to face me. "I said show me on something small. One connector, two drivers. Show me here."
+
+I hadn't expected to be asked at somebody else's desk, with the phones going and Sam holding a voided receipt. I talked too fast. "No lock. Nothing touches the connector except one loop. A request leaves a message in a queue and goes away, and the loop takes them one at a time. We write it by hand, so there's nothing in it you can't read. It goes in a folder called `learn`, and nothing in it ships. Give it this week."
+
+"A week. On code we throw away."
+
+"One of the twelve. I know."
+
+I wanted him to say yes. I would have settled for a nod. He looked at the two receipts, and then at his green test, and I could see him naming another one.
+
+"Fifty drivers at once, on yours. If two of them start, we stop, and the lock is the design."
+
+:::
+
 ## 2.1 Shared mutable state: double-booking a connector
 
-The prototype's connector is an ordinary class. Its rule is the first invariant in Ohmline's list: a connector hosts at most one session. The method enforces it with a check followed by an act, and between the two it calls the token service.
+This chapter's code lives in `learn/` projects, not in the product. The prototype's in-memory connector has one invariant: it hosts at most one session.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/RacyConnector.cs @ ch02-s01
@@ -49,7 +107,7 @@ public sealed class RacyConnector(string connectorId, Func<string, bool> authori
 }
 ```
 
-Single-threaded, the class is correct; the first test in `DoubleBookingTests` shows an occupied connector rejecting a second driver. The defect needs two threads inside `TryStartSession` at once, as on Friday evening:
+The class is correct until two threads are inside `TryStartSession` at once:
 
 ```mermaid
 sequenceDiagram
@@ -69,11 +127,11 @@ sequenceDiagram
     C->>C: ActiveSession = session-b
 ```
 
-Both checks run before either write, so both drivers get `true`, and the last write wins. As in Chapter 1's depot story, no line is wrong; the defect lives between two correct executions.
+Both checks run before either write, so both drivers get `true`, and the last write wins.
 
 ### Making a race deterministic
 
-A test that starts two threads and hopes they collide passes most of the time and teaches nothing. Because the constructor takes `authorize` as a function, the test can pass one that holds each driver inside the token check until the other arrives.
+A test that hopes two threads collide passes most of the time. Here, `authorize` waits on a `Barrier`, which releases nobody until both drivers arrive.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand.Tests/DoubleBookingTests.cs @ ch02-s01
@@ -95,11 +153,11 @@ A test that starts two threads and hopes they collide passes most of the time an
     }
 ```
 
-A `Barrier` with two participants releases nobody until both have called `SignalAndWait`, and both can reach it only after passing the "is it free" check, so the double booking happens on every run. `MeetingTimeout` is one second: if only one driver can ever get inside, the barrier gives up and that driver continues.
+Now every run double-books. If only one driver gets inside, the `Barrier` gives up after `MeetingTimeout` (one second) and that driver continues.
 
 ### The lock fix, and its limits
 
-`LockedConnector` wraps the whole check, token call and write in one lock. It uses `System.Threading.Lock`, the dedicated lock type that .NET 9 introduced and that the C# `lock` statement recognizes (Microsoft's [`lock` statement reference](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock#guidelines), "Guidelines").
+`LockedConnector` holds one `System.Threading.Lock`, the lock type .NET 9 introduced and the C# `lock` statement recognizes (Microsoft's [`lock` statement reference](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock#guidelines), "Guidelines").
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/LockedConnector.cs @ ch02-s01
@@ -119,16 +177,16 @@ A `Barrier` with two participants releases nobody until both have called `Signal
     }
 ```
 
-Under the same harness the second driver cannot enter, the barrier times out, and the second driver then finds the connector occupied: exactly one `true`. The fix is correct, and most codebases stop here. It does not scale to a whole design:
+Under the same harness the barrier times out and exactly one driver gets `true`. The fix is correct but does not scale:
 
 - **The lock is held across I/O.** A slow token service becomes a queue of blocked threads.
-- **Every access must remember the lock.** Even the `ActiveSession` getter takes it; one forgotten `lock` reintroduces the race, and no compiler warns you.
-- **Rules span objects.** The site's power budget involves every connector; locking several objects means a lock order, and a wrong one means a deadlock.
+- **Every access must remember the lock,** even the `ActiveSession` getter. Forgetting it once reintroduces the race with no compiler warning.
+- **Rules span objects.** The site's power budget involves every connector; locking several in inconsistent order deadlocks.
 - **A lock lives in one process.** Two instances behind a load balancer have two locks.
 
 ### A first look at xUnit v3 on Microsoft.Testing.Platform
 
-The tests use xUnit v3 4.0.3 and Shouldly 4.3.0, pinned in `Directory.Packages.props`. A new `learn/Directory.Build.props` gives every learning project the root settings, and every project whose name ends in `.Tests` the test settings.
+The tests use xUnit v3 4.0.3 and Shouldly 4.3.0, pinned in `Directory.Packages.props`. This file adds them to every `.Tests` project under `learn/`:
 
 ```xml
 <!-- File: learn/Directory.Build.props @ ch02-s01 -->
@@ -156,7 +214,7 @@ The tests use xUnit v3 4.0.3 and Shouldly 4.3.0, pinned in `Directory.Packages.p
 </Project>
 ```
 
-The elided line is an `<Import>` that finds the root file with `$([MSBuild]::GetPathOfFileAbove(...))`, so the test project's `.csproj` holds only a `ProjectReference`. An xUnit v3 test project is an executable, run by Microsoft.Testing.Platform (MTP), which `global.json` selected in section 1.7; in MTP mode `dotnet test` must be told what to run, so the commands in this book name the solution with `--solution`. Chapter 9 goes deeper.
+The elided `<Import>` finds the root file with `$([MSBuild]::GetPathOfFileAbove(...))`. Microsoft.Testing.Platform (MTP), selected in `global.json`, runs the test executable; under it `dotnet test` must be told what to run, hence `--solution` (Chapter 9).
 
 > **Tip:** the xUnit analyzer rule xUnit1051 is a build error in this repo, because every warning is. Inside a test method, pass `TestContext.Current.CancellationToken` to every call that accepts a token, including `Task.Run`.
 
@@ -173,7 +231,7 @@ The elided line is an `<Import>` that finds the root file with `$([MSBuild]::Get
 
 ## 2.2 A mailbox in sixty lines
 
-The lock made threads take turns at the connector's state. An actor turns that around: threads never touch the state. They drop a message into a queue, the *mailbox*, and a single loop takes messages out one at a time and runs the handler. Only that loop sees the state, so nothing can interleave with a check-then-act. `System.Threading.Channels` provides the queue, and `SingleReader` promises it that only one loop reads.
+An actor enforces ADR 0001's rule: one writer per aggregate. Threads never touch its state; they queue messages in its *mailbox*, and one loop handles them one at a time, so nothing interleaves with a check-then-act. The queue here is a .NET `Channel`:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/Mailbox.cs @ ch02-s02
@@ -197,7 +255,7 @@ public sealed class Mailbox<TMessage> : IAsyncDisposable
     public void Tell(TMessage message) => _channel.Writer.TryWrite(message);
 ```
 
-`Tell` is the only way in, and it returns at once. The handler is a synchronous `Action<TMessage>`, so one message is finished before the next is read.
+The handler is synchronous, so each message finishes before the next is read.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/Mailbox.cs @ ch02-s02
@@ -224,11 +282,11 @@ public sealed class Mailbox<TMessage> : IAsyncDisposable
 }
 ```
 
-If the handler throws, the loop closes the channel and rethrows, so `Completion` faults and later tells are dropped; section 2.4 builds supervision on that. Disposal closes the writer and lets the loop drain what is queued. The whole file is 49 lines.
+If the handler throws, `Completion` faults and later tells are dropped (section 2.4).
 
 ### The connector as an actor
 
-Messages cross threads, so they should be immutable. A positional record's properties are init-only, so neither the sender nor the actor can change a message once it has been told. The protection is shallow: a record that carries a `List<T>` shares that list, and the sender can still change it while the actor reads it. Appendix C lists this as *mutable messages*; keep message fields to strings, numbers, other records and immutable collections.
+Messages cross threads, so they should be immutable. A positional record's init-only properties protect only shallowly: a sender can still change a `List<T>` inside while the actor reads it (*mutable messages* in Appendix C). Keep fields to strings, numbers, other records and immutable collections.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/ConnectorMessage.cs @ ch02-s02
@@ -239,7 +297,7 @@ public sealed record StartSession(string SessionId, string TokenUid) : Connector
 public sealed record EndSession(string SessionId) : ConnectorMessage;
 ```
 
-`ConnectorActor` owns a `Mailbox<ConnectorMessage>` and a private `_activeSession` field. Its `Start` method is the racy logic without a lock, publishing every outcome as an event through a callback.
+`ConnectorActor` owns a mailbox; its `Start` is the racy logic, unlocked, publishing each outcome as an event through a callback.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/ConnectorActor.cs @ ch02-s02
@@ -264,7 +322,7 @@ public sealed record EndSession(string SessionId) : ConnectorMessage;
     }
 ```
 
-`Handle` dispatches with a `switch` whose `default` arm throws, because `ConnectorMessage` is an ordinary abstract record; closed hierarchies arrive in section 3.4. Friday evening now runs like this:
+Its `Handle` method dispatches each message with a `switch` whose `default` arm throws, because `ConnectorMessage` is not a closed hierarchy (section 3.4). Two simultaneous requests now run like this:
 
 ```mermaid
 sequenceDiagram
@@ -282,15 +340,13 @@ sequenceDiagram
     C-->>B: SessionRejected ConnectorOccupied (published)
 ```
 
-Both tells return at once, and the second is handled only after the first has finished. `ConnectorActorTests` reuses the barrier harness from section 2.1. Only the first message reaches the token check, the barrier times out, and exactly one `SessionStarted` and one `SessionRejected` (`ConnectorOccupied`) are published. Fifty threads telling `StartSession` through `Parallel.For` get one start and 49 rejections. Even the tests obey the single-writer rule: only the mailbox loop adds to their `List<ConnectorEvent>`, and they read it after `await using` has drained the mailbox.
+In `ConnectorActorTests`, fifty threads telling `StartSession` get one start and 49 rejections.
 
 ### What the mailbox costs
 
-- **The token check still blocks the actor**, but only this connector waits, not a pool of threads, and nobody can forget to queue.
-- **The mailbox is unbounded.** A flood of tells grows memory without limit; a bounded channel adds back-pressure at the price of blocking or dropping senders.
-- **Outcomes arrive as events.** The caller of `Tell` learns nothing directly; section 2.3 adds replies.
-
-The same shape returns in section 19.6, where the driver app drains its outbox through a single-reader `Channel`.
+- **The token check still blocks the actor**, but only this connector waits.
+- **The mailbox is unbounded.** A flood of tells can exhaust memory; a bounded channel adds back-pressure but blocks senders or drops messages.
+- **The caller of `Tell` learns nothing directly.** Section 2.3 adds replies.
 
 > **Try it**
 >
@@ -305,14 +361,14 @@ The same shape returns in section 19.6, where the driver app drains its outbox t
 
 ## 2.3 Tell, don't ask: reply addresses and futures
 
-The live board in the depot office shows each connector's status, but `Tell` returns nothing and the connector does not know who is asking. It need not know: a message that expects an answer can carry the address the answer should go to. Hohpe and Woolf call this the [*Return Address*](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ReturnAddress.html) pattern (*Enterprise Integration Patterns*, 2003, ch. 5 "Message Construction"); Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (2015, ch. 6 "Message Construction", section "Return Address") applies it to actors. By hand, an address is anything you can tell (`ICanTell<TMessage>`), and a reply address is a delegate:
+The live board in the depot office shows each connector's status, but `Tell` returns nothing and the connector does not know who is asking. A message that expects an answer carries the address to send it to: Hohpe and Woolf's [*Return Address*](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ReturnAddress.html) pattern (*Enterprise Integration Patterns*, 2003, ch. 5 "Message Construction"); Vernon's [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (2015, ch. 6 "Message Construction", section "Return Address") applies it to actors. By hand, an address is anything you can tell (`ICanTell<TMessage>`), and a reply address is a delegate:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/ReplyTo.cs @ ch02-s03
 public delegate void ReplyTo<in TReply>(TReply reply);
 ```
 
-`ConnectorMessage` gains `GetStatus(ReplyTo<ConnectorStatus> ReplyTo)`, and the connector's handler answers whoever the message names:
+`GetStatus(ReplyTo<ConnectorStatus> ReplyTo)` carries one, and the connector's handler calls it:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/ConnectorActor.cs @ ch02-s03
@@ -321,11 +377,11 @@ public delegate void ReplyTo<in TReply>(TReply reply);
                 break;
 ```
 
-The first test in `ReplyAndAskTests` passes another mailbox's `Tell` as the address, `new GetStatus(ReplyTo: statusBoard.Tell)`, and nobody waits for anything. That is the normal shape of a conversation between actors: every answer is another message.
+Between actors, the address is another mailbox's `Tell`, as in `new GetStatus(ReplyTo: statusBoard.Tell)`, and nobody waits.
 
 ### Asking from outside
 
-An HTTP endpoint or a test has no mailbox, so it needs a *future*: a `Task` that completes when the reply arrives. `AskAsync` builds one from a `TaskCompletionSource`.
+An HTTP endpoint or a test has no mailbox, so it needs a *future*: a `Task` that completes with the reply.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/AskExtensions.cs @ ch02-s03
@@ -359,11 +415,9 @@ An HTTP endpoint or a test has no mailbox, so it needs a *future*: a `Task` that
     }
 ```
 
-- **The timeout is mandatory.** The guard refuses zero and `Timeout.InfiniteTimeSpan`. An actor can be busy, stopped, or never answer that message.
-- **Continuations run asynchronously.** The reply is set on the actor's loop; without `RunContinuationsAsynchronously`, the asker's code after `await` would run inside the actor's turn.
-- **Late replies are harmless.** After a timeout, `TrySetResult` does nothing.
+The timeout is mandatory, because an actor can be busy, stopped, or never answer. The guard refuses zero and `Timeout.InfiniteTimeSpan`.
 
-At the call site, typing the lambda's parameter lets C# infer both type arguments:
+Typing the lambda's parameter lets C# infer both type arguments:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand.Tests/ReplyAndAskTests.cs @ ch02-s03
@@ -377,9 +431,9 @@ At the call site, typing the lambda's parameter lets C# infer both type argument
 
 ### Why fire-and-forget is the default
 
-In `Given_a_busy_connector_when_asked_with_a_short_timeout_then_it_times_out`, the token service blocks on a `ManualResetEventSlim`. A `GetStatus` asked with a 100 ms timeout queues behind the slow `StartSession` and throws `TimeoutException`: an ask waits for everything ahead of it in the mailbox.
+An ask waits for everything ahead of it in the mailbox: a `GetStatus` behind a slow `StartSession` can throw `TimeoutException`.
 
-If the asker is itself an actor awaiting the answer during its turn, its own mailbox stalls and its own askers time out in turn. Under load such chains collapse into timeouts; Appendix C calls the anti-pattern *Ask chains*. Between actors, tell; keep asks at the edges, always with a timeout.
+An actor that awaits an answer during its turn stalls its own mailbox, and its askers time out in turn (*Ask chains* in Appendix C). Between actors, tell; keep asks at the edges.
 
 > **Try it**
 >
@@ -394,13 +448,13 @@ If the asker is itself an actor awaiting the answer during its turn, its own mai
 
 ## 2.4 Let it crash: supervision and addresses by hand
 
-The depot's live board subscribes to every connector's events. One evening the board's server is down, and its subscriber throws when a driver is rejected. The exception is thrown inside the connector's turn, so it ends the mailbox loop: the actor has crashed, and every later tell is silently dropped.
+Anything an actor calls during its turn fails inside the actor: a throwing event subscriber ends the mailbox loop, and later tells are silently dropped. Akka.NET avoids this: its subscribers receive messages instead.
 
-Wrapping every call in `try`/`catch` spreads recovery code through the logic, and after an unexpected exception the state may not be coherent anyway. [Joe Armstrong's Erlang thesis](https://erlang.org/download/armstrong_thesis_2003.pdf) (2003) argues the opposite: let the failing process die, and let another process that watches it, the *supervisor*, decide what to do. His slogans are "let some other process fix the error" and "let it crash" (ch. 4 "Programming Techniques", sections 4.3 "Error handling philosophy" and 4.4 "Let it crash", pp. 104–107).
+Wrapping every call in `try`/`catch` spreads recovery code, and after an unexpected exception the state may be incoherent. [Joe Armstrong's Erlang thesis](https://erlang.org/download/armstrong_thesis_2003.pdf) (2003) instead lets the failing process die and its watcher, the *supervisor*, decide what to do: "let some other process fix the error" and "let it crash" (ch. 4 "Programming Techniques", sections 4.3 "Error handling philosophy" and 4.4 "Let it crash", pp. 104–107).
 
 ### A supervisor by hand
 
-`ConnectorActor` now exposes its mailbox's `Completion`. `Supervisor` holds one child, forwards tells to it, and waits for the child to finish.
+`Supervisor` holds one child and is the stable address callers keep. When the child's `Completion` faults, it creates a new child:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/Supervisor.cs @ ch02-s04
@@ -424,7 +478,7 @@ Wrapping every call in `try`/`catch` spreads recovery code through the logic, an
     }
 ```
 
-A fault means a crash: the loop builds a fresh child and raises `ChildRestarted`, which the tests await instead of sleeping. Callers keep one stable address, the supervisor, while the actor behind it is replaced. The key test crashes an occupied connector:
+A test crashes an occupied connector with a subscriber that throws:
 
 ```csharp
 // File: learn/Ch02.ActorsByHand.Tests/SupervisionTests.cs @ ch02-s04
@@ -438,15 +492,13 @@ A fault means a crash: the loop builds a fresh child and raises `ChildRestarted`
         (await GetStatusAsync(connector, ct)).ActiveSession.ShouldBeNull();
 ```
 
-The restart cost the connector its memory. A car still draws power on session A, while the connector reports itself free. A restart rebuilds an actor from its constructor, so state that matters must live somewhere that survives; Chapters 10 and 11 keep it in a journal of events and replay it on start-up.
+A restart reruns the constructor, so state is lost. State that matters must be stored elsewhere; Chapters 10 and 11 use a journal of events.
 
-The crash comes from the subscriber, not the token service, for a reason: an occupied connector rejects *before* calling the token service, so a failing token service never crashed it. Anything an actor calls during its turn fails inside the actor, including a callback. Akka.NET subscribers receive messages instead.
-
-This supervisor is deliberately naive: it restarts forever, at once, and the messages queued behind the failure are lost with the crashed mailbox. Section 2.8 adds decision rules and backoff.
+This supervisor restarts forever, at once, and loses the messages queued behind the failure; section 2.8 adds decision rules and backoff.
 
 ### Addresses by identity
 
-A request names a connector by identity, `OHM-SLC-0042/1`, and something must turn that into the one actor for it. `ActorDirectory<TActor>` does, creating the actor on first use.
+`ActorDirectory<TActor>` maps an identity such as `OHM-SLC-0042/1` to its one actor, created on first use.
 
 ```csharp
 // File: learn/Ch02.ActorsByHand/ActorDirectory.cs @ ch02-s04
@@ -463,7 +515,7 @@ public sealed class ActorDirectory<TActor>(Func<string, TActor> createActor) : I
 }
 ```
 
-Two actors for one connector would bring the double booking back, and `GetOrAdd` may run its factory twice, hence the `Lazy`; 100 parallel lookups of one id create exactly one actor. An `ActorDirectory<Supervisor>` gives "look up by identity, create on demand, restart on failure". Evans's repository gives "the illusion of an in-memory collection of all objects of that aggregate's root type" ([*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), "Repositories", p. 17; [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 6 "The Life Cycle of a Domain Object"); this is that idea for actors looked up by identity in one process, and Chapter 12's shard region is the same idea across a cluster.
+Two actors for one connector would double-book again, hence the `Lazy`. The directory is Evans's repository, "the illusion of an in-memory collection of all objects of that aggregate's root type" ([*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), "Repositories", p. 17; [*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 6 "The Life Cycle of a Domain Object"), for actors in one process; Chapter 12's shard region extends it across a cluster.
 
 > **Try it**
 >
@@ -478,7 +530,7 @@ Two actors for one connector would bring the double booking back, and `GetOrAdd`
 
 ## 2.5 Hello, Akka.NET
 
-The by-hand actor leaves work undone: many actors on a few threads, failure rules, timers, logging, persistence and clustering. Akka.NET, a [.NET port](https://github.com/akkadotnet/akka.net/blob/1.5.76/README.md) of the JVM's Akka, provides all of it, and every piece you built has a counterpart:
+Akka.NET, a [.NET port](https://github.com/akkadotnet/akka.net/blob/1.5.76/README.md) of the JVM's Akka, runs many actors on a few threads (its *dispatcher* does this) and adds failure rules, timers, logging, persistence and clustering:
 
 | By hand (sections 2.2 to 2.4) | Akka.NET |
 |---|---|
@@ -492,7 +544,7 @@ The by-hand actor leaves work undone: many actors on a few threads, failure rule
 
 ### The connector in Akka.NET
 
-This section adds `Akka` and `Akka.TestKit.Xunit` (the TestKit for xUnit v3) at `$(AkkaVersion)`, 1.5.76. The project `learn/Ch02.AkkaBasics.Tests` holds actors and tests together.
+This version uses `Akka` and `Akka.TestKit.Xunit` 1.5.76 and leaves out the token check:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Connectors/AkkaConnectorActor.cs @ ch02-s05
@@ -530,7 +582,7 @@ public sealed class AkkaConnectorActor : ReceiveActor
 }
 ```
 
-A `ReceiveActor` registers handlers in its constructor, optionally with a predicate; the first match wins. No message carries a reply address: `Sender` is whoever told the current message, so this connector replies to the asking driver. (The token check is left out of this version.) `Props` is the recipe for an actor. Akka.NET, not your code, calls the constructor, because it must call it again on a restart. `ActorOf` creates the actor and returns an `IActorRef`:
+A `ReceiveActor` registers handlers in its constructor, optionally with a predicate. `Sender` is whoever told the current message. `Props` is the recipe from which Akka.NET constructs the actor, and constructs it again on a restart. `ActorOf` creates the actor and returns an `IActorRef` (`Sys` and `TestActor` come from the TestKit, described below):
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Connectors/AkkaConnectorActorTests.cs @ ch02-s05
@@ -545,7 +597,7 @@ A `ReceiveActor` registers handlers in its constructor, optionally with a predic
 
 ### Akka.Analyzers: never `new` an actor
 
-`new AkkaConnectorActor(...)` would give an object with no mailbox, address or parent. `Akka.Analyzers` 0.3.3, which comes with `Akka`, rejects it. `NeverNewAnActor.cs` keeps such a call inside `#if DEMO_COMPILE_ERRORS` (output wrapped):
+`new AkkaConnectorActor(...)` has no mailbox, address or parent. `Akka.Analyzers` 0.3.3, which comes with `Akka`, rejects it. The repo keeps such a call inside `#if DEMO_COMPILE_ERRORS` (output wrapped):
 
 ```text
 $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERRORS
@@ -554,11 +606,11 @@ $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERROR
 (https://getakka.net/articles/debugging/rules/AK1000.html)
 ```
 
-[AK1000](https://getakka.net/articles/debugging/rules/AK1000.html) is an error by default, not only under this repo's `TreatWarningsAsErrors`.
+[AK1000](https://getakka.net/articles/debugging/rules/AK1000.html) is an error by default, even without `TreatWarningsAsErrors`.
 
 ### The first TestKit tests
 
-`TestKit` gives every test a fresh `ActorSystem`, `Sys`, and a `TestActor` that records what it receives. `ExpectMsgAsync` waits up to three seconds by default ([`single-expect-default = 3s`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.TestKit/Internal/Reference.conf#L22-L24)) and compares by value. Pass the sender explicitly, `Tell(message, TestActor)`: after an `await` the test may continue on a thread where the implicit sender is not set. Ten `TestProbe` drivers telling `StartSession` at once get one `SessionStarted` and nine `SessionRejected`. `Ask` has the shape of `AskAsync`, and the same rule:
+`TestKit` gives every test a fresh `ActorSystem` (the runtime that hosts actors), `Sys`, and a `TestActor` that records what it receives. `ExpectMsgAsync` waits up to three seconds by default ([`single-expect-default = 3s`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.TestKit/Internal/Reference.conf#L22-L24)) and compares by value. Pass the sender explicitly, `Tell(message, TestActor)`: after an `await` the test may resume on a thread with no implicit sender. `Ask` also needs a timeout:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Connectors/AkkaConnectorActorTests.cs @ ch02-s05
@@ -566,7 +618,7 @@ $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERROR
         var status = await connector.Ask<ConnectorStatus>(new GetStatus(), AskTimeout, ct);
 ```
 
-The effective default `akka.actor.ask-timeout` is `infinite` ([`akka.conf`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L128-L129) at 1.5.76). The last test asks about an `EndSession` for a session that never started; no handler matches, and after 200 ms the ask throws `Akka.Actor.AskTimeoutException`, not `System.TimeoutException`.
+The effective default `akka.actor.ask-timeout` is `infinite` ([`akka.conf`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L128-L129) at 1.5.76). An ask that no handler answers throws `Akka.Actor.AskTimeoutException`, not `System.TimeoutException`, when its timeout expires.
 
 > **Note:** actors in these tests are unnamed. A connector id such as `OHM-SLC-0042/1` contains `/`, which is not allowed in an actor name. Section 2.9 names its actor `charger-twin`.
 
@@ -583,9 +635,9 @@ The effective default `akka.actor.ask-timeout` is `infinite` ([`akka.conf`](http
 
 ## 2.6 Behaviour as state: Become and Stash
 
-A charger that reconnects sends a *boot notification* with its vendor, model and firmware version. Until then the back office knows nothing reliable about it: "what is your status?" has no honest answer, and an earlier status report cannot be interpreted.
+The back office keeps a *twin* actor per charge point, holding the device's latest known state. Nothing reliable is known about a reconnecting charger until it sends a *boot notification* with its vendor, model and firmware version.
 
-The back office keeps a *twin* per charge point, an actor holding its latest picture of the device. Its rules depend on the lifecycle: a booting twin answers nothing, and a faulted charger must report `Available` before it can charge again. Instead of a status field and an `if` in every handler, the actor model's *become* lets the actor replace its handlers, so the behaviour *is* the state. Gul Agha's formulation makes this part of every message: an actor that accepts one "must also compute a replacement behavior" ([*Actors: A Model of Concurrent Computation in Distributed Systems*](https://dspace.mit.edu/handle/1721.1/6952), MIT AI Lab TR 844, 1985, section 3.1.2 "The Behavior of an Actor"). Akka.NET calls it [`Become`](https://getakka.net/articles/actors/receive-actor-api.html#becomeunbecome). At `ch02-s06` the twin has four behaviours:
+Instead of checking a status field in every handler, *become* replaces all an actor's handlers at once, so the behaviour *is* the state. In Gul Agha's words, an actor accepting a message "must also compute a replacement behavior" ([*Actors: A Model of Concurrent Computation in Distributed Systems*](https://dspace.mit.edu/handle/1721.1/6952), MIT AI Lab TR 844, 1985, section 3.1.2 "The Behavior of an Actor"). Akka.NET calls it [`Become`](https://getakka.net/articles/actors/receive-actor-api.html#becomeunbecome). The twin has four behaviours:
 
 ```mermaid
 stateDiagram-v2
@@ -601,11 +653,11 @@ stateDiagram-v2
     Faulted --> Available: BootNotification
 ```
 
-In Booting, everything except the boot notification is stashed. In Faulted, `StatusChanged(Charging)` has no transition. A boot notification in a running state means the charger restarted.
+A boot notification while running means the charger restarted.
 
 ### The code
 
-`ChargerTwin` implements `IWithStash`, so Akka.NET sets its `Stash` property; the constructor calls `Booting()`.
+`ChargerTwin` gets `Stash` from `IWithStash`; its constructor calls `Booting()`.
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Chargers/ChargerTwin.cs @ ch02-s06
@@ -628,7 +680,7 @@ In Booting, everything except the boot notification is stashed. In Faulted, `Sta
     }
 ```
 
-`Stash.Stash()` sets the current message aside; `UnstashAll()` puts the stashed messages back at the front of the mailbox, where the new behaviour handles them first. `Become` replaces all the handlers at once.
+`Stash.Stash()` sets a message aside, so Booting keeps everything except the boot notification. After `UnstashAll()` the new behaviour handles the stashed messages first, in the order they arrived.
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Chargers/ChargerTwin.cs @ ch02-s06
@@ -647,15 +699,13 @@ In Booting, everything except the boot notification is stashed. In Faulted, `Sta
         // ...
 ```
 
-There is no status field: each behaviour passes its own status to `ReceiveWhileRunning`, so the reported status cannot disagree with the active handlers.
-
-The tests show the stash at work. A `GetStatus` told to a booting twin gets no answer for 200 ms; after the boot it gets `Available` with firmware `4.2.1`, so a caller never sees a "booting" status. A `StatusChanged(Charging)` sent before the boot is replayed afterwards, leaving the twin `Charging`. The other tests walk the transitions, using the fictional vendor `Voltaro`, model `VX-22`.
+Each behaviour passes its own status to `ReceiveWhileRunning`, so status and handlers cannot disagree. A `GetStatus` sent to a booting twin is answered after the boot, normally with `Available`.
 
 ### Costs and cautions
 
-- **A stash is memory.** A twin whose charger never boots stashes everything; section 2.9 shows what an asker sees.
-- **Unhandled is silent.** The sender of an unmatched message hears nothing. That is right for `StatusChanged(Charging)` in Faulted, and a silent loss anywhere it is not intended.
-- **Behaviours hide the state from plain tests.** From Chapter 7 on, lifecycles live in a state union inside a pure decider, where a test is a function call; `Become` stays for the shell's own concerns, such as section 2.8's loading behaviour.
+- **A stash is memory.** A twin whose charger never boots stashes everything.
+- **Unhandled is silent.** The sender of an unmatched message hears nothing, even if that is unintended.
+- **Behaviours hide the state from plain tests.** From Chapter 7 on, domain lifecycles live in a state union inside a pure decider; `Become` stays for shell concerns, such as section 2.8's loading.
 
 > **Try it**
 >
@@ -670,13 +720,13 @@ The tests show the stash at work. A `GetStatus` told to a booting twin gets no a
 
 ## 2.7 Time inside actors
 
-A charger that loses its network connection sends no goodbye, and the twin keeps reporting `Available` for a charger nobody can use. In OCPP 1.6 a connected charger sends a *heartbeat* "after a configurable time interval", which the central system sets in its reply to the boot notification ([*Open Charge Point Protocol 1.6*](https://openchargealliance.org/protocols/open-charge-point-protocol/), edition 2, sections 4.6 "Heartbeat" and 6.4 "BootNotification.conf"; over 1.6J's WebSocket transport the spec makes heartbeats optional but advised). The twin assumes such a heartbeat: after three silent intervals it should mark the charger offline and tell whoever looks after it.
+A charger that loses its network connection sends no goodbye, and the twin keeps reporting `Available` for a charger nobody can use. In OCPP 1.6 a connected charger sends a *heartbeat* "after a configurable time interval", set in the central system's reply to the boot notification ([*Open Charge Point Protocol 1.6*](https://openchargealliance.org/protocols/open-charge-point-protocol/), edition 2, sections 4.6 "Heartbeat" and 6.4 "BootNotification.conf"; over 1.6J's WebSocket transport the spec makes heartbeats optional but advised). After three silent intervals the twin marks the charger offline.
 
-Time must reach the actor the way everything else does, as a message: a timer touching the fields from its own thread would bring back the race of section 2.1. `IWithTimers` gives the actor a `Timers` property whose keyed timers deliver messages to its own mailbox.
+A timer touching the fields from its own thread would bring back section 2.1's race, so time must arrive as a message. `IWithTimers` gives the actor keyed timers that deliver to its own mailbox.
 
 ### The watchdog
 
-At `ch02-s07`, `ChargerTwin` also implements `IWithTimers`, takes the heartbeat interval (one minute by default) and gains an `Offline` status. Every path into the running states goes through `Start`:
+`ChargerTwin` now takes the heartbeat interval (default one minute) and gains an `Offline` status. Every boot calls `Start`:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Chargers/ChargerTwin.cs @ ch02-s07
@@ -695,7 +745,7 @@ At `ch02-s07`, `ChargerTwin` also implements `IWithTimers`, takes the heartbeat 
     }
 ```
 
-The timer starts at boot, not in `PreStart`, where its ticks would only be stashed. Because of the key `"heartbeat-check"`, a reboot replaces the timer instead of adding a second. `CheckHeartbeat` is private, so no other actor can forge a tick. The running behaviours share the counting handlers:
+The timer starts at boot, not in `PreStart` (which runs when the actor starts), where its ticks would only be stashed. `CheckHeartbeat` is private, so other actors cannot forge ticks. The running behaviours share these handlers:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Chargers/ChargerTwin.cs @ ch02-s07
@@ -711,13 +761,13 @@ The timer starts at boot, not in `PreStart`, where its ticks would only be stash
         });
 ```
 
-Each heartbeat resets the count. On the third silent tick the twin cancels its timer, tells its parent `ChargerWentOffline`, and becomes Offline, where it answers `GetStatus` with `Offline` and waits for a new `BootNotification`; a stray heartbeat does not bring it back. It tells its *parent* because the parent is responsible for it, as in section 2.4. Akka.NET cancels an actor's timers when it stops.
+Only a new `BootNotification`, not a stray heartbeat, brings an offline twin back.
 
-That last fact sets the limit of `IWithTimers`. A timer lives in memory, inside one incarnation of one actor, so a restart, a deployment or an actor that is stopped to save memory takes its pending ticks with it. A heartbeat watchdog can live with that: the next boot notification starts a new timer. A deadline that must fire even when nothing is running needs to be stored. Section 11.4 rebuilds timers from persisted state, and section 15.3 meets a process that has to wake up with no message to wake it, together with Akka.Reminders, the Akka.NET module for durable wake-ups.
+Akka.NET cancels an actor's timers when it stops. They live in the memory of one actor instance, so a restart or deployment loses pending ticks. A watchdog can tolerate that; a deadline that must fire even when nothing is running must be stored (sections 11.4 and 15.3; Akka.Reminders is Akka.NET's module for durable wake-ups).
 
 ### Testing with real time
 
-`ChargerTwinHeartbeatTests` uses a 200 ms interval and creates each twin with `ChildActorOfAsync`, which makes `TestActor` its parent:
+The tests use a 200 ms interval; `ChildActorOfAsync` makes `TestActor` the twin's parent:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Chargers/ChargerTwinHeartbeatTests.cs @ ch02-s07
@@ -730,11 +780,11 @@ That last fact sets the limit of `IWithTimers`. A timer lives in memory, inside 
         await ExpectMsgAsync(new ChargerWentOffline(ChargePointId, 3), cancellationToken: ct);
 ```
 
-Other tests keep a twin online with heartbeats every 50 ms and reboot an offline twin to watch it go offline again, proving the timer restarted. Real time makes these the slowest tests so far. Later chapters take real time out of tests twice: `FakeTimeProvider` (section 3.8) for pure domain code, and the TestKit's `TestScheduler` (section 15.7) for actor timers.
+Real time makes tests slow; sections 3.8 (`FakeTimeProvider`) and 15.7 (`TestScheduler`) replace it.
 
 ### AK1004: the scheduler that leaks
 
-`LeakyHeartbeatWatchdog.cs`, inside `#if DEMO_COMPILE_ERRORS`, uses the older `Context.System.Scheduler.ScheduleTellRepeatedly(...)` in `PreStart` and discards the result. Nothing cancels it when the actor stops or restarts. Akka.Analyzers flags it (output wrapped):
+`LeakyHeartbeatWatchdog.cs` uses the older `Context.System.Scheduler.ScheduleTellRepeatedly(...)`, which nothing cancels when the actor stops or restarts; Akka.Analyzers flags it (output wrapped):
 
 ```text
 $ dotnet build learn/Ch02.AkkaBasics.Tests -p:DefineConstants=DEMO_COMPILE_ERRORS
@@ -747,7 +797,7 @@ Timers.StartSingleTimer() or Timers.StartPeriodicTimer() instead.
 (https://getakka.net/articles/debugging/rules/AK1004.html)
 ```
 
-[AK1004](https://getakka.net/articles/debugging/rules/AK1004.html) is a warning in Akka.Analyzers 0.3.3; it shows as an error because the repo treats warnings as errors.
+[AK1004](https://getakka.net/articles/debugging/rules/AK1004.html) is a warning by default; the repo treats warnings as errors.
 
 > **Try it**
 >
@@ -760,13 +810,103 @@ Timers.StartSingleTimer() or Timers.StartPeriodicTimer() instead.
 >
 > The diff shows `6 files changed, 163 insertions(+), 10 deletions(-)`, and the run reports `total: 33`, `failed: 0`.
 
+::: story
+
+## The story: A folder called learn
+
+On Friday afternoon I heard Doug's keys in the corridor before I saw him.
+
+"Firmware," he said from the doorway. "The vendor keeps a catalog of the latest version for each model, and I want to know which of mine are behind. The catalog's slow. Some days it isn't there."
+
+He said it to Kevin, and I couldn't complain. It was Doug who had moved him.
+
+By Thursday we had about two hundred lines, written by hand, and Kevin had read every one of them. I had Akka.NET 1.5.76 open, which did everything our two hundred lines did and which he hadn't read. Then Doug came by to see the week's work. He had read the page I owed him, he said, and it was short. I chose to hear that as praise. He described two chargers we had nowhere to put: one that reconnects and can't be asked anything until it has said what it is, and one that drops off the network without a goodbye, while the board goes on calling it available. Kevin asked how many heartbeats he let one miss.
+
+"Type one," Doug said. "The last two rewrites typed all of theirs and never asked me anything, so you're ahead."
+
+Kevin typed three, and said aloud, to the room, that three missed heartbeats was his number and not Doug's. Then he took the framework, on his terms. Every feature would get a test before he believed in it.
+
+So on Friday the firmware got a test. Kevin's first version waited for the catalog inside the actor and then replied. The test passed, and he turned the screen toward Doug, who wasn't interested in the green.
+
+"What's it doing while the catalog takes its time? And the next one who asks it something?"
+
+I sat back to enjoy that. Since Tuesday the one asking had been Kevin, and the one being asked had been me.
+
+By Tuesday afternoon fifty threads had tried to start my connector, and one of them got it. I didn't get a minute with that. I had said at the support desk that it would work, talking too fast, and it had worked. Kevin read the one green line. Then he pointed out that the board in the depot office asked his service what every connector was doing, all day, and that mine could be told things and couldn't be asked.
+
+That was the week. Whatever I got working, he found the next thing it couldn't do, and he was right every time, which I was coming to think was the worst thing about him. He wrote a subscriber that threw an exception, and no test went red: my connector's loop had ended, and everything sent to it afterward was dropped. "It didn't fall over," he said. "It left." So we wrote something to watch the connector and start a new one behind the same address. The new one came up saying it was free, with the first driver's car still on the cable. Kevin went to the box on the whiteboard, and under the sentence and the blank after "Owner:" he wrote that a restarted connector forgets its session.
+
+Now Doug had done it to him, in two sentences, and Kevin took it better than I had. He answered with a test. He held the catalog's reply back and sent the actor a ping, and for 300 ms nothing came.
+
+"Everything waits behind one slow vendor," he said, and wrote the longer version, the one that doesn't wait. When he had it he made the catalog fail on purpose. The screen filled with errors, and under the errors was a line saying that every test had passed.
+
+"That's the vendor," Doug said. "That's the most accurate thing I've seen on this screen."
+
+"It's a catalog I faked."
+
+"And my list?"
+
+"You get a test that says we could make you one."
+
+Doug took that as about what he had expected, and the keys went back down the corridor.
+
+By the middle of the afternoon the sun had come around to Kevin's window, and the charger's actor was running inside a web application. Kevin stopped it and read a line out of its log. "'Host is stopping: draining charger twins.' It says goodbye. That's more than the chargers do." He ran everything we had: 46 tests, none failed. "The runtime I'll take." His eyes went to the box. "Bar that one."
+
+From Kevin that was a yes with a footnote, and I took it. On Monday I couldn't get a nod.
+
+Linda had come in behind us with her roll of paper under her arm, and she was reading the names of the tests down Kevin's screen. "Which rule does the connector actor run?"
+
+I wrote it on the whiteboard, outside the box: a connector hosts at most one session.
+
+"Who at the depot told you that?"
+
+"Nobody," Kevin said. "I typed it into the prototype five months ago. It seemed like something a connector would want. The three heartbeats are mine as well, and every status. All but one." He didn't look at me. "`"Reserved"` is Emily's."
+
+It was, and I felt it in my face. A couple of weeks before the depot went over its limit, a one-line ticket had asked for a way to let dispatch hold a connector for a bus. I added a string, and a color for it in the driver app. Kevin approved it in minutes. The check that starts a session never looked at it.
+
+"And a reserved connector," Linda said, "when somebody else's card taps it?"
+
+"The card starts a session. The label doesn't stop anything."
+
+"Is that what the depot wants?"
+
+"I don't know. I never asked."
+
+"Who would know?"
+
+"Rachel."
+
+Rachel works the early shift, and had gone home at two. I had her number. I got as far as finding it. But it was past four on a Friday, she was a name on a shift sheet to me and I was nobody at all to her, and the question had kept for weeks. I had an early shift of my own at the depot on Thursday of next week. I could ask her there, standing at the connector. I opened my notebook and wrote "Reserved: ask Rachel" at the top of Thursday's page. Linda watched me write it, and then went back to the names of Kevin's tests.
+
+We were packing up when Janet stopped in the doorway with her coat over her arm. "Is that the rebuild?"
+
+"It's forty-six tests in a folder called learn," Kevin said.
+
+"Out of how many?"
+
+"There isn't a how many."
+
+"It isn't a number I can take upstairs. Is any of them the rule that failed at the depot?"
+
+"No."
+
+"Whose rules are they?"
+
+"Mine. I typed them."
+
+Janet looked at the blank after "Owner:".
+
+"Ten weeks," she said, and went.
+
+:::
+
 ## 2.8 Supervision, backoff and the async question
 
-Ohmline's maintenance team wants the latest firmware for each charger model, from a vendor catalog over HTTP that is slow and sometimes down. A caching `FirmwareLookupActor` raises the two questions every actor doing I/O must answer: what happens to its mailbox while it waits, and what happens when the I/O fails. In the tests, a fake `FirmwareCatalogClient` returns a pending task until the test calls `Publish` or `Fail`, and counts lookups in `LookupCount`.
+An actor doing I/O must settle what its mailbox does meanwhile and what happens on failure. `FirmwareLookupActor` caches each charger model's latest firmware from a vendor catalog that is slow and sometimes down.
 
 ### PipeTo and a loading behaviour
 
-The actor never awaits the lookup. `PipeTo` turns the task's outcome into a message to itself, and the actor becomes Loading.
+The actor never awaits the lookup. `PipeTo` turns the task's outcome into a message to itself.
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Firmware/FirmwareLookupActor.cs @ ch02-s08
@@ -792,7 +932,7 @@ The actor never awaits the lookup. `PipeTo` turns the task's outcome into a mess
     }
 ```
 
-The handler returns at once, so the mailbox keeps running. `Sender` belongs to the current message, and by the time the task completes another message may be current, so the requester is captured and carried inside the private result records.
+Another message may be current when the task completes, so the result records carry the captured requester.
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Firmware/FirmwareLookupActor.cs @ ch02-s08
@@ -815,7 +955,7 @@ The handler returns at once, so the mailbox keeps running. `Sender` belongs to t
     }
 ```
 
-While Loading, the actor still answers `Ping` and stashes further lookups. On success it caches the release, answers the requester and replays the stash, so a second request for the model is served from the cache. A failure answers the requester and then throws, on purpose: the supervisor decides what a broken catalog means. The ping test's messages flow like this:
+While Loading, the actor answers `Ping` and stashes further lookups. A failure answers the requester, then throws on purpose so that the supervisor decides. The diagram shows a ping during a lookup (the test's fake catalog completes on `Publish`):
 
 ```mermaid
 sequenceDiagram
@@ -834,8 +974,6 @@ sequenceDiagram
     Note over L: Become(Ready), UnstashAll
 ```
 
-In `Given_a_lookup_in_flight_when_pinged_then_the_actor_answers_at_once`, the `Ask` for `Pong` succeeds while the lookup is pending, and `TestActor` receives the release only after the test publishes it.
-
 ### ReceiveAsync: simpler, and the mailbox waits
 
 `BlockingFirmwareLookupActor` is the same lookup with an `async` handler:
@@ -850,7 +988,7 @@ In `Given_a_lookup_in_flight_when_pinged_then_the_actor_answers_at_once`, the `A
         Receive<Ping>(_ => Sender.Tell(new Pong()));
 ```
 
-It reads like ordinary code, and `Sender` is still the original requester after the `await`. The price: Akka.NET suspends the mailbox until the task completes. In `Given_a_receive_async_handler_awaiting_io_when_pinged_then_the_ping_waits`, a `Ping` gets no answer for 300 ms; after `Publish` the release goes to the requester, and only then does the `Pong` arrive. The two styles compare like this:
+`Sender` is still the original requester after the `await`, but Akka.NET suspends the mailbox until the task completes, so a `Ping` waits behind the lookup:
 
 | | `PipeTo` + Loading + Stash | `ReceiveAsync` |
 |---|---|---|
@@ -861,7 +999,7 @@ It reads like ordinary code, and `Sender` is still the original requester after 
 
 ### Deciding what a failure means
 
-A parent's *supervisor strategy* decides what happens to a failed child. An ordinary parent declares one by overriding `SupervisorStrategy()`; without an override, the default `OneForOneStrategy` restarts the child for most exceptions, which is section 2.4's naive supervisor again. `OneForOneStrategy` affects only the failed child, and its *decider* maps the exception to a `Directive`. Here the parent is a backoff supervisor, so `FirmwareSupervision` hands it the strategy through `WithSupervisorStrategy`:
+A parent's *supervisor strategy* decides what happens to a failed child. The default, `OneForOneStrategy`, affects only that child and restarts it for most exceptions; its *decider* maps the exception to a `Directive`. An ordinary parent overrides `SupervisorStrategy()`; a backoff supervisor, which delays each restart, takes its strategy through `WithSupervisorStrategy`:
 
 ```csharp
 // File: learn/Ch02.AkkaBasics.Tests/Firmware/FirmwareSupervision.cs @ ch02-s08
@@ -887,17 +1025,17 @@ A parent's *supervisor strategy* decides what happens to a failed child. An ordi
     };
 ```
 
-- **Resume** keeps the actor and its state and drops the failed message; after a blank model name the cache survives (`LookupCount` stays 1).
-- **Restart** builds a fresh instance from `Props`, losing state, as in section 2.4.
-- **Escalate** fails the supervisor itself with the same exception, so that its own parent decides; use it for exceptions this level does not understand.
+- **Resume** keeps the actor and its state and drops the failed message.
+- **Restart** builds a fresh instance from `Props`, losing state.
+- **Escalate** fails the supervisor with the same exception, so its own parent decides; use it for exceptions this level does not understand.
 
-Restarting at once against a catalog that is down only adds load. `BackoffSupervisor` starts a new child after `minBackoff`, doubles the delay after each further failure up to `maxBackoff`, and adds up to 20% jitter so that many actors do not retry in step. `WithAutoReset` returns to `minBackoff` once a child has run for `resetAfter`. The tests read `BackoffSupervisor.GetRestartCount`: 1 after the failure, back to 0 once the new child has run 500 ms.
+Restarting at once only adds load to a catalog that is down. `BackoffSupervisor` starts a new child after `minBackoff`, doubles the delay after each further failure up to `maxBackoff`, and adds up to 20% jitter so actors do not retry in step. `WithAutoReset` returns to `minBackoff` once a child has run for `resetAfter`.
 
 > **Version note:** in Akka.NET 1.5.76 the factory is the static class `Akka.Pattern.Backoff`, whose `OnFailure(...)` returns `BackoffOptions`. There is no JVM-style `BackoffOpts`.
 
 > **Warning:** during the backoff there is no child, so messages sent to the supervisor in that window are not delivered to one. The restart test retries its final `Ask` inside `AwaitAssertAsync` for that reason. If callers need an answer during the backoff, look at `WithReplyWhileStopped`.
 
-Expect alarming output even when every test passes: Akka.NET logs each supervised failure at error level with its exception chain, such as `HttpRequestException: The catalog is down.`
+Akka.NET logs each supervised failure at error level, even when every test passes.
 
 > **Try it**
 >
@@ -912,7 +1050,7 @@ Expect alarming output even when every test passes: Akka.NET logs each supervise
 
 ## 2.9 Actors in the Generic Host
 
-Ohmline's services are ASP.NET Core applications, where configuration, dependency injection, logging and process lifetime belong to the .NET Generic Host. The actor system must start with the host, be reachable from endpoints, log where everything else logs, and stop cleanly during a deployment. Akka.Hosting 1.5.76, added to `Directory.Packages.props` here, does that. This section creates `learn/Ch02.Hosted`, a minimal API hosting one `ChargerTwin`, whose source it compiles by link from the learning tests.
+Akka.Hosting 1.5.76 ties the actor system to the .NET Generic Host, owner of configuration, dependency injection, logging and process lifetime. `learn/Ch02.Hosted` is a minimal API hosting one `ChargerTwin`.
 
 ```csharp
 // File: learn/Ch02.Hosted/ChargerApp.cs @ ch02-s09
@@ -939,17 +1077,14 @@ Ohmline's services are ASP.NET Core applications, where configuration, dependenc
                     })));
 ```
 
-Read it top to bottom:
-
-- **`AddAkka("learn", ...)`** registers an actor system that starts and stops with the host, and puts `ActorSystem` and `ActorRegistry` into dependency injection.
-- **`ConfigureLoggers`** sends actor log lines through Microsoft.Extensions.Logging.
-- **`WithActorAskTimeout`** replaces the infinite default for an `Ask` without a timeout, as a safety net.
-- **`WithActors`** creates top-level actors; `registry.Register<ChargerTwin>(twin)` files the `IActorRef` under a key type.
-- **`AddStartup`** runs a callback after the actors have started. This one adds a task to [*coordinated shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html), Akka.NET's ordered shutdown phases. `before-service-unbind` comes first (["The first pre-defined phase that applications can add tasks to"](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L1095-L1102)); later phases hand off shards and leave the cluster (Chapter 12). A real service would stop accepting work here.
+- **`AddAkka("learn", ...)`** registers an actor system that starts and stops with the host, and makes `ActorSystem` and `ActorRegistry` injectable.
+- **`WithActorAskTimeout`** replaces the infinite default.
+- **`WithActors`** creates top-level actors; `Register` files the `IActorRef` under a key type.
+- **`AddStartup`** runs after the actors start, here adding a task to [*coordinated shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html), Akka.NET's ordered shutdown phases. `before-service-unbind` comes first (["The first pre-defined phase that applications can add tasks to"](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka/Configuration/akka.conf#L1095-L1102)); later phases hand off shards and leave the cluster (Chapter 12). A real service would stop accepting work here.
 
 ### Reaching the actor from an endpoint
 
-An endpoint receives `IRequiredActor<ChargerTwin>` from dependency injection and awaits `GetAsync`, which waits until `WithActors` has registered the actor.
+An endpoint injects `IRequiredActor<ChargerTwin>`, whose `GetAsync` waits for the actor's registration.
 
 ```csharp
 // File: learn/Ch02.Hosted/ChargerEndpoints.cs @ ch02-s09
@@ -968,7 +1103,7 @@ An endpoint receives `IRequiredActor<ChargerTwin>` from dependency injection and
         }
 ```
 
-`AskTimeout` is 2 s. Any id other than `OHM-SLC-0042` gets 404; Chapter 12 replaces the single twin with a shard region. `POST /chargers/{id}/boot-notification` tells the twin a `BootNotification` and returns `202 Accepted`, standing in for the charger until the Device Gateway arrives in Chapter 16. A trimmed run:
+`AskTimeout` is 2 s. Ids other than `OHM-SLC-0042` get 404. `POST /chargers/{id}/boot-notification` stands in for the charger. Here is a trimmed run:
 
 ```text
 $ dotnet run --project learn/Ch02.Hosted --urls http://127.0.0.1:5089
@@ -988,7 +1123,7 @@ HTTP/1.1 200 OK
 {"chargePointId":"OHM-SLC-0042","status":"Available","firmwareVersion":"4.2.1"}
 ```
 
-The first request takes about two seconds: the booting twin stashed the question and the ask timed out. At boot the twin unstashes that `GetStatus` and answers it, but the temporary actor `Ask` created is gone, so the host logs a *dead letter*, a message with nowhere to go (wrapped):
+The first ask times out because the booting twin stashed the question. At boot the twin answers the stashed `GetStatus`, but `Ask`'s temporary actor is gone, so the host logs a *dead letter*, an undeliverable message (wrapped):
 
 ```text
 $ dotnet run --project learn/Ch02.Hosted --urls http://127.0.0.1:5089
@@ -999,7 +1134,7 @@ info: Akka.Actor.ActorSystem[0]
       delivered. [1] dead letters encountered. ...
 ```
 
-One is harmless; a steady stream means timeouts that are too short. Note Akka.NET's own prefix inside the Microsoft.Extensions.Logging category `Akka.Actor.ActorSystem`. Stopping the host with SIGTERM, as Kubernetes and systemd do, logs (wrapped):
+One is harmless; many mean timeouts are too short. Stopping with SIGTERM, as Kubernetes and systemd do, logs (wrapped):
 
 ```text
 $ kill -TERM <pid of Ch02.Hosted>
@@ -1013,7 +1148,7 @@ info: Microsoft.Hosting.Lifetime[0]
       Application is shutting down...
 ```
 
-Ctrl+C works from an interactive terminal, but a background process started by a non-interactive shell ignores SIGINT. `learn/Ch02.Hosted.Tests` starts the real host on port 0; one test calls `StopAsync` and finds "draining charger twins" in the captured logs, proving both the shutdown path and the logging bridge.
+Ctrl+C (SIGINT) works interactively, but background processes started by a non-interactive shell ignore it.
 
 > **Try it**
 >
@@ -1028,13 +1163,18 @@ Ctrl+C works from an interactive terminal, but a background process started by a
 
 ## 2.10 What actors do not give you: a model
 
-Look back at what this chapter solved. The double booking disappeared because one loop owned the connector's state. Replies, timeouts, restarts, lookup by identity, timers, I/O without a blocked mailbox, and a clean stop under a host all have a well-understood mechanism, and Akka.NET supplies each one. Those are concurrency and failure, and actors handle them well.
+Actors handle concurrency and failure, not rules; this chapter leaves undecided:
 
-Now look at what nobody decided. "A connector hosts at most one session" was assumed, not discovered; nobody asked whether a reserved connector may accept another driver's card, or what "occupied" means while a car sits plugged in after charging has ended. `ChargerTwin` invented four statuses and a rule about faults; Ohmline's operations team may use different words. Is the connector, the charge point or the site the thing that must be consistent, given that the site's power budget spans every connector? Is a twin's status a fact worth keeping, or a cache of the device? The `AkkaConnectorActor` would happily enforce the wrong rule with perfect concurrency.
+- whether a connector really hosts at most one session;
+- whether a reserved connector may accept another driver's card;
+- what "occupied" means for a car still plugged in after charging ends;
+- whether operations uses `ChargerTwin`'s invented statuses;
+- whether the connector, the charge point or the site must be consistent;
+- whether a twin's status is a fact worth keeping or a cache of the device.
 
-Those are modeling questions, and Evans's answer is to work them out with the people who know the business, in their language, and to draw boundaries around the rules rather than around the tables or the devices ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 2 "Communication and the Use of Language" and ch. 6 "The Life Cycle of a Domain Object"; summarized in his free [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) under "Ubiquitous Language" and "Aggregates"). Part II does that work: Chapter 4 discovers the domain with Domain Storytelling and EventStorming, and Chapter 5 draws the bounded contexts. Chapter 3 first sharpens the C# 15 tools the model will be written in.
+Evans's answer is to settle these with the people who know the business, in their language, and to draw boundaries around rules, not tables or devices ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 2 "Communication and the Use of Language" and ch. 6 "The Life Cycle of a Domain Object"; summarized in his free [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) under "Ubiquitous Language" and "Aggregates"). Chapters 4 and 5 do that work.
 
-The practical takeaway: before you write `ReceiveActor` for a domain concept, write down the invariant that actor exists to protect. If you cannot, you are not ready to write the actor.
+Before writing a `ReceiveActor` for a domain concept, write down the invariant it protects. If you cannot, you are not ready.
 
 ## Summary
 
@@ -1058,16 +1198,3 @@ Invariants (one session per connector, held by a single writer); Repositories an
 4. **Extend.** Starting from `ch02-s09`, add `POST /chargers/{id}/heartbeat` that tells the twin a `Heartbeat`. Write a test in `Ch02.Hosted.Tests` that boots the twin and posts a heartbeat, then reads status `Available`. Then explain what the hosted twin, which nobody sends heartbeats today, reports some minutes after a boot.
 5. **Break it.** At `ch02-s08`, delete `var requester = Sender;` from `FirmwareLookupActor` and use `Sender` inside the `PipeTo` lambdas instead. Build and expect Akka.Analyzers to object (rule [AK1005](https://getakka.net/articles/debugging/rules/AK1005.html) exists for `Sender` read inside a lambda passed to an asynchronous method); if your build lets it through, expect the lookup tests to time out. Explain what `Sender` refers to when the task completes.
 6. **Break it.** At `ch02-s01`, delete the `lock (_gate)` line and its braces from `LockedConnector.TryStartSession`. Expect `Given_a_free_locked_connector_when_two_drivers_tap_at_once_then_one_starts` to fail on every run, because the count of started sessions is 2 where 1 was expected.
-
-## Further reading
-
-- Carl Hewitt, Peter Bishop and Richard Steiger, [*A Universal Modular ACTOR Formalism for Artificial Intelligence*](https://www.ijcai.org/Proceedings/73/Papers/027B.pdf) (IJCAI, 1973). The paper that introduced actors; its section "Sending Messages and Creating Actors" holds the two operations this chapter builds first.
-- Gul Agha, [*Actors: A Model of Concurrent Computation in Distributed Systems*](https://dspace.mit.edu/handle/1721.1/6952) (MIT AI Lab Technical Report 844, 1985). Send, create and *become*: chapter 3 "Computation in Actor Systems" defines the replacement behavior and the `become` command.
-- Joe Armstrong, [*Making reliable distributed systems in the presence of software errors*](https://erlang.org/download/armstrong_thesis_2003.pdf) (doctoral dissertation, Royal Institute of Technology, Stockholm, 2003). The argument for letting processes crash under supervision; chapter 4 "Programming Techniques", sections 4.3 and 4.4.
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (Addison-Wesley, 2015). Request-Reply, Return Address and many more patterns, with actors; chapter 6 "Message Construction" for the reply patterns.
-- Gregor Hohpe and Bobby Woolf, [*Return Address*](https://www.enterpriseintegrationpatterns.com/patterns/messaging/ReturnAddress.html), from [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686) (Addison-Wesley, 2003), chapter 5 "Message Construction". The pattern behind `ReplyTo<T>` and `Sender`.
-- Akka.NET, [*ReceiveActor API*](https://getakka.net/articles/actors/receive-actor-api.html) (2026). `Receive`, `Become` and `IWithStash` from the source.
-- Akka.NET, [*Coordinated Shutdown*](https://getakka.net/articles/actors/coordinated-shutdown.html) (2026). The phases and how to add tasks.
-- Akka.NET, [*Testing Actor Systems*](https://getakka.net/articles/actors/testing-actor-systems.html) (2026). The TestKit, probes and why to test through messages.
-- Petabridge, [*Akka.NET Bootcamp*](https://petabridge.com/bootcamp/) (undated; site © 2015–2026). The Akka.NET team's free course, built, like this chapter, on Akka.Hosting; Unit 1, lesson 7 "Akka.Hosting, Routers, and Dependency Injection".
-- Microsoft, [*Channels*](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels) (2026). The `System.Threading.Channels` options behind `Mailbox<TMessage>`.

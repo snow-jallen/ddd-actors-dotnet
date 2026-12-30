@@ -1,11 +1,5 @@
 # Chapter 19. The Mobile Edge: An Offline-First .NET MAUI Driver App
 
-At 06:52 a delivery driver backs her van into bay 12 of the underground car park beneath the depot, two floors below the last bar of signal. She scans the connector's label, `OHM-SLC-0042/1`, leaves the spend cap at 40 USD and taps *Start charging*. The prototype app spins for thirty seconds and says "Network error". Upstairs, with one bar, she taps again, and the app says "409 Conflict".
-
-Both taps did something. The first request left the phone moments before the signal died: the server started a journey and held 40 USD on her card, and its 202 never came back. The second tap made a new command with new ids, and the charge point refused it, because the connector was busy with her own first charge. The prototype could not tell "not done" from "done, but the answer was lost", and it showed her a status code.
-
-At the next planning meeting someone asks the obvious question: the app is C# on .NET 11, like the server, so why not put the `ChargePoint` aggregate on the phone, let it decide offline, and sync later? This chapter answers it. The domain stays on the server, and the app becomes a bounded context of its own, with a short list of DDD and actor ideas that do pay off on a phone.
-
 > **In this chapter you will:**
 >
 > - place the driver app on Ohmline's context map as a downstream bounded context, and name five reasons why aggregates stay on the server;
@@ -21,27 +15,79 @@ At the next planning meeting someone asks the obvious question: the app is C# on
 > git checkout ch18-s09
 > ```
 
+::: story
+
+## The story: 409
+
+This part belongs to Nicole more than to me, and I am telling it out of its turn. Some weeks before it begins, her team sat at a folding table in the depot's training room with a cable and a list of names and put the driver prototype onto the phones of the delivery firm's trial drivers, one phone at a time, on the date she had promised their dispatcher in September.
+
+Then a Tuesday that spring, at 06:52. I have it from Sam's ticket, and from standing in the place afterward. One of those drivers backed her van into bay 12 of the car park under the depot, which is two floors below the last bar of signal. She scanned the label on the connector, `OHM-SLC-0042/1`, left the spend cap where it was, at USD 40, and tapped "Start charging". The app turned its circle for thirty seconds and then said "Network error". So she did what anybody would do. She walked up the stairs until her phone showed one bar, and tapped again. This time the app answered right away. It said "409 Conflict".
+
+The following Monday Sam brought the printed ticket to the Sessions team's planning meeting, and Nicole came with it. Nobody had invited her, and nobody was going to mention that. She didn't take a chair. Sam did, and laid the ticket in the middle of the table where Kevin and I could both read it.
+
+"She read me the number," Sam said, "and asked whether that was what it had cost her. I told her it wasn't a price." The pen came out. "What do I tell her it was?"
+
+I knew what it was. That is not a comfortable thing to know with Nicole standing behind your chair.
+
+"Both taps did something. The first one reached us. It started her charge and it held USD 40 on her card, and then our answer never got back down to her. The second tap went up with new ids on it, so to the charge point it was a stranger asking. And connector 1 was busy."
+
+"Busy with what?"
+
+"With her. With her own first charge."
+
+"She was in her own way," Sam said, and wrote that down.
+
+Kevin had been frowning at the ticket as if it were a test somebody else had written. "Why is the phone asking us at all? Her app is C# on .NET 11. So is the server. Put the `ChargePoint` aggregate on the phone. It decides down there with no signal, and it syncs when she finds a bar."
+
+I thought that was pretty good. I was about to say so, which would have been a mistake, and Nicole spared me.
+
+"All right. Two of my drivers are down there with no signal. Each of them has a copy of your charge point. They both start a charge on connector 1. What does each copy say?"
+
+Kevin took his time. He will not hurry a sum because he dislikes where it is going. "They both say yes."
+
+"Then they both find a bar, and your server turns one yes into a no. My app showed her a number she couldn't read. Yours would show her a word she can read, and then take it back."
+
+"A prototype isn't meant to be in a car park at 06:52."
+
+"And the label on yours says TEMPORARY."
+
+He looked at her, and then at the ticket, and let it go. By then I had sat across a table from Kevin most working days since September, and it was not a thing I had often seen him do.
+
+When the meeting broke up Nicole was waiting by the door. "Come and look at it."
+
+We went in my car. It is twenty minutes out to the depot. I tried the weather, and then I tried asking after her team, and she answered each with one word and went back to the side window. I parked on the street side of the fence, and we walked down two floors into the cold. The lights down there buzz. A van stood on charge against the far wall with nobody near it. Bay 12 had an oil stain, a connector on a post, and on the connector a label I could have recited.
+
+Nicole took out her phone and held it up so that I could see the top of the screen. No bars. I took mine out as well, I don't know why. It agreed with hers.
+
+"I've been your customer since September," she said. "Name one thing that reached me before something had broken in front of a driver."
+
+I stood in bay 12 and went looking for one. The list of things I had promised her was long, and I knew it well, having made it. The list of things that had arrived was shorter. I went down it twice and didn't find what she had asked for. I had a yes ready, as I always did, and for once it stayed where it was.
+
+She gave me long enough to be sure. Then she put the phone away and started for the stairs.
+
+It is two floors up to the first bar, and on the way she gave me all of them: everything I had ever sent her, in order, and in front of each one the ticket, or somebody's bad evening, that had gotten it out of me. She didn't raise her voice. In a stairwell she didn't need to. She walks fast, and I kept a step behind her and counted the stairs, because that was easier than counting the other thing.
+
+:::
+
 ## 19.1 Where the domain lives: the driver app as its own bounded context
 
 ### The question behind the prototype
 
-The tempting answer to the planning meeting goes like this. A `ChargePoint` decider is a pure function (section 7.4), so ship `Ohmline.Charging.Domain` in the app, let it decide "start charging" offline, store the events in SQLite and upload them later.
-
-Follow one invariant to see why this fails: a connector hosts at most one session. On the server that rule holds because one `ChargePointActor`, behind the shard region, sees every command for its charge point, one at a time (section 12.2). A phone sees only its own driver's commands. If two drivers in the same car park start charging offline on connector 1, both phones say yes, and the server must later turn one "yes" into a "no". The phone's decision was a guess.
+Could the `ChargePoint` aggregate decide offline on the phone? On the server, one `ChargePointActor` sees every command for its charge point (section 12.2), so it can hold a connector to one session. Two offline phones would both say yes.
 
 ### Five reasons the aggregates stay on the server
 
-ADR 0014, added at tag `ch19-s01`, records the decision and five facts behind it.
+ADR 0014 (tag `ch19-s01`) keeps the aggregates on the server for five reasons:
 
-1. **The client is untrusted.** A rule checked on the phone must be checked again on the server, so a shared aggregate gives two enforcement points of which only one counts.
-2. **Version skew.** Apps stay on old builds for months. An aggregate in the app would tie the domain's releases to the slowest app store; a contract can grow additively, an aggregate's rules cannot.
-3. **The phone sees projections, not event streams.** Its read models are shaped for screens (section 14.6). An aggregate there would be empty, or would need an event history holding other drivers' sessions.
-4. **A different consistency model.** On the server an aggregate decides at once and alone (ADR 0001); on the phone everything is provisional until the server accepts it, and a copy that pretends to decide produces "it said yes, and then it wasn't" bugs.
-5. **Trimming and packaging.** Everything the app references must survive trimming and ahead-of-time compilation, and section 19.10 shows that Akka.NET 1.5 does not.
+1. **The client is untrusted.** The server must recheck every rule.
+2. **Version skew.** Old builds live for months, so an aggregate there would tie the domain's releases to the slowest app store. A contract can grow additively; an aggregate's rules cannot.
+3. **The phone sees projections, not event streams.** An aggregate there would be empty, or need other drivers' history.
+4. **A different consistency model.** A server aggregate decides at once (ADR 0001); the phone's state is provisional until the server accepts.
+5. **Trimming and packaging.** App code must survive trimming and ahead-of-time (AOT) compilation; Akka.NET 1.5 does not (section 19.10).
 
 ### The Driver App as a bounded context
 
-The phone is not a degraded copy of Charging; it has its own model and words that the server never uses. A command is **pending** until the server answers it. The app is **syncing** while it sends pending commands or catches up. A command it could not send within a day has **failed to sync**. The phone is **offline** when it believes it has no usable network, a hint and never proof. A bounded context is the boundary inside which a model and its language apply ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Bounded Context"), and these words apply only on the phone. Tag `ch19-s01` adds the context to `docs/context-map.md`:
+A bounded context is the boundary inside which a model and its language apply ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Bounded Context"). On the phone, a command is **pending** until the server answers (an actor's persist cycle uses the word differently), and has **failed to sync** if it could not be sent within a day. The app is **syncing** while it sends or catches up, and **offline** when it believes the network unusable: a hint, never proof. `docs/context-map.md` gains:
 
 ```mermaid
 flowchart LR
@@ -56,11 +102,11 @@ flowchart LR
     CH -->|"Customer/Supplier, OHS/PL"| APP
 ```
 
-Charging is upstream. Its `/app/v1` endpoints and the SignalR hub at `/hubs/charging` form an **Open Host Service** (OHS), one protocol offered to every client, speaking a **Published Language** (PL) that knows nothing of aggregates ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", sections "Open Host Service" and "Published Language"). The relationship is **Customer/Supplier**: the Mobile team is the customer, and what its screens need, such as section 14.6's change feed, goes onto the Sessions team's backlog ([Vernon 2013](https://www.informit.com/store/implementing-domain-driven-design-9780321834577), ch. 3 "Context Maps", p. 92; Evans 2003, ch. 14, section "Customer/Supplier Development Teams"). Inside the app a thin **Anticorruption Layer** (ACL) turns DTOs into view state and rejection codes into sentences. The executable map of section 5.7 gains a row naming the artifacts that the rest of this chapter builds, from the client contracts to the app's `RejectionText`.
+Charging is upstream. Its `/app/v1` endpoints and `/hubs/charging` SignalR hub form an **Open Host Service** (OHS), one protocol for every client, in a **Published Language** (PL) that knows nothing of aggregates. The relationship is **Customer/Supplier**: the Mobile team's needs enter the Sessions team's backlog ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14, sections "Open Host Service", "Published Language" and "Customer/Supplier Development Teams"; [Vernon 2013](https://www.informit.com/store/implementing-domain-driven-design-9780321834577), ch. 3 "Context Maps", p. 92). The app's **Anticorruption Layer** (ACL) turns DTOs into view state and rejection codes into sentences.
 
 ### What the device owns
 
-The phone keeps four things of its own: the driver's **intent** until the server has answered it, in a durable outbox of commands whose ids the phone makes; a disposable **read-model cache**; **input validation** for fast feedback; and its **language**. `docs/canvases/bc-driver-app.md` records this in a [Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas) (ddd-crew, V5) whose role line reads "not an enforcer", and `docs/glossary.md` gains a Driver App section, plus a row warning that *pending* means something else in an actor's persist cycle.
+The phone owns a durable outbox of the driver's **intent**, a disposable **read-model cache**, **input validation** for fast feedback, and its **language**. Its [Bounded Context Canvas](https://github.com/ddd-crew/bounded-context-canvas) (ddd-crew, V5) calls it "not an enforcer".
 
 > **Try it**
 >
@@ -77,9 +123,9 @@ The phone keeps four things of its own: the driver's **intent** until the server
 
 ### What the phone may reference
 
-Since section 14.6 the driver app's endpoints have answered with DTOs in `Ohmline.Charging.Api/App/Dtos`. A phone cannot reference that project, which would pull in ASP.NET Core, Akka.NET and the domain. Nor should it reference `Ohmline.Charging.Contracts`, whose messages carry Shared Kernel types such as `ConnectorId` and `Money`. A Shared Kernel is a deliberate, jointly governed overlap between two contexts (section 5.5); the server's Shared Kernel is not the phone's, and a type there that changed shape would break every app in the store.
+A phone cannot reference `Ohmline.Charging.Api`, which pulls in ASP.NET Core, Akka.NET and the domain. Nor should it reference `Ohmline.Charging.Contracts`, whose Shared Kernel types (section 5.5), such as `Money`, it has no say in: a changed type would break every installed app.
 
-Tag `ch19-s02` therefore creates `Ohmline.Charging.Client.Contracts`, a project with no `ProjectReference`, no `PackageReference` and `IsAotCompatible` set to `true`, so the trimming and AOT analyzers check it on every build. `ClientContractsTests` in the architecture tests enforce all three. Every field is a primitive: a connector is its printed form, an amount is a `decimal` beside an ISO 4217 code, an id is a `Guid`:
+So `Ohmline.Charging.Client.Contracts` (tag `ch19-s02`) has no `ProjectReference` or `PackageReference`, and sets `IsAotCompatible` to `true`, which runs the trimming and AOT analyzers. Every field is a primitive:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Client.Contracts/Requests/StartChargingRequest.cs @ ch19-s02
@@ -92,11 +138,11 @@ public sealed record StartChargingRequest(
     string Currency);
 ```
 
-The app makes both ids at the tap, so a request sent again names the same command and journey (section 19.3). Acceptance is `CommandAcceptedDto(Guid CommandId, long Version)`, the app's id and the aggregate version after it. The project also holds the read-model and push DTOs and `RejectionCodes`, stable strings such as `already-ended` that the app turns into sentences (section 19.5).
+The app makes both ids at the tap. The reply, `CommandAcceptedDto(Guid CommandId, long Version)`, carries the resulting aggregate version.
 
 ### Serialization without reflection
 
-On a phone, reflection-based `System.Text.Json` is a liability, because the trimmer cannot see which properties reflection reads. The source generator writes the code at compile time:
+The trimmer cannot see what reflection reads, so a source generator writes the JSON code:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Client.Contracts/ChargingClientJsonContext.cs @ ch19-s02
@@ -116,7 +162,7 @@ On a phone, reflection-based `System.Text.Json` is a liability, because the trim
 public sealed partial class ChargingClientJsonContext : JsonSerializerContext;
 ```
 
-The server uses the same context: `AddChargingApi` puts it first in the minimal API's `TypeInfoResolverChain`, so both ends share one definition of every shape. `tests/Ohmline.ContractTests` pins each DTO with a golden file (section 16.10), checks that every exported type is in the context, and reads an answer carrying a field the app does not know yet:
+The server uses it too. `tests/Ohmline.ContractTests` pins each DTO with a golden file (section 16.10):
 
 *File: tests/golden/client/start-charging-request.json @ ch19-s02*
 
@@ -133,7 +179,7 @@ The server uses the same context: `AddChargingApi` puts it first in the minimal 
 
 ### The edge translates
 
-The `/app/v1` endpoints in `DriverAppCommands` are a thin translation. They read every field through the server's own value objects and report all invalid fields at once, look up the connector on its charge point, and tell the journey `StartCharging` with the hold as `new Money(spendCap, currency)`. A new `Edge.SendForAppAsync` turns the reply into the app's mapping, recorded in the project's `README.md`:
+The `/app/v1` endpoints in `DriverAppCommands` check fields through the server's value objects and report all invalid ones at once. The spend cap becomes the journey's hold. `Edge.SendForAppAsync` maps the reply:
 
 | Answer | Status | What the app does |
 |---|---|---|
@@ -143,9 +189,9 @@ The `/app/v1` endpoints in `DriverAppCommands` are a thin translation. They read
 | No answer in time | 504 | Transient; send again, same id |
 | Unavailable | 503 | Transient |
 
-An unknown connector is 422 `unknown-connector` here, not the operator endpoint's 404, so that every refusal the app sees carries a code. The app reads problems through its own `ProblemDto`, because ASP.NET Core's `ProblemDetails` belongs to the server.
+An unknown connector is 422, not 404, so every refusal carries a code.
 
-The README closes with five versioning rules for apps that stay in pockets for months. Add fields, never rename or remove one. The server tolerates missing fields. The app tolerates unknown fields and unknown codes. `RejectionCodes` values are append-only. A breaking change is `/app/v2` beside `/app/v1`. Sections 20.9 and 21.1 return to these rules.
+To version the contract, add fields, never rename or remove one. The server tolerates missing fields, the app unknown fields and codes. `RejectionCodes`, the stable code strings, is append-only. A breaking change is `/app/v2` beside `/app/v1`.
 
 > **Try it**
 >
@@ -159,11 +205,79 @@ The README closes with five versioning rules for apps that stay in pockets for m
 >
 > The diff ends `60 files changed, 1357 insertions(+), 166 deletions(-)`. The filtered run reports `total: 39, failed: 0`, and the full run 2,264 tests passing.
 
+::: story
+
+## The story: Send it twice
+
+On a Wednesday that spring it rained from breakfast on, and I walked over to the Mobile team's corner. Nobody had sent for me. I had not gone there unasked since the morning I carried my keyboard out of it, and Nicole and I hadn't talked properly since a call in the winter that ended in the middle of a sentence. My old desk still faced hers. Somebody had been keeping cables on the chair. She was at her own, with a drawer of test phones standing open beside her knee.
+
+"What are you going to do about bay 12?"
+
+"Send it again." She was peeling a sticker off the back of a phone and didn't look up. "The app waits thirty seconds. If nothing has come back, it sends the same start, with the same two ids it made at the tap."
+
+I stood there and followed a start in, in my head. It goes to what we call the journey, which is the thing that walks a single charge from the tap to the receipt, and it is the journey that puts the hold on the card. If a journey didn't keep hold of its ids, her second send was a second USD 40.
+
+I told her so. She waited. She'd had a great deal of practice at waiting for what I said next.
+
+"You're not saying yes."
+
+"I'll look."
+
+"That's new," Nicole said, and went back to the sticker.
+
+I went back to my desk and looked. It took the rest of that day and some of the evening.
+
+On Thursday I was at the drawer again. A charge point remembers the last 256 ids it accepted. A journey kept none.
+
+"Don't ship the resend. Not until a journey knows its own start when it sees it a second time." Then I said the part I had practiced on the way over. "Wednesday of next week."
+
+"That's another week of 'Network error' in bay 12. What do I get for it?"
+
+"A page. What the app may send twice, when it stops, and what we promise back."
+
+She took her notebook out of her bag, opened the front cover and laid it flat on the desk between us, where I could read it. She had never done that. Down the inside of the cover ran a column in her handwriting, and I was in every line of it. The top one said "API: yes, after the rebuild", with my initial and a Tuesday. Under it they went on, one yes after another. Each had the day I had said it. Not one had a day it was due. I read down the column. I remembered about half of them, and the ones I had forgotten were not the small ones.
+
+She uncapped a pen and wrote "page" below the last line, and after it, where the others had nothing, "Wednesday". She said nothing, and I had the sense to say nothing either.
+
+I mended my own side first. I was used to days that were handed to me. This one I had said aloud myself, in front of an open notebook, and it sat differently. By Tuesday a journey kept the id of the command that started it, and a start sent three times came back as version 1 each time. Then I wrote the page. It was one side of one sheet, and I cut it twice to keep it there. The app may resend after a network error, a 503 or a 504. It never resends after a 202, a 409 or a 422. After 24 hours it gives up.
+
+On Wednesday I was in early, and the page was on her desk before she was. I had meant to leave it there and go. That seemed the dignified thing. I was still standing by the drawer when she came round the corner with her coat on, at her usual speed.
+
+She read it through on her feet. "Which ticket is this for?"
+
+"None. This got here first."
+
+"First," she said, as if she were checking the word for faults. She found a pin and put the page up on the wall above the drawer. It hung a little crooked. Neither of us straightened it.
+
+Kevin arrived about then, carrying his laptop open. "I came to run the test that says your app never resends after a 409. It wants the MAUI workload, an Android SDK and a JDK." He looked at Nicole as though she had arranged that. "A rule I can't run is a rumor."
+
+Nicole laughed. It had been some time since I had heard her do it.
+
+"Here's a rule that's mine," she said. "A driver types the code off the label and puts a letter O for the zero. Under this page that's a 422, and she gets it at the top of the ramp. It should fail down at the charger. In words."
+
+"We have that rule on the server."
+
+"And yours wins. Mine's a copy. But she hears about the O while she's still standing at the label."
+
+"Put it where I can run it without a JDK, and I'll type a code wrong on purpose."
+
+I was still on the refusals. "And when it's the server that says no? She still gets a number."
+
+Nicole pulled a sheet from under her keyboard and turned it round to face me. One line was typed on it. "This connector is reserved for another driver."
+
+"Our message says token."
+
+"She hasn't got a token. She has a card and a van."
+
+I couldn't find an answer to that, standing there. I took the sheet with me.
+
+:::
+
 ## 19.3 Commands you can send twice
 
 ### Not done, or done and unheard
 
-In the car park, the first request reached the server and its 202 was lost; from the phone, that looks exactly like a request that never arrived. A 504 is no clearer, because the journey may carry out the start a moment after the edge gave up waiting. The phone's one safe move is to send **the same command** again, and the server's one safe answer is to recognize it. Helland makes the same point about any messaging that retries: the receiver must make a repeated message harmless (Helland, ["Idempotence Is Not a Medical Condition"](https://queue.acm.org/detail.cfm?id=2187821), *ACM Queue* 10(4), 2012).
+A phone cannot tell a lost 202 from a request that never arrived, and after a 504 the journey may still act. The one safe move is to resend **the same command**, and the receiver must make a repeat harmless (Helland, ["Idempotence Is Not a Medical Condition"](https://queue.acm.org/detail.cfm?id=2187821), *ACM Queue* 10(4), 2012).
 
 ```mermaid
 sequenceDiagram
@@ -183,9 +297,9 @@ sequenceDiagram
 
 ### The aggregates already remember
 
-Charge points and sessions already deduplicate. Section 12.6 gave every `DeciderActor` a window of the last 256 command ids, rebuilt on recovery because every event records the id of the command that caused it. Check and write are one decision of one single writer: a retry that arrives during the first persist waits in the mailbox and then finds its id, with no lock and no table of processed commands. This is the Idempotent Receiver pattern as Vernon presents it for actors ([Vernon 2015](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), ch. 9 "Message Endpoints", section "Idempotent Receiver", p. 382).
+Every `DeciderActor` keeps the last 256 command ids (section 12.6), rebuilt from its events on recovery. A retry during the first persist waits in the mailbox, then finds its id. This is the Idempotent Receiver pattern ([Vernon 2015](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), ch. 9 "Message Endpoints", section "Idempotent Receiver", p. 382).
 
-The journey, a process manager (Chapter 15), had no window. Tag `ch19-s03` makes it idempotent through the journey id the app gives it:
+The journey, a process manager (Chapter 15), had no window, so tag `ch19-s03` uses the app's journey id:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Journeys/ChargingJourney.cs @ ch19-s03
@@ -209,7 +323,7 @@ private static JourneyStep StartedAlready(
     };
 ```
 
-`JourneyTerms` keeps `StartedBy`, the command id stored in `JourneyStarted`, so the journey recognizes a repeat for its whole life. Another command with the same journey id is refused with `journey-exists`: the app makes both ids together, so that is a bug in the app, never a second driver. The new domain union `JourneyAnswer(AcceptedNow, AcceptedAsBefore, Refused)` becomes a reply in the shell:
+`StartedBy` is stored in `JourneyStarted`, so the journey recognizes repeats all its life. Another command with the same journey id is an app bug, refused with `journey-exists`. The shell replies:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/ChargingJourneyActor.cs @ ch19-s03
@@ -222,21 +336,21 @@ private CommandReply AnswerTo(JourneyStep step) => step.Answer switch
 };
 ```
 
-`_startedVersion` is taken from `LastSequenceNr` when `JourneyStarted` is stored or replayed. Before this tag a repeated start got the journey's *current* version, which would mislead a phone waiting for a read model at that version.
+`_startedVersion` is the version at `JourneyStarted`; the *current* one would mislead a phone waiting for a read model.
 
 ### One id, in the body
 
-Section 12.6 took the command id from an `Idempotency-Key` header and left a gap: a key reused with a different body went undetected. For the app, the id moves into the body, where it is part of the Published Language and is stored with the request, and the edge copies it into the command unchanged. A client may still send the header, but a header that names another command is refused with 400 `idempotency-key-mismatch` before anything reaches an actor, because a request with two ids would become two commands when sent again. The server still does not compare a repeated command's body with the first; the app rules that out by storing the request once and sending the stored bytes every time.
+The command id is in the body, not section 12.6's `Idempotency-Key` header, so it is part of the Published Language and is stored with the request. A header naming another command is refused with 400 `idempotency-key-mismatch`: two ids would become two commands on a resend. The server does not compare bodies; the app must resend the stored bytes.
 
 ### The contract, written down
 
-`docs/idempotency-contract.md` states both sides. The app makes ids at the tap, writes the command to its outbox before the first send, sends it again with the same ids after a network error, 503 or 504, never after 202, 409 or 422, and gives up after 24 hours. The server copies the id unchanged, answers a known command with its first answer, and remembers ids **for longer than the app sends them**.
+By `docs/idempotency-contract.md`, the app stores the command before the first send, resends it after a network error, 503 or 504, never after 202, 409 or 422, and gives up after 24 hours. The server repeats its first answer, and remembers ids **for longer than the app sends them**.
 
-That last rule needs arithmetic. A busy charge point with two connectors accepts about a hundred commands a day, well inside 256. A session accepts none after the stop that ends it, so the app's stop is always among its last commands, and the journey remembers its start for ever. If an aggregate ever accepted 256 commands within a day, a late duplicate would be decided again: a reservation would be refused as reserved for another token, its own.
+A busy two-connector charge point accepts about a hundred commands a day; an aggregate that accepted 256 within a day would decide a late duplicate again. A session accepts nothing after its stop, so the stop's id is never pushed out.
 
-Ohmline's three app commands need only deduplication, because "reserve connector 1" means the same whatever the phone last showed. A command decided against what the driver *saw* is different. Changing the spend cap of a running session would be one, since a cap chosen at 7 kWh may be wrong at 40 kWh. It would carry an `expectedVersion` and could be refused as `stale` (section 10.9 pointed ahead to this case). Ohmline has no such command yet.
+Deduplication is enough when a command means the same whatever the phone showed, as Ohmline's three commands do. One that depends on what the driver *saw*, such as changing a running session's spend cap, also needs an `expectedVersion` and may be refused as `stale` (section 10.9).
 
-The tests use real storage. `JourneySentTwiceTests` starts the journey actor on the SQLite journal of section 10.7, outside a shard region so the test decides when it stops, sends the same start twice, stops the actor, recovers it and sends the start a third time: all three replies are `CommandAccepted(1)` and the journal holds one `charging.journey-started.v1`. `RestartSurvivalTests` does the same for a stop against PostgreSQL across a node restart, and gets the same body back.
+`JourneySentTwiceTests` sends a start three times, once after recovery, and finds one event and three equal replies.
 
 > **Try it**
 >
@@ -254,9 +368,9 @@ The tests use real storage. `JourneySentTwiceTests` starts the journey actor on 
 
 ### Most of an app is not its pages
 
-A .NET MAUI project builds only where its workload, an Android SDK and a JDK are installed, and emulator tests are slow and fragile. Yet almost everything worth testing in the driver app has nothing to do with pages. The split follows the hexagonal shape of section 5.2. A plain library holds the logic and declares small ports for what only the platform provides; a thin **head**, the platform project in .NET MAUI terms, holds pages, dependency injection and adapters.
+MAUI needs its workload, an Android SDK and a JDK, and emulator tests are slow and fragile. So, in section 5.2's hexagonal shape, a plain library holds the logic and declares ports; a thin **head**, the platform project, holds pages, dependency injection and adapters.
 
-Tag `ch19-s04` creates `src/Mobile/Ohmline.Mobile.Core`, a `net11.0` library in `Ohmline.slnx` with `IsAotCompatible` on, one package, CommunityToolkit.Mvvm 8.4.2, and one project reference, the client contracts. The toolkit generates observable properties and commands from partial declarations, a form that C# 13's partial properties made possible:
+Tag `ch19-s04` adds the library, `src/Mobile/Ohmline.Mobile.Core`, which references only the client contracts and CommunityToolkit.Mvvm 8.4.2:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Listings/ChargePointListingViewModel.cs @ ch19-s04
@@ -288,11 +402,11 @@ public sealed partial class ChargePointListingViewModel(ChargingApiClient api) :
 }
 ```
 
-`[ObservableProperty]` generates the property's body and its change notification; `[RelayCommand]` turns `LoadAsync` into a `LoadCommand` the page binds to. `ChargingApiClient` is a typed client over an `HttpClient` the head provides, reading every body with `ChargingClientJsonContext`. The tests replace the server with `FakeServer`, an `HttpMessageHandler` that answers from a queue. Two ports complete the library: `IConnectivity`, "a hint, never proof", because a phone on a captive Wi-Fi reports internet it does not have, and `IAppDispatcher`, whose one method posts work to the UI thread.
+`[ObservableProperty]` generates the property's body and change notification; `[RelayCommand]` turns `LoadAsync` into a bindable `LoadCommand`. The ports are `IConnectivity`, only a hint because captive Wi-Fi reports internet it does not have, and `IAppDispatcher`, which posts to the UI thread.
 
 ### The head, in a solution of its own
 
-The head, `mobile/Ohmline.Mobile`, is not in `Ohmline.slnx`, or every build at the root would need the MAUI workload. A second solution at the root fails a bare `dotnet build` with MSB1011, and a solution filter only subtracts from a solution that would then contain the head. So `mobile/Ohmline.Mobile.slnx` lists the contracts, the core, its tests and the head, and `mobile/Directory.Build.props` imports the root file, so warnings as errors and CS8509 apply unchanged, then clears `TargetFramework` so the head's own frameworks apply (and turns off XAML incremental hot reload; see the version note in section 19.5):
+The head has its own `mobile/Ohmline.Mobile.slnx`. In `Ohmline.slnx` it would make every root build need the MAUI workload, and a second root solution fails a bare `dotnet build` with MSB1011. `mobile/Directory.Build.props` imports the root's settings but clears `TargetFramework`, so the head lists its own:
 
 ```xml
 <!-- File: mobile/Ohmline.Mobile/Ohmline.Mobile.csproj @ ch19-s04 -->
@@ -319,11 +433,11 @@ The head, `mobile/Ohmline.Mobile`, is not in `Ohmline.slnx`, or every build at t
 </PropertyGroup>
 ```
 
-Android is always built; iOS and Mac Catalyst only on a Mac, Windows only on Windows. API 24 is the oldest Android that .NET 11 supports. `MauiProgram` registers the core's services and one `HttpClient` whose base address, `http://10.0.2.2:5180`, comes from an embedded `appsettings.json`: the emulator reaches the development machine at `10.0.2.2`, and only Debug builds may use plain HTTP to it. MAUI's global usings bring a `Microsoft.Maui.Networking.IConnectivity`, so `MauiProgram` aliases the app's port. `ListingPage.xaml` declares `x:DataType`, so its bindings are compiled and checked at build time.
+API 24 is the oldest Android that .NET 11 supports. The emulator reaches the development machine at `10.0.2.2`; only Debug builds may use plain HTTP to it. Pages declare `x:DataType`, so the build checks bindings.
 
 ### Building on Linux, and without MAUI
 
-On Linux the head needs `dotnet workload install maui-android`, an Android SDK and a JDK; `mobile/README.md` shows how `InstallAndroidDependencies` fetches both. Without them, everything at the root still builds and tests, and only the mobile solution fails:
+On Linux, run `dotnet workload install maui-android`; `mobile/README.md` covers the SDK and JDK. Without them, only the mobile solution fails:
 
 ```text
 $ MSBuildEnableWorkloadResolver=false dotnet build mobile/Ohmline.Mobile.slnx
@@ -331,7 +445,7 @@ $ MSBuildEnableWorkloadResolver=false dotnet build mobile/Ohmline.Mobile.slnx
 error NETSDK1208: The target platform identifier android was not recognized. ...
 ```
 
-`tools/verify-tags.sh` builds the mobile solution at every tag that has it, and stops early if `ANDROID_HOME` or `JAVA_HOME` is unset, unless `OHMLINE_SKIP_MOBILE=1`. `MobileTests` enforce ADR 0014 from the phone's side: the core references no Ohmline assembly but the client contracts and no Akka.NET, MAUI or ASP.NET Core server assembly, and no mobile project references an `Akka` package.
+`MobileTests` enforce ADR 0014: the core references no Ohmline assembly but the client contracts, nor MAUI or ASP.NET Core's server, and no mobile project references Akka.NET.
 
 > **Version note:** the head builds with MAUI 11.0.0, the `$(MauiVersion)` of the .NET 11 SDK's workload set 11.0.100.1 (.NET for Android 37.2.31). MAUI 11.0.10 has since shipped as a NuGet-only update; the sample follows the workload. The build proves only that the head compiles and packages an APK. The sample has not been run on an emulator or a device, and iOS and Mac Catalyst were not built.
 
@@ -350,9 +464,9 @@ error NETSDK1208: The target platform identifier android was not recognized. ...
 
 ### Value objects that run before a command exists
 
-The start-charging screen asks for the connector, scanned or typed from its label, `OHM-SLC-0042/1`, and a spend cap, and it answers in Ohmline's words: a driver at a connector held for someone else reads "This connector is reserved for another driver.", never "409". Evans asks the team to exercise the ubiquitous language "relentlessly in all communication within the team and in the code" ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 2 "Communication and the Use of Language"; [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=11), "Ubiquitous Language", p. 4), and a driver's screens are where most people meet it.
+Evans asks for the ubiquitous language "relentlessly in all communication within the team and in the code" ([Evans 2003](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 2 "Communication and the Use of Language"; [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=11), "Ubiquitous Language", p. 4). That includes screens: "This connector is reserved for another driver.", never "409".
 
-A mistyped code should be caught at the charger, offline too, and never become a command. The app gets value objects of its own, shaped like the server's smart constructors (section 6.2) but returning the app's own `union ParseResult<T>(Parsed<T>, Invalid)`, where `Invalid` carries a sentence:
+A mistyped code never becomes a command, even offline: the app's value objects have smart constructors (section 6.2) that return `union ParseResult<T>(Parsed<T>, Invalid)`, where `Invalid` carries a sentence:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Charging/ConnectorCode.cs @ ch19-s05
@@ -372,9 +486,9 @@ public static ParseResult<ConnectorCode> TryParse(string? text)
 }
 ```
 
-The rules duplicate the server's `ConnectorId` on purpose, and the type's remarks say so. That is not a Shared Kernel: the phone's copy exists for feedback, the server's is authoritative, and when they disagree the server's rejection settles it. `SpendCap` does the same for the amount, from 1 to 500 USD in whole cents, parsed in the phone's culture, so a phone set to German reads `40,50` as 40.50 USD.
+The rules duplicate the server's `ConnectorId` on purpose. That is not a Shared Kernel: the phone's copy is for feedback, the server's is authoritative and settles any disagreement. `SpendCap` accepts 1 to 500 USD in whole cents, parsed in the phone's culture (`40,50` on a German phone).
 
-`StartChargingViewModel` builds a request only when both fields parse:
+`StartChargingViewModel` shows each field's own error and builds a request only when both parse:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Charging/StartChargingViewModel.cs @ ch19-s05
@@ -394,11 +508,11 @@ return new StartChargingRequest(
     Currency: SpendCap.Currency);
 ```
 
-The positional pattern over two union values reads as the rule: unless both are parsed, there is no request. Both ids are version 7 Guids made from the injected clock at the tap, so they sort by time in the journal, the outbox and the logs.
+Version 7 Guids sort by time.
 
 ### Unions for what a screen can be
 
-A screen is waiting, ready, offline or failed; a command is queued, sending, accepted, rejected or failed to sync. Booleans such as `IsLoading` and `HasError` allow combinations that mean nothing, and Wlaschin's advice is to make such states unrepresentable ([Wlaschin 2018](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), ch. 6 "Integrity and Consistency in the Domain", and ch. 7 "Modeling Workflows as Pipelines", section "Modeling an Order as a Set of States"). C# 15 unions do, with the Driver App's glossary as case names:
+Booleans such as `IsLoading` and `HasError` allow meaningless combinations; C# 15 unions make them unrepresentable ([Wlaschin 2018](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), ch. 6 "Integrity and Consistency in the Domain", and ch. 7 "Modeling Workflows as Pipelines", section "Modeling an Order as a Set of States"):
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Charging/CommandStatus.cs @ ch19-s05
@@ -419,7 +533,7 @@ public sealed record Rejected(string Code, string Text);
 public sealed record FailedToSync;
 ```
 
-`ScreenState` is `union ScreenState(Loading, Ready, Offline, Failed)`. Neither crosses the wire: they are in-process state, as ADR 0003's house rule demands. The head renders a union through a small `StateView` that asks an `IStateTemplates` for the template of the current case and binds it to the case:
+`ScreenState` is `union ScreenState(Loading, Ready, Offline, Failed)`. Neither union crosses the wire (ADR 0003). The head's `StateView` calls this method to find the current case's template:
 
 ```csharp
 // File: mobile/Ohmline.Mobile/Views/ScreenStateTemplates.cs @ ch19-s05
@@ -433,7 +547,7 @@ public (DataTemplate Template, object Case) Select(object state) => (ScreenState
 };
 ```
 
-Add a case to `ScreenState` and this switch stops compiling, because CS8509 is an error in the head too; the `null` arm covers `default(ScreenState)` (section 3.3). The page gives one template per case, each compiled against its case's type, and binds two `StateView`s to the view model:
+CS8509 is an error here too, so a new case stops the build; the `null` arm covers `default(ScreenState)` (section 3.3). The page gives one template per case:
 
 ```xaml
 <!-- File: mobile/Ohmline.Mobile/Pages/StartChargingPage.xaml @ ch19-s05 -->
@@ -447,7 +561,9 @@ Add a case to `ScreenState` and this switch stops compiling, because CS8509 is a
 <views:StateView State="{Binding Status}" Templates="{StaticResource StatusTemplates}" />
 ```
 
-MAUI 11's XAML source generator rejects `required` and `init` properties set from XAML (MAUIX2005), so the template properties are plain settable ones. `ExhaustivenessDemo.cs` in the core's tests leaves out the `Offline` arm inside `#if DEMO_COMPILE_ERRORS`:
+MAUI 11's XAML source generator rejects `required` and `init` properties (MAUIX2005), so the template properties are plain settable ones.
+
+`ExhaustivenessDemo.cs` leaves out the `Offline` arm:
 
 ```text
 $ dotnet build tests/Ohmline.Mobile.Core.Tests -p:DefineConstants=DEMO_COMPILE_ERRORS
@@ -458,7 +574,7 @@ $ dotnet build tests/Ohmline.Mobile.Core.Tests -p:DefineConstants=DEMO_COMPILE_E
 
 ### Codes become sentences
 
-`RejectionText.For` is the app's half of the ACL for refusals: a switch from each `RejectionCodes` constant to a sentence, such as `already-ended` to "This charge has already ended.", with a discard arm for codes a newer server may send, as section 19.2's rules require. `RejectionTextTests` check that every code in `RejectionCodes.All` has its own sentence and that `"stale"`, an empty string and `null` get the fallback. At this tag the view model still sends directly through `ChargingApiClient`; section 19.6 replaces that.
+In the ACL, `RejectionText.For` maps each code to a sentence, such as `already-ended` to "This charge has already ended.", with a discard arm for codes a newer server may send.
 
 > **Version note:** `mobile/Directory.Build.props` sets `EnableMauiIncrementalHotReload` to `false`. Before the release, MAUI 11's XAML incremental hot reload generator failed with `error CS0200: Property or indexer 'ShellItem.Items' cannot be assigned to` in `AppShell.xaml.uc.xsg.cs` when the compiler server had already built a different `AppShell.xaml` at the same path, which is what checking out another tag does. On the released MAUI 11.0.0 the head built with the setting turned on across six tag checkouts and the error did not return, but no release note says it is fixed, so the setting stays as a precaution. Classic XAML hot reload still works.
 
@@ -473,13 +589,89 @@ $ dotnet build tests/Ohmline.Mobile.Core.Tests -p:DefineConstants=DEMO_COMPILE_E
 >
 > The core's tests report `total: 47, failed: 0`, and a full solution run reports 2,335. The build with the demo symbol fails with the CS8509 above.
 
+::: story
+
+## The story: In her pocket
+
+One afternoon that spring Nicole had the Mobile team's corner arranged the way she wanted it, with Sam in the good chair and Kevin and me side by side on the edge of a desk, like people waiting to be seen. Late sun came in across the open drawer and showed the dust on the test phones. My page was still pinned above it, and I had brought a notebook in the hope of being asked for another. She took a phone from the drawer, held its button down until she was satisfied nothing would come of it, and handed it to Sam.
+
+"It's flat," Sam said.
+
+"It's playing a phone. None of this has happened. You're in bay 12, no signal. You tap Start and you put it in your pocket, and while you're carrying parcels, Android ends the app, which it's allowed to do. What has become of your tap?"
+
+Sam looked at the dark screen. "It's gone. And I'm upstairs thinking well of you."
+
+People looked at me then, lost things being mostly mine. For once I was hearing about one before it had happened to anybody, and I got as far as "We could". There was nothing to put after it. The page over the drawer said what the app might send twice, and this tap was never sent at all.
+
+"We never heard from her," I said. "There's nothing on our side to mend."
+
+"No. This one's mine." Nicole said it the way you would claim a coat. "Before the app sends anything, it writes down what she asked for. In a file, on the phone. The file outlives the app."
+
+"And on your next build?" Kevin said. "Until we answer, that file is the only record that she asked."
+
+"Sent first, or carried across. Never deleted. What worries me is the sending. The tap wants to send. So does a new bar, and so does a timer, and so does the app coming back to the front. Sooner or later two of them send the same command at once."
+
+Kevin slid off the desk. "So one loop reads a queue, and everybody else leaves a note. That's the mailbox we wrote by hand in our second week. Put Akka.NET on the phone."
+
+I liked that one as well. This time I kept it to myself.
+
+"Two weeks ago you wanted the charge point on the phone."
+
+"That was the rules. This is the plumbing."
+
+"Then go and find out." She turned back to Sam, who was still in bay 12, not having been told otherwise. "You tapped Start. What should the screen say?"
+
+"Charging."
+
+"Are you?"
+
+Sam considered the phone. "I asked."
+
+"Then that's all the screen may say. Now tap Stop. The card says 'Stopping...'. Emily, your answer comes back and names version 3. Is her card at version 3 by then?"
+
+"No. The card's a copy. It catches up when it's told."
+
+"Then the dots stay until it has."
+
+It was the one thing anybody needed from me that afternoon, and when she had it she went straight on. I wrote the dots down and found I didn't mind.
+
+Sam had a question from the other end of the phone. "A driver phones me at ten about a tap at seven. What do I look at?"
+
+That one was mine. "The trace," I said. "From when the request reached us."
+
+"Which was whenever she found a bar. I asked about seven."
+
+I had nothing that began at seven. Everything I had ever built started when a request arrived. Before that she was a woman with a phone in her pocket, and I had never had to think about her.
+
+"Then it starts in her hand," Nicole said. "At the tap."
+
+"One story." Sam turned the phone over. "I'll hold you to one."
+
+A week later we were in the same corner. Kevin had a table, printed. Before he let anybody read it he said that none of it had been run on a phone. He said it twice, the second time to Sam. "Fully trimmed, or compiled ahead of time, Akka.NET 1.5 dies creating the actor system. And its scheduler ticks every 10 ms. In her pocket." He put the page on Nicole's desk. "The thinking, yes. The framework, no."
+
+"You proposed it."
+
+"And I checked it."
+
+"So I write the loop myself."
+
+"We did, once. It isn't long."
+
+She pinned his table up over the drawer, beside my page. I was glad of the company.
+
+Sam had taken the flat phone out of the drawer again, unasked, and held it out to her. "It never did tell me whether I was charging."
+
+"It doesn't know." Nicole took it from Sam and turned it face up on her palm. "It knows you asked."
+
+She put it back in the drawer with the others, and left the drawer open.
+
+:::
+
 ## 19.6 Offline first: a durable outbox drained by a mailbox
 
 ### Intent that survives a dead network and a killed app
 
-Two floors underground the driver taps *Start charging*, pockets the phone, and Android, short of memory, kills the app in the background. [The MAUI documentation](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/app-lifecycle#cross-platform-lifecycle-events) warns that after `Window.Stopped` there is no guarantee an app will resume, because the operating system may terminate it ("App lifecycle", section "Cross-platform lifecycle events"). A request in flight or a retry timer held in memory is gone.
-
-The answer is section 16.3's outbox, turned around. Billing's outbox makes a fact durable before telling anyone; **the app's outbox** makes the driver's *intent* durable before any network call, and sending becomes a separate job that can happen now, in an hour, or after a restart. Tag `ch19-s06` adds `Microsoft.Data.Sqlite` 11.0.0, the repo's single CPM version, to the core library, and `SqliteOutbox` with one table, `outbox(command_id TEXT PRIMARY KEY, kind, aggregate_key, payload, created_utc, attempts, status, version, code, reason, trace_parent)`, in WAL mode so screens can read while the dispatcher writes:
+After `Window.Stopped` the operating system may terminate the app ([The MAUI documentation](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/app-lifecycle#cross-platform-lifecycle-events), "App lifecycle", section "Cross-platform lifecycle events"). So **the app's outbox** makes the driver's *intent* durable before any network call, as Billing's outbox (section 16.3) does for facts. `SqliteOutbox` (tag `ch19-s06`, `Microsoft.Data.Sqlite` 11.0.0) has one table, keyed by command id, in WAL mode so screens can read while the sending loop writes:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Outbox/SqliteOutbox.cs @ ch19-s06
@@ -502,7 +694,7 @@ public async Task<bool> EnqueueAsync(
 }
 ```
 
-The payload is the request already serialized in the Published Language, so a retry sends the same bytes, and `INSERT OR IGNORE` makes a second enqueue of the same command a no-op. `StartChargingViewModel` now enqueues and nudges instead of sending, and it keeps the request made at the first tap until the driver edits a field or the server refuses it, so a double tap is one command with one id and one row. "Sending" is never stored: a command being sent when the app dies is still queued.
+The payload is the serialized request, the bytes every retry sends; `INSERT OR IGNORE` makes a second enqueue a no-op. `StartChargingViewModel` now enqueues instead of sending, and keeps the first tap's request until the driver edits a field or the server refuses it, so a double tap is one row. "Sending" is never stored: a command in flight when the app dies is still queued. Only a transient failure loops back:
 
 ```mermaid
 stateDiagram-v2
@@ -517,11 +709,9 @@ stateDiagram-v2
     FailedToSync --> [*]
 ```
 
-These are `CommandStatus`'s cases. Only the transient path loops back, with the same command id.
-
 ### One reader, the actor's shape
 
-The tap, a connectivity change, the app returning to the foreground and a retry timer all want to trigger a send. If each sent on its own, two could send the same row at once, or out of order. Section 2.2 built the cure by hand: a `Channel` with a single reader, whose one loop is the only code that acts. `OutboxDispatcher` is that shape again, with no actor framework:
+Taps, connectivity changes, returns to the foreground and a retry timer all trigger sends; handled independently, they could send rows twice or out of order. So `OutboxDispatcher` has section 2.2's shape, a single-reader `Channel` whose one loop alone acts. Triggers only leave a message; `FlushRequested` lets its sender wait for the drain:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Outbox/OutboxDispatcher.cs @ ch19-s06
@@ -543,11 +733,9 @@ private async Task ReceiveAsync(CancellationToken stopping)
 }
 ```
 
-`Nudge()` writes a message and returns at once; whoever calls it never waits and never locks. The dispatcher's channel carries a private `union Signal(Nudged, FlushRequested)`, where `FlushRequested` lets a test or a pull-to-refresh wait for the drain.
-
 ### Draining in order
 
-The drain first gives up on old commands, then sends the rest oldest first:
+The drain expires old commands, then sends oldest first:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Outbox/OutboxDispatcher.cs @ ch19-s06
@@ -570,7 +758,7 @@ private async Task DrainAsync(CancellationToken stopping)
         Publish(row.CommandId, new Sending(attempt));
 ```
 
-Connectivity only saves the battery: offline, the drain sends nothing. An attempt is counted before it is made, so one the app dies in still counts. The answer is a third union, `SendOutcome(SendAccepted, SendRejected, SendTransientFailure)`:
+An attempt is counted before it is made, so one the app dies in still counts. The answer is a union, `SendOutcome`:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Outbox/OutboxDispatcher.cs @ ch19-s06
@@ -601,13 +789,13 @@ Connectivity only saves the battery: offline, the drain sends nothing. An attemp
 }
 ```
 
-An accepted row records the server's version, which section 19.7 needs. A rejected row is final and does not hold up the next command. A transient failure **stops the drain**: while the first command's fate is unknown, sending the second could reach the server out of the driver's order. The timer retries after 2 s, doubling to at most 5 minutes, spread by ±20% jitter so that a thousand phones that lost the network together do not return in the same second. `StatusChanged` goes through `IAppDispatcher.Post`, so view models hear it on the UI thread.
+A rejected row does not hold up the next. A transient failure **stops the drain**: that command's fate is unknown, so the next could overtake it. The timer retries after 2 s, doubling to at most 5 minutes, with ±20% jitter so phones do not return together.
 
-`HttpCommandSender` maps HTTP to a `SendOutcome` by section 19.2's table: 202 is accepted, 400, 409 and 422 are rejected with the problem's code, and everything else, including 408, 429, every 5xx, a timeout and no network, is transient, because the command may or may not have been carried out.
+`HttpCommandSender` treats 202 as accepted, 400, 409 and 422 as rejected, and all else (408, 429, every 5xx, a timeout, no network) as transient, because the command may have been carried out.
 
 ### The window drives the dispatcher
 
-The head ties the dispatcher to the window's lifecycle:
+The window's lifecycle events drive the dispatcher, which also nudges itself on `IConnectivity.ConnectivityChanged`:
 
 ```csharp
 // File: mobile/Ohmline.Mobile/App.xaml.cs @ ch19-s06
@@ -627,8 +815,6 @@ private void Resume()
 }
 ```
 
-The dispatcher itself nudges on `IConnectivity.ConnectivityChanged`, which keeps that behaviour testable in the core. The head passes the database, `Path.Combine(FileSystem.AppDataDirectory, "ohmline-driver.db3")`, as a connection string, so the library never touches MAUI.
-
 > **Warning:** The outbox is the phone's only durable record of the driver's intent. An app update that drops or recreates the file loses commands the driver believes were given. Treat its file and tables as durable names, as ADR 0009 does from tag `ch19-s08`: drain or migrate them across app versions, never delete them.
 
 > **Try it**
@@ -646,7 +832,7 @@ The dispatcher itself nudges on `IConnectivity.ConnectivityChanged`, which keeps
 
 ### A card that shows at once, and is never ahead of the facts
 
-Opened in the car park, the app should show the session card at once with the last known energy, not a spinner. Tag `ch19-s07` caches the driver-app read model of section 14.6 in `SqliteReadModelCache`, a table `session_card(token_uid, session_id, version, json)` in the outbox's file, with a version-guarded upsert like the server's projections (section 13.5):
+Tag `ch19-s07` caches section 14.6's read model in the outbox's file, so the session card shows offline. The upsert is version-guarded (section 13.5):
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/ReadModels/SqliteReadModelCache.cs @ ch19-s07
@@ -659,11 +845,11 @@ upsert.CommandText = """
     """;
 ```
 
-A push that arrives twice, late or out of order changes nothing, and a `feed_position` row per token moves only forward in the same database transaction. The cache is disposable: drop both tables and the server's feed fills them again.
+A push that arrives twice, late or out of order changes nothing. In the same transaction a `feed_position` row per token, the last feed entry read, moves only forward. The server's feed can refill both tables.
 
 ### Pushes, and the pull that covers their gaps
 
-`LiveUpdatesClient` connects to section 14.5's hub, joins the token's group and applies each `driverCardChanged` to the cache. SignalR keeps nothing for an absent client, and a reconnect is a new connection in no group (["Manage users and groups in SignalR"](https://learn.microsoft.com/en-us/aspnet/core/signalr/groups#add-or-remove-connections-from-a-group)). `WithAutomaticReconnect` tries four times, after 0, 2, 10 and 30 s, then closes, and it never retries the first start (["ASP.NET Core SignalR .NET client"](https://learn.microsoft.com/en-us/aspnet/core/signalr/dotnet-client#automatically-reconnect), section "Automatically reconnect"). So the client has its own loop, and after every connect it rejoins and pulls what it missed from `GET /app/v1/tokens/{uid}/feed?after=`:
+`LiveUpdatesClient` applies pushes from section 14.5's hub to the cache. SignalR keeps nothing for an absent client, and a reconnect is a new connection in no group (["Manage users and groups in SignalR"](https://learn.microsoft.com/en-us/aspnet/core/signalr/groups#add-or-remove-connections-from-a-group)). `WithAutomaticReconnect` tries four times, after 0, 2, 10 and 30 s, then closes, and never retries the first start (["ASP.NET Core SignalR .NET client"](https://learn.microsoft.com/en-us/aspnet/core/signalr/dotnet-client#automatically-reconnect), section "Automatically reconnect"). So the client has its own loop, and after every connect it rejoins the token's group and pulls what it missed from `GET /app/v1/tokens/{uid}/feed?after=`:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/ReadModels/LiveUpdatesClient.cs @ ch19-s07
@@ -702,7 +888,7 @@ private async Task JoinAndCatchUpAsync(CancellationToken stopping)
 }
 ```
 
-`Reconnected` calls `JoinAndCatchUpAsync`, and `Closed` returns to `ConnectAsync` while the client runs. `FeedCatchUp` reads pages from the cached position until one is empty. The head starts the client on `Created` and `Resumed` and stops it on `Stopped`, because no phone keeps a socket open in the background; reaching a closed app would need the platforms' push services, left out here.
+`Reconnected` calls `JoinAndCatchUpAsync`, and `Closed` returns to `ConnectAsync`. The client stops on `Stopped`: phones keep no socket open in the background, and reaching a closed app needs the platforms' push services.
 
 ```mermaid
 sequenceDiagram
@@ -718,11 +904,9 @@ sequenceDiagram
     Live->>Cache: ApplyAsync: not newer, ignored
 ```
 
-`FeedCatchUpTests` checks that a simulated reconnect reads only the missed entries, and `DriverAppLiveTests` runs the app's `LiveUpdatesClient` against the real node: catch-up brings the card at version 1, the stop's push version 2, `ended`.
-
 ### Optimistic, without lying
 
-Section 14.2 set the rule: an optimistic value needs a visible pending mark, removed by the read model rather than by the command's 202. In Helland's terms the app shows a guess, which must look like one until the facts arrive (Helland, ["Memories, Guesses, and Apologies"](https://web.archive.org/web/20090331110649/http://blogs.msdn.com/pathelland/archive/2007/05/15/memories-guesses-and-apologies.aspx), blog post, 15 May 2007). `SessionCardView.Merge` is a pure fold over the cached cards and the outbox rows of the last 24 hours, oldest first:
+An optimistic value is a guess, and must look like one until the facts arrive (Helland, ["Memories, Guesses, and Apologies"](https://web.archive.org/web/20090331110649/http://blogs.msdn.com/pathelland/archive/2007/05/15/memories-guesses-and-apologies.aspx), blog post, 15 May 2007): it needs a visible pending mark, removed by the read model, not by the 202 (section 14.2). `SessionCardView.Merge` folds the last 24 hours' outbox rows, oldest first, over the cached cards as pending overlays:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/ReadModels/SessionCardView.cs @ ch19-s07
@@ -739,9 +923,9 @@ bySession.TryGetValue(Guid.Parse(command.AggregateKey), out var card);
 };
 ```
 
-While a stop is queued or sending, the card says "Stopping...". After the server accepts it at version 3, the overlay **stays** until the cached card has version 3, because a 202 means the aggregate decided, not that the read model shows it. A start's overlay goes when its session has a card, found by the journey id (section 15.3 names the session after the journey). A rejected command shows its `RejectionText` instead.
+A stop accepted at version 3 keeps its "Stopping..." overlay until the cached card has version 3: a 202 means the aggregate decided, not that the read model shows it. A start's overlay goes when its session, found by journey id, has a card.
 
-`SessionCardViewModel` refreshes on every `CardsChanged` and `StatusChanged`, one refresh at a time behind a `SemaphoreSlim`; otherwise a refresh that read before a push could finish last and put a stale overlay back.
+`SessionCardViewModel` runs one refresh at a time, or a slow one could restore a stale overlay.
 
 > **Try it**
 >
@@ -758,7 +942,7 @@ While a stop is queued or sending, the card says "Stopping...". After the server
 
 ### A trace that starts in the driver's hand
 
-Chapter 17's traces begin at the HTTP edge, which for the app is too late: a start sent three hours after the tap should still be one story. Tag `ch19-s08` adds `MobileDiagnostics` to the core, one `ActivitySource` named `Ohmline.Mobile`, BCL types only like the server's diagnostics classes (section 17.1). The tap starts `tap start-charging`, the outbox stores its `traceparent` in the `trace_parent` column, and each send attempt starts its own span:
+Tag `ch19-s08` gives the core one `ActivitySource`, `Ohmline.Mobile`, using BCL types only (section 17.1). The outbox stores the tap span's `traceparent`, and each send attempt starts its own span:
 
 ```csharp
 // File: src/Mobile/Ohmline.Mobile.Core/Diagnostics/MobileDiagnostics.cs @ ch19-s08
@@ -779,9 +963,9 @@ public static Activity? StartSend(
 }
 ```
 
-In the same process the attempt is the tap's child. After a restart the tap's span died with its process, so the attempt starts a trace of its own with a **link** to the tap, section 17.7's relationship for work caused by, but not part of, an earlier operation. `SqliteOutbox.EnqueuedByThisProcess` tells the cases apart.
+In the same process the attempt is the tap's child. After a restart the tap's span has died with its process, so the attempt starts its own trace with a **link**, which marks work caused by, but not part of, the tap (section 17.7).
 
-From there the trace follows Chapter 17's paths: `HttpClient`'s handler injects `traceparent`, as on any .NET platform (not yet observed on a device), ASP.NET Core extracts it, and section 17.4's trace envelope carries it through the shard region into the journey. `TapToJournalTraceTests` runs the app's outbox and dispatcher against a node in memory and writes the span tree to its test output; one recorded run, ids cut to four hex digits:
+`HttpClient` injects `traceparent` (not yet observed on a device), ASP.NET Core extracts it, and section 17.4's trace envelope carries it into the journey. One run of `TapToJournalTraceTests` against an in-memory node, ids shortened:
 
 | Source | Span | Id | Parent |
 |---|---|---|---|
@@ -792,13 +976,13 @@ From there the trace follows Chapter 17's paths: `HttpClient`'s handler injects 
 | `Ohmline.ActorShell` | `process ChargingJourneyActor` | `d741` | `e940` |
 | `Ohmline.ActorShell` | `persist JourneyStarted` | `14e3` | `d741` |
 
-All thirteen spans of the run share one trace id; `stash` is section 17.6's span for a start that arrived while the journey was recovering. The node's SDK exports the app's spans too, because its `AddSource("Ohmline.*")` matches in the same process, and since the in-memory test server injects no `traceparent`, the test adds a `DelegatingHandler` that does what `HttpClient`'s handler does on a phone.
+All thirteen spans (six shown) share one trace id; `stash` marks a start that arrived during recovery (section 17.6). The in-memory server injects no `traceparent`, so the test adds a handler that does.
 
-Pushes do not parent client work, so `DriverCardChanged` gains an optional, additive `TraceParent` from `DriverAppProjection`'s span, and the app links its `apply driverCardChanged` span to it. SignalR's own invocations, such as `JoinToken`, carry the trace in hub message headers under the `Microsoft.AspNetCore.SignalR.Client` source.
+Pushes do not parent client work; the app links its `apply driverCardChanged` span to the push's optional `TraceParent`.
 
 ### The SDK lives in the head, and must be started by hand
 
-The OpenTelemetry SDK is a host concern, so it lives in the head, and `MobileTests` now forbid it in the core. MAUI never starts hosted services, so nothing builds the tracer provider unless the head asks:
+The OpenTelemetry SDK is a host concern, so `MobileTests` forbid it in the core. MAUI never starts hosted services, so the head must build the tracer provider itself:
 
 ```csharp
 // File: mobile/Ohmline.Mobile/MauiProgram.cs @ ch19-s08
@@ -830,7 +1014,7 @@ The OpenTelemetry SDK is a host concern, so it lives in the head, and `MobileTes
             });
 ```
 
-`MauiTracingTests` verifies this without MAUI: a span started before the provider is resolved is `null`, and the one after is exported. Release builds keep one trace in ten, because phones are many, and no span carries what the driver typed. The exporter exists only when `Ohmline:OtlpEndpoint` is set, since a phone has no environment variables; `docs/observability.md` explains how to point an emulator at the local Collector; in production a phone exports to a public, authenticated Collector, never to a dashboard. `Aspire.Hosting.Maui` is still a preview and could not be verified without an emulator, so the AppHost is unchanged.
+Until the provider is resolved, a started span is `null` (`MauiTracingTests`). Release builds keep one trace in ten, and no span carries what the driver typed. Production phones export to a public, authenticated Collector, never to a dashboard. `Aspire.Hosting.Maui` is a preview and was not verified, so the AppHost is unchanged.
 
 > **Try it**
 >
@@ -845,7 +1029,7 @@ The OpenTelemetry SDK is a host concern, so it lives in the head, and `MobileTes
 
 ## 19.9 Persistence and CQRS: the server versus the phone
 
-Both sides of Ohmline now store data and separate writing from reading:
+Both sides store data and separate writing from reading:
 
 | Concern | Server (Charging) | Phone (Driver App) |
 |---|---|---|
@@ -859,17 +1043,15 @@ Both sides of Ohmline now store data and separate writing from reading:
 | Schema evolution | Events are kept for ever (Chapter 20) | Drop the cache; drain or migrate the outbox |
 | Failure | Supervision and recovery | Process death at the OS's whim |
 
-The first two rows differ in kind. On the server, `JourneyStarted` in the journal *is* what happened, and every read model can be rebuilt from it (section 14.8). On the phone, delete `session_card` and `feed_position` and `FeedCatchUp` refills them. The outbox cannot be treated that way, because until the server answers, its rows are the only record that the driver asked for anything. Yet it holds commands, not events: `start-charging` may be refused, and the phone never writes "charging started".
+The cached cards can be deleted and refilled from the feed; the outbox cannot, because until the server answers, its rows are the only record that the driver asked. They are commands, not events: `start-charging` may be refused. The phone learns versions only from the server; the overlay rule compares `outbox.version`, where a command was accepted, with `session_card.version`, which the card shows.
 
-Identity shows the same split. The server numbers each aggregate's events, and that sequence number is the version every reply carries. The phone names commands with version 7 Guids and learns versions only from the server: `outbox.version` holds the version a command was accepted at, `session_card.version` the version the card shows, and section 19.7's overlay rule compares exactly those two.
-
-The rule both sides share fits in one line: **commands are intent, events are fact, and only the server writes facts.** If you find yourself writing an event on the phone, you are either building the local-first case of section 19.10, or you are about to show a driver something the server may later contradict.
+On both sides **commands are intent, events are fact, and only the server writes facts**, except in section 19.10's local-first case.
 
 ## 19.10 Should the phone run actors? Local-first as the exception
 
 ### The evidence
 
-The dispatcher has the actor's shape, which raises the question of running Akka.NET itself on the phone. The research behind this chapter published a minimal program that creates an `ActorSystem`, asks a `ReceiveActor` and terminates, in several ways, on linux-x64 standing in for a phone's trimming and AOT toolchain:
+A minimal program that asks one `ReceiveActor` was published on linux-x64, standing in for a phone's toolchain:
 
 | Akka.NET | Publish mode | Runs |
 |---|---|---|
@@ -879,21 +1061,21 @@ The dispatcher has the actor's shape, which raises the question of running Akka.
 | 1.6.0-beta5 | Full trimming | Yes |
 | 1.6.0-beta5 | NativeAOT | Yes |
 
-Under full trimming and NativeAOT, 1.5.73 fails inside `ActorSystem.Create` when System.Configuration cannot initialize; issue [akkadotnet/akka.net#5153](https://github.com/akkadotnet/akka.net/issues/5153) has reported the same error under Xamarin since 2021. MAUI's default partial trimming keeps Akka.NET whole and it runs, but an app that opts into full trimming or NativeAOT, an option on Apple platforms and experimental on Android in .NET 11, cannot use it. None of this was run on a device, and iOS's own runtime was not tried. The sample now pins 1.5.76, which was not measured; its [release notes](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76) state that "AOT is not supported on Akka.NET 1.5".
+1.5.73 fails inside `ActorSystem.Create` when System.Configuration cannot initialize; issue [akkadotnet/akka.net#5153](https://github.com/akkadotnet/akka.net/issues/5153) has reported the same error under Xamarin since 2021. So apps that opt into full trimming or NativeAOT (an option on Apple platforms, experimental on Android in .NET 11) cannot use it. None of this was run on a device or on iOS's own runtime. The sample now pins 1.5.76, which was not measured; its [release notes](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76) state that "AOT is not supported on Akka.NET 1.5".
 
-Other costs add up. Akka.Hosting relies on hosted services that MAUI never starts ([dotnet/maui#2244](https://github.com/dotnet/maui/issues/2244)), so `AddAkka` is unavailable; MAUI support for 1.6 is a draft pull request, [akkadotnet/akka.net#8790](https://github.com/akkadotnet/akka.net/pull/8790). Akka.NET 1.5.73 adds about 2.4 MB of assemblies and a scheduler that ticks every 10 ms. And a backgrounded process may be killed at any time, so actor state would have to be rebuilt from local storage on every resume, the work the outbox already does.
+MAUI never starts the hosted services Akka.Hosting relies on ([dotnet/maui#2244](https://github.com/dotnet/maui/issues/2244)), so `AddAkka` is unavailable; MAUI support for 1.6 is a draft pull request, [akkadotnet/akka.net#8790](https://github.com/akkadotnet/akka.net/pull/8790). Akka.NET 1.5.73 also adds about 2.4 MB of assemblies and a scheduler that ticks every 10 ms. A backgrounded process may be killed at any time, so actor state would be rebuilt on every resume.
 
 > **Version note:** 1.6.0-beta5 trims a trivial actor with no warnings and runs it under NativeAOT with three warnings left (measured on linux-x64); the full AOT work is tracked in [akkadotnet/akka.net#7246](https://github.com/akkadotnet/akka.net/issues/7246). Re-test when 1.6 is stable and MAUI hosting support has shipped.
 
 ### The verdict
 
-On phones: actor thinking yes, actor framework no. A single-reader `Channel` gives the app serialized processing without locks or dependencies, and `MobileTests` keeps `Akka` packages out of every mobile project. Kiosks, desktops and edge boxes are different: a depot site controller on mains power and a trusted LAN, with a long-lived process, is a reasonable home for a local actor system, especially once 1.6 is stable.
+On phones, use the actor's shape without the framework: a single-reader `Channel`. A depot site controller, with mains power, a trusted LAN and a long-lived process, can reasonably host a local actor system, especially once 1.6 is stable.
 
 ### When the device must decide
 
-The genuine exception is not about frameworks. Some devices must decide while disconnected, and their decisions must stand. A field technician logging "connector 2 cable damaged" in a basement records a fact the moment she makes it; documents edited offline on several devices are another case. Kleppmann and colleagues call this **local-first software** ([Kleppmann et al. 2019](https://www.inkandswitch.com/essay/local-first/), Onward! 2019), and put conflict-free replicated data types (CRDTs) forward as its foundation. In this book's terms, the device owns its own aggregate and event log, and changes merge later through those CRDTs or a server-side reconciliation that can accept every device's facts.
+Some devices' offline decisions must stand: a technician logging "connector 2 cable damaged" in a basement records a fact. This is **local-first software** ([Kleppmann et al. 2019](https://www.inkandswitch.com/essay/local-first/), Onward! 2019), whose authors propose conflict-free replicated data types (CRDTs) as its foundation. The device owns its aggregate and event log; changes merge later through CRDTs or a server-side reconciliation that can accept every device's facts.
 
-Ohmline's driver commands are not that case. "One session per connector" and "the site stays within its power budget" are invariants over shared state that no single phone can see: another driver, another app, an RFID card at the same charger. A phone that decided "charging started" offline would be guessing about state it does not hold, and the server would have to apologize later. That is why the app keeps intent, and the server keeps facts.
+Ohmline's driver commands are not that case: "one session per connector" and "the site stays within its power budget" are invariants over shared state that no single phone can see.
 
 ## Summary
 
@@ -918,14 +1100,3 @@ Bounded Context; Ubiquitous Language; Context Map; Customer/Supplier; ACL; OHS; 
 4. **Extend.** Starting from `ch19-s06`, add a reserve-connector screen that goes through the outbox (`OutboxKinds.ReserveConnector` and `HttpCommandSender.RouteOf` already know the route). Prove it with a view-model test in the style of `StartChargingViewModelTests` that a double tap enqueues one row with the aggregate key `OHM-SLC-0042/1`.
 5. **Break it.** At `ch19-s06`, change the `SendTransientFailure` case in `OutboxDispatcher.DrainAsync` from `return` to `break`, so the drain carries on after a failure. Expect `Given_a_transient_failure_then_the_commands_after_it_wait_their_turn` to fail: the second command is sent while the first is still unanswered.
 6. **Break it.** At `ch19-s07`, replace `card.Version >= accepted` in `SessionCardView.Shows` with `true`. Expect `Given_a_stop_when_the_pushed_card_catches_up_then_the_overlay_goes` to fail, because "Stopping..." disappears at the 202 while the card still says charging.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design: Tackling Complexity in the Heart of Software*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (Addison-Wesley, 2003). Chapter 14, "Maintaining Model Integrity", defines Bounded Context, Customer/Supplier, Open Host Service, Published Language and Anticorruption Layer.
-- Vaughn Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (Addison-Wesley, 2013). Chapter 3, "Context Maps", and chapter 13, "Integrating Bounded Contexts", on integrating them through a Published Language.
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (Addison-Wesley, 2015). The Idempotent Receiver (ch. 9 "Message Endpoints", p. 382) and Guaranteed Delivery (ch. 5 "Messaging Channels", p. 175) patterns behind the outbox and the command-id window.
-- Pat Helland, ["Idempotence Is Not a Medical Condition"](https://queue.acm.org/detail.cfm?id=2187821), *ACM Queue* 10(4) (2012). Why retried messages force idempotent receivers.
-- Pat Helland, ["Life Beyond Distributed Transactions: An Apostate's Opinion"](https://queue.acm.org/detail.cfm?id=3025012), *ACM Queue* 14(5) (2016), section "Remembering Messages as State". Entities that remember the messages they have seen, the server's half of this chapter.
-- Martin Kleppmann, Adam Wiggins, Peter van Hardenberg and Mark McGranaghan, ["Local-first software: You own your data, in spite of the cloud"](https://www.inkandswitch.com/essay/local-first/) (Onward! 2019). The case where the device owns its data and merges with CRDTs.
-- Microsoft, [*App lifecycle*](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/app-lifecycle#cross-platform-lifecycle-events) (.NET MAUI, 2026), section "Cross-platform lifecycle events". What `Stopped` and `Resumed` promise, and what they do not.
-- Microsoft, [*ASP.NET Core SignalR .NET client*](https://learn.microsoft.com/en-us/aspnet/core/signalr/dotnet-client#automatically-reconnect) (2026), section "Automatically reconnect". Automatic reconnect, its delays, and why the first start needs its own retry loop.

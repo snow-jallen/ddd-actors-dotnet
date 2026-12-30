@@ -1,11 +1,5 @@
 # Chapter 17. Tracing Through the Mailbox
 
-At 07:52 a bus driver at the depot taps "Start charging" for connector `OHM-SLC-0042/1`. The app shows "Starting…", and two minutes later "Could not start". The driver moves to the next connector, which works, and the bus leaves late. By 09:00 support has a ticket: "start failed at 0042/1, no reason shown".
-
-The on-call engineer turns on ASP.NET Core's tracing and finds that start's trace. It is one span long: `POST /journeys`, answered `202 Accepted` in 4 ms. Everything that decided the outcome happened after that, in actors. The edge asked the charge point, a journey locked the token and asked Site Energy for power, placed a hold through a port and sent `RemoteStart` towards the charger, and a timer finally gave up. Some of that ran on another node, and all of it went through a mailbox. The logs are there, thousands of lines from three processes, and nothing joins the ones about this start.
-
-Chapters 10 to 16 made each step correct. This chapter makes them visible as one distributed trace that follows a charge through shard regions, actors, the journal and the projections. .NET's tracing stops at the first mailbox, and most of this chapter is about why, and what the shell must do about it.
-
 > **In this chapter you will:**
 >
 > - give each bounded context one `ActivitySource` and one meter, using BCL types only, and wire the OpenTelemetry SDK in one place, `Ohmline.ServiceDefaults`;
@@ -21,13 +15,95 @@ Chapters 10 to 16 made each step correct. This chapter makes them visible as one
 > git checkout ch16-s10
 > ```
 
+::: story
+
+## The story: No reason shown
+
+On the Sunday after the notice my father phoned at six. He had left me with a question the week before, and I answered it first: when it rains she does what she does when it doesn't, slower, with a bag on the clipboard. "She would," he said. Then I told him what I had been saving for him all weekend: it had come on Thursday evening, and nobody had touched a charger. He asked who went out. Nobody went out, I said. The evening duty officer had been in the depot office through the whole of it, with both hands in her jacket pockets. "So somebody was there," he said, and asked when the car had last had its oil changed.
+
+I had expected to be pleased for longer than that. The record of that Thursday was the first one anybody had typed, and Irene's whole reply to it was "Received. Thank you." Janet read it out to us twice. Then, in the first week of March, a letter came. It set the renewal of the depot's agreement for the week after next Thanksgiving, and it said Northgate would decide on the year's record: every notice from then until the renewal, and every record we sent back.
+
+Russ didn't withdraw his quote. He put it in a drawer, Janet told me, and she seemed to know which drawer. He had also done a sum, which she repeated to me on the stairs as if she wished it had been hers. Eleven more of our sites had the depot's problem. That was eleven quotes like the one in his drawer, or it was one agreement. She wanted the eleven added on the day of the renewal.
+
+On the second Monday of March the rest of the depot moved onto the new system. That Wednesday a wind got up before it was light and was still leaning on the building at nine, when Sam asked me to come along to the support desk. I had been waiting for that since Monday. For two days every start at the depot had been ours, and each time my phone lit up I read the name on it before I read anything else.
+
+The ticket was already on the left, where the ones with no answer go. At 07:52 a bus driver at the depot had tapped "Start charging" for connector `OHM-SLC-0042/1`. The app said "Starting…", and two minutes later it said "Could not start". The driver moved to the next connector, which worked, and the bus left late. Along the top Sam had written, in pen: start failed at 0042/1, no reason shown.
+
+A bus had left late in September as well, and that one was my doing. This one was nobody's that we could find, and I caught myself feeling better about that than I had any right to.
+
+Matt was on call. He came over with his laptop and the last inch of a coffee, drank the coffee, turned on request tracing and found the start. Then he looked at it for so long that Sam asked him to read it out.
+
+"Post journeys. Accepted. Four milliseconds."
+
+Sam waited, pen up. Somewhere behind us a window shifted in its frame.
+
+"It took two minutes to fail," Sam said, "and you have four milliseconds of it."
+
+"I have the part where we said we'd try."
+
+Sam wrote that on the ticket and put quotation marks round it.
+
+By half past nine we were in Matt's corner with the server cupboard humming at our backs. Kevin had wheeled his own chair over. Janet stayed on her feet. The trace was up on Matt's screen. One span, `POST /journeys`, `202 Accepted`, 4 ms. Everything that decided whether that bus got its power had happened after that line, in actors, and some of those were on another node. We had logs. We had thousands of lines from three processes, and nothing in any of them to say which lines belonged to this start.
+
+"Go by the clock," I said. "It's two minutes on one connector."
+
+Kevin went on scrolling. "It's two minutes at eight minutes to eight. Every bus on the morning shift is in there. I can find you plenty of starts. I can't find you this one."
+
+"You could if you read them."
+
+"Until when?"
+
+"Lunch."
+
+"And the next one?" He swung his chair round to face me, and I saw that he was enjoying himself. "If you want a job reading logs till lunch, take it. I'd like the thing to tell me."
+
+I would have gone another round. We hadn't argued in front of Janet since before Christmas, and I had missed it.
+
+"Which part took the two minutes?" Janet said.
+
+Kevin turned back to her. "I can recite what should have happened." He did, in one breath and without looking at anything: the token locked, the money held, power asked of the site, the charger told to go. "I can't show you what did."
+
+When my father asked who went out, I had thought he was missing the point. Now I stood behind Kevin's chair with one line to look at, and what I wanted was somebody who had been there.
+
+Janet kept her voice down. She nearly always does, and it is no comfort. "Three days. The whole depot has been on it for three days, and nobody in this corner can tell me why a bus left late. If that had been a notice, there's a record due at Northgate tomorrow, and I sign it." She looked at the screen. "I'd rather not spend thirty-eight weeks hoping they don't ask."
+
+Nobody had anything for that. Down in the street something metal went over in the wind.
+
+"All of it ends in a rule deciding something," Matt said at last. "Put a span inside `Decide`. Then the reason's in the trace."
+
+"And what would a test of one rule have to start?" I said.
+
+He began to tell me, and stopped at the third thing. "All right. Where, then?"
+
+"Around the rules," Kevin said.
+
+"Which file is that?"
+
+"It's a direction. It isn't a file yet."
+
+"Wherever it goes." Janet was already leaving. "The next one of these gets read to me by somebody who has more than one line."
+
+Sam had followed us over and stood through all of it holding the ticket. "What do I tell the driver?"
+
+There were two people left in that corner better placed to say, and both of them looked at me.
+
+"That we don't know."
+
+"Don't know yet," Sam said, writing.
+
+"Don't know."
+
+Sam crossed out a word.
+
+:::
+
 ## 17.1 Signals in .NET and observability as a port
 
 ### Where telemetry code may live
 
-Before you wire any exporter, decide which projects may mention telemetry at all. Ohmline's domain projects reference no package (section 5.3). A span named "process ChargePointActor" or a counter of rejected commands describes how the model runs, not what it means, and `Decide` should stay a pure function.
+Telemetry describes how the model runs, not what it means, so it stays out of the domain projects and the pure `Decide`.
 
-This is the hexagonal architecture's question in a new place. In [Cockburn's ports and adapters](https://alistair.cockburn.us/hexagonal-architecture/) ("Hexagonal Architecture", 2005), the application is developed and tested in isolation from its eventual devices and databases: it talks to the outside world through a **port**, and a technology-specific **adapter** converts between that port and the technology. In .NET, the composition root is where the adapter is plugged in. For telemetry, .NET already draws that line. The BCL defines the recording APIs, and OpenTelemetry's .NET SDK is a listener that plugs into them:
+In [Cockburn's ports and adapters](https://alistair.cockburn.us/hexagonal-architecture/) ("Hexagonal Architecture", 2005), an application reaches the outside through a **port**; a technology-specific **adapter**, plugged in at the composition root, converts. Here the BCL's recording APIs are the port, and OpenTelemetry's .NET SDK plugs in as a listener:
 
 | Signal | BCL API you record with | What the SDK adds |
 |---|---|---|
@@ -35,11 +111,11 @@ This is the hexagonal architecture's question in a new place. In [Cockburn's por
 | Metrics | `Meter`, `Counter<T>`, `Histogram<T>` | aggregation, readers, exporters |
 | Logs | `ILogger` | a logging provider that exports records |
 
-A **span** is one timed operation with a name, a kind, attributes and a parent; .NET calls it an `Activity`. A **trace** is the tree of spans that share one trace id.
+A **span** (.NET's `Activity`) is one timed operation with a name, kind, attributes and parent. A **trace** is the tree of spans sharing a trace id.
 
 ### One source and one meter per context
 
-Tag `ch17-s01` adds a diagnostics class beside each context's actors, or in the host for Billing and the Device Gateway, which have no actors project. The actor shell gets its own, `Ohmline.ActorShell`, because it knows no context. Charging's class is the pattern for all seven:
+Tag `ch17-s01` adds a diagnostics class like Charging's per context, plus one for `Ohmline.ActorShell`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Diagnostics/ChargingDiagnostics.cs @ ch17-s01
@@ -66,13 +142,9 @@ public static class ChargingDiagnostics
 }
 ```
 
-The name is durable, like a shard type name. Hosts subscribe to it, dashboards filter by it, and ADR 0009 lists it. The `ActivitySource` is static. `StartActivity` returns `null` until some listener asks for `Ohmline.Charging`, so every call site writes `span?.SetTag(...)`, and an unobserved span costs a null check.
+ADR 0009 lists the names. `StartActivity` can return `null`, so call sites write `span?.SetTag(...)`, and an unobserved span costs a null check.
 
-The meter is different: the host's `IMeterFactory` makes it, caches it by name and disposes it with the host, as the doc comment says. This section only names the meter; the instruments arrive in section 18.1.
-
-Why one per context, rather than one per actor class or one for all of Ohmline? The bounded context is already the boundary of a language and a team (Chapter 5), so one name per context gives an operator a meaningful switch, such as sampling Site Energy differently. A source per class would make every new actor a configuration change; one for everything would make the switch useless.
-
-The third signal, `ILogger`, needs no class; section 18.4 routes Akka.NET's logging into it with the trace id attached. The domain cannot record a span, and that is the point: what a decider decided is visible in its events and in the spans the shell records around it. The price of a static source is that tests cannot each have their own; section 17.3 isolates them by trace id instead.
+A source per actor class would make every new actor a configuration change; one for all Ohmline could not sample contexts differently.
 
 > **Version note:** .NET 11 adds `services.AddTracing(...)`, which registers `ActivityListener`s and rules that select the sources and activities each listener receives, and an `ActivitySourceFactory` that creates sources through DI (["Configure distributed tracing in .NET"](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/distributed-tracing-configuration)). The page warns that these rules do not affect listeners that telemetry exporters create. How all this interacts with the SDK's `AddSource` is untested here, so Ohmline keeps the static source.
 
@@ -91,7 +163,7 @@ The third signal, `ILogger`, needs no class; section 18.4 routes Akka.NET's logg
 
 ### One adapter for every host
 
-The sources exist, and nothing listens to them, so nothing is recorded. Three hosts run Ohmline's code: `Ohmline.Node`, `Ohmline.DeviceGateway` and `Ohmline.Billing`. Each already calls `AddServiceDefaults()` from `Ohmline.ServiceDefaults` (section 12.10 and Chapter 16), so that library is the one place the adapter goes. Tag `ch17-s02` pins five OpenTelemetry 1.21.0 packages in `Directory.Packages.props`: the hosting extensions, the OTLP exporter, and the ASP.NET Core, HttpClient and runtime instrumentation. Only `Ohmline.ServiceDefaults` references them, and the architecture test `Only_the_service_defaults_reference_an_OpenTelemetry_package` keeps it so. It checks direct references only, because Akka.Hosting 1.5.76 already brings OpenTelemetry 1.12.0 transitively.
+All three hosts call `AddServiceDefaults()`, so the adapter goes in `Ohmline.ServiceDefaults`. Tag `ch17-s02` pins five OpenTelemetry 1.21.0 packages, and an architecture test lets only that project reference them directly; Akka.Hosting 1.5.76 brings OpenTelemetry 1.12.0 transitively.
 
 ### The pipeline
 
@@ -139,23 +211,23 @@ public TBuilder ConfigureOpenTelemetry()
 }
 ```
 
-Logs go through the OpenTelemetry logging provider. The **resource** describes the process that produced the telemetry: `service.name` is the name Aspire gives the project (`node`, `gateway`, `billing`) in `OTEL_SERVICE_NAME`; `service.version` is the informational version, which MinVer sets in Chapter 21 so a canary can be told from the stable release; and `deployment.environment.name` is the current semantic-convention name, replacing `deployment.environment`, which [semantic conventions 1.28.0 deprecated](https://github.com/open-telemetry/semantic-conventions/blob/main/CHANGELOG.md#v1280).
+The **resource** describes the process that produced the telemetry. Aspire sets `service.name` (`node`, `gateway`, `billing`); `service.version`, the build's informational version, tells a new release from the one still running beside it; `deployment.environment.name` comes from OpenTelemetry's **semantic conventions**, its agreed attribute names, and replaces `deployment.environment`, [deprecated in semantic conventions 1.28.0](https://github.com/open-telemetry/semantic-conventions/blob/main/CHANGELOG.md#v1280).
 
-Tracing and metrics listen to `OhmlineTelemetry`, the constant `"Ohmline.*"`. The SDK [accepts the wildcard](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source), so it covers all seven sources from section 17.1 and any added later. Its doc comment names the most common tracing bug in .NET: a source that is not listened to records nothing, and nothing warns you. The Aspire ServiceDefaults template (`Extensions.cs` in [Aspire.ProjectTemplates 17.0.1](https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1)) registers only `AddSource(builder.Environment.ApplicationName)`, which would never match `Ohmline.Charging`. `ServiceDefaultsTelemetryTests` pins the rule from both sides: a fresh `Ohmline.Probe…` source has listeners after `AddServiceDefaults`, and an `Elsewhere.Probe…` source has none.
+`OhmlineTelemetry` is `"Ohmline.*"`, a [wildcard](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#activity-source) covering all seven sources and later ones. A source nothing listens to records nothing, without warning: the Aspire ServiceDefaults template (`Extensions.cs` in [Aspire.ProjectTemplates 17.0.1](https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1)) registers only `AddSource(builder.Environment.ApplicationName)`, which would never match `Ohmline.Charging`.
 
 > **Version note:** the `aspire-servicedefaults` template of [Aspire 17.0.1](https://www.nuget.org/packages/Aspire.ProjectTemplates/17.0.1) still generates a `net10.0` project with OpenTelemetry 1.18.0. If you start a host from it, ask for `--framework net11.0` and raise the packages to 1.21.0.
 
-The ASP.NET Core instrumentation skips `/health` and `/alive`, whose probes would bury real requests. `UseOtlpExporter()` exports all three signals in one call, configured by the standard `OTEL_EXPORTER_OTLP_*` variables, and [cannot be combined with the per-signal `AddOtlpExporter()`](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md#enable-otlp-exporter-for-all-signals) (OTLP exporter README, "Enable OTLP Exporter for all signals"). It is added only when an endpoint is configured, so a test or a laptop without a collector runs the same code.
+The filter skips `/health` and `/alive`, whose probes would bury real requests. `UseOtlpExporter()`, configured by the `OTEL_EXPORTER_OTLP_*` variables, [cannot be combined with the per-signal `AddOtlpExporter()`](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/src/OpenTelemetry.Exporter.OpenTelemetryProtocol/README.md#enable-otlp-exporter-for-all-signals) (OTLP exporter README, "Enable OTLP Exporter for all signals").
 
 > **Note:** In ASP.NET Core 11 the framework's own request `Activity` [carries the HTTP semantic-convention tags](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/http-activity-otel-semconv) by default, such as `http.request.method`, `http.route` and `http.response.status_code`, which before .NET 11 were left to the instrumentation package. The instrumentation package sees them and does not add them a second time, so the sample keeps it as it is; it is still what applies the probe filter.
 
 ### Metrics need a reader; traces do not
 
-With no exporter, the meter provider enables no instrument at all: a counter on an `Ohmline.*` meter reports `Enabled == false`, which a theory in `ServiceDefaultsTelemetryTests` pins. The tracer provider is different: its [default sampler](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#samplers), `ParentBased(root=AlwaysOn)`, starts spans even when nothing will export them. That is why, from section 17.4 on, every integration test carries real trace context, exporter or not.
+With no exporter, instruments stay disabled (`Enabled == false`), but spans still start: a **sampler** decides which traces to record, and the [default sampler](https://github.com/open-telemetry/opentelemetry-dotnet/blob/main/docs/trace/customizing-the-sdk/README.md#samplers), `ParentBased(root=AlwaysOn)`, records every new trace.
 
 ### The Aspire dashboard
 
-The AppHost from section 12.10 needs no change. For every project resource, Aspire sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` ([Aspire telemetry docs](https://aspire.dev/fundamentals/telemetry/), "OpenTelemetry environment variables") and runs its dashboard as the OTLP receiver, so `dotnet run --project src/Ohmline.AppHost` puts each host's traces, metrics and logs side by side. The system tests start this AppHost at every tag, but its dashboard was not inspected for this book; check its Traces page yourself. The dashboard keeps them in memory, with limits: a development tool, which section 18.7 complements with a production-shaped stack. The stand-ins for TallyPay and Northgate Grid deliberately do not call `AddServiceDefaults`, because a real provider would not export into Ohmline's dashboard either.
+For every project resource, Aspire sets `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` ([Aspire telemetry docs](https://aspire.dev/fundamentals/telemetry/), "OpenTelemetry environment variables"), so `dotnet run --project src/Ohmline.AppHost` shows each host's telemetry in its dashboard. The dashboard, which was not inspected for this book, is a development tool and keeps a limited amount of telemetry in memory.
 
 > **Try it**
 >
@@ -172,11 +244,11 @@ The AppHost from section 12.10 needs no change. For every project resource, Aspi
 
 ### The trace that ends at 202
 
-With the SDK listening at `ch17-s02`, a journey started over HTTP leaves a trace that holds `POST /journeys` and nothing under it. The edge asked the charge point's shard region with `GetChargePointStatus`, then the journey's region with `StartCharging`; actors decided, events were written, and none of it joined the request's trace. The cause is not a missing registration.
+At `ch17-s02`, a journey's trace holds only `POST /journeys`, though every source is registered.
 
-`Activity.Current` is stored in an `AsyncLocal<Activity>`, which lives in the **execution context**. .NET copies that context wherever asynchronous work continues: across an `await`, into `Task.Run`, into a thread-pool work item. A `Tell` copies nothing. It puts a message object into a mailbox and returns. Later, the dispatcher runs the mailbox on one of its threads, and that one run processes messages from many senders in turn. There is no single execution context it could restore, so it restores none. The [XML documentation of `AkkaTraceContextProcessor`](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs#L20-L21) in Akka.Hosting 1.5.76 says the same: `Activity.Current` does not flow across actor mailbox boundaries because it uses `AsyncLocal<T>`.
+`Activity.Current` is an `AsyncLocal<Activity>`, part of the **execution context**, which .NET copies across an `await`, into `Task.Run` and into thread-pool work items. A `Tell` only puts a message into a mailbox; the dispatcher later runs that mailbox, with many senders' messages, and restores no context ([XML documentation of `AkkaTraceContextProcessor`](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Hosting/Logging/AkkaTraceContextProcessor.cs#L20-L21), Akka.Hosting 1.5.76).
 
-The edge's status query, step by step:
+Before it starts a journey, the edge asks the charge point for its status. Only the actor's side of that ask loses the span:
 
 ```mermaid
 sequenceDiagram
@@ -194,11 +266,9 @@ sequenceDiagram
     Note over Edge: after await, request span is current again
 ```
 
-The edge keeps its span across the `await`, which restores the edge's own execution context. Only the actor's side is lost.
-
 ### A test that proves it
 
-Tag `ch17-s03` adds a test project, `tests/Ohmline.Telemetry.Tests`, whose first class states the problem as a test:
+Tag `ch17-s03` adds `tests/Ohmline.Telemetry.Tests`, whose first test tells an actor a message while a span is current:
 
 ```csharp
 // File: tests/Ohmline.Telemetry.Tests/MailboxLosesTraceTests.cs @ ch17-s03
@@ -233,11 +303,11 @@ public sealed class MailboxLosesTraceTests(ITestOutputHelper output)
     }
 ```
 
-`SpanRecorder` is a BCL `ActivityListener` that samples everything from the named sources; without it, `StartActivity` would return `null`. Listeners are process-wide and tests run in parallel, so every later test reads only the spans of its own trace id. A second test asks instead of telling, and a third contrasts `Task.Run`, where the span does arrive.
+`SpanRecorder` is a BCL `ActivityListener` that samples everything from the named sources; without it, `StartActivity` would return `null`. Listeners are process-wide and tests run in parallel, so later tests read only their own trace's spans.
 
 ### What this means
 
-Nothing here is wrong in Akka.NET. A message is data, and location transparency means it may be bound for another node, where no execution context could follow it anyway. If the trace is to cross, the trace context must become data too, travelling with the message. Akka.NET 1.5.76 has no `ActivitySource` or `Meter` of its own for messaging, so the shell must do this itself, or a product such as Phobos must do it (section 17.9).
+A message may be bound for another node, where no execution context could follow, so trace context must travel in the message as data. Akka.NET 1.5.76 has no `ActivitySource` or `Meter` for messaging, so the shell, or a product such as Phobos (section 17.9), must do this.
 
 > **Try it**
 >
@@ -254,11 +324,11 @@ Nothing here is wrong in Akka.NET. A message is data, and location transparency 
 
 ### Trace context as data
 
-If the execution context cannot cross the mailbox, the message must carry the trace. The [W3C Trace Context recommendation](https://www.w3.org/TR/trace-context/) already defines the format (sections 3.2 "Traceparent Header" and 3.3 "Tracestate Header"): a `traceparent` header, `00-{trace id}-{parent span id}-{flags}`, and a `tracestate` header for vendor data. In .NET, `Activity.Id` is the `traceparent` string whenever the activity uses the W3C format, the default. Two strings cross a mailbox, Akka.Remote, a shard region and a journal unchanged.
+[W3C Trace Context](https://www.w3.org/TR/trace-context/) defines two headers (sections 3.2 "Traceparent Header" and 3.3 "Tracestate Header"): `traceparent`, `00-{trace id}-{parent span id}-{flags}`, and `tracestate`, for vendor data. `Activity.Id` is the `traceparent` string in W3C format, .NET's default.
 
-Hohpe and Woolf call the design an [**Envelope Wrapper**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/EnvelopeWrapper.html) (*Enterprise Integration Patterns*, ch. 8 "Message Transformation"): application data wrapped in an envelope that suits the messaging infrastructure, here headers carried around a payload without changing it. The alternative, a `TraceParent` property on every command, would put infrastructure into Charging's contracts and every decider's input. With the envelope, `StartCharging` stays a sentence in the ubiquitous language, and the receivers pay instead: they must open envelopes, which the shell does once, in section 17.5.
+Hohpe and Woolf's [**Envelope Wrapper**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/EnvelopeWrapper.html) (*Enterprise Integration Patterns*, ch. 8 "Message Transformation") puts infrastructure headers around an unchanged payload. A `TraceParent` property on every command would put infrastructure into the contracts and every decider's input. The envelope's cost, opening it at the receiver, is paid once, in the shell (section 17.5).
 
-Tag `ch17-s04` adds the envelope to `Ohmline.ActorShell/Tracing`:
+Tag `ch17-s04` adds the envelope:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TraceEnvelope.cs @ ch17-s04
@@ -289,9 +359,9 @@ public sealed record TraceEnvelope(object Message, string TraceParent, string? T
 }
 ```
 
-`Wrap` adds an envelope only when a W3C span is current and the message is not wrapped already. Anything sent with no span current is sent, and costs, exactly as before. `ParentContext` parses the strings back with `isRemote: true`, which tells the SDK that the parent span lives in another process, or here, beyond a mailbox.
+`isRemote: true` says the parent span lives in another process or, here, beyond a mailbox.
 
-Senders use two extension members, written with C# 14's `extension` blocks on `IActorRef`:
+Senders use two extension members:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TracedMessagingExtensions.cs @ ch17-s04
@@ -313,11 +383,9 @@ extension(IActorRef recipient)
 }
 ```
 
-The reply comes back plain, and section 17.3's second test showed why that is enough: the asker's span survives its own `await`.
-
 ### The shard region looks through it
 
-A shard region asks its message extractor for an entity id, and Chapter 12's `EntityMessageExtractor` asks a context's function that knows only that context's messages. It now routes by the message inside, and still delivers the whole envelope, so the entity can carry on the trace:
+`EntityMessageExtractor` (Chapter 12) now routes by the message inside:
 
 ```diff
 # git diff ch17-s03 ch17-s04 -- src/Ohmline.ActorShell/Sharding/EntityMessageExtractor.cs
@@ -331,11 +399,11 @@ A shard region asks its message extractor for an entity id, and Chapter 12's `En
  }
 ```
 
-`EntityMessage` is not overridden, so the entity receives the envelope as sent. The shard id needs nothing more: it is computed from `EntityId`, and `HashCodeMessageExtractor.ShardId(object)` has been [obsolete since Akka.NET 1.5.15](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/contrib/cluster/Akka.Cluster.Sharding/ClusterSharding.cs#L177).
+The entity still receives the whole envelope. The shard id needs no change, because it is computed from `EntityId`; `HashCodeMessageExtractor.ShardId(object)` is [obsolete since Akka.NET 1.5.15](https://github.com/akkadotnet/akka.net/blob/1.5.73/src/contrib/cluster/Akka.Cluster.Sharding/ClusterSharding.cs#L177).
 
 ### A serializer that keeps the inner one
 
-Across nodes, and from section 17.7 in the journal, the envelope must be serialized. Its `Message` is typed `object`, and a general-purpose serializer would write a CLR type name for it, which ADR 0007 forbids (section 10.3). Each context's messages already have a serializer with permanent manifests (9101 to 9104), so `TraceEnvelopeSerializer` stores the inner serializer's identifier, manifest and bytes beside the trace. Its own identifier is 9100 and its manifest `ohmline.trace-envelope.v1`:
+The envelope is serialized across nodes and, from section 17.7, in the journal. A general-purpose serializer would write the payload's CLR type name, which ADR 0007 forbids (section 10.3). `TraceEnvelopeSerializer` stores the inner serializer's identifier (9101 to 9104 for the contexts), manifest and bytes instead:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TraceEnvelopeSerializer.cs @ ch17-s04
@@ -360,13 +428,11 @@ private sealed record Wire(
     string TraceParent, string? TraceState, int SerializerId, string Manifest, byte[] Payload);
 ```
 
-`FromBinary` reverses it with `system.Serialization.Deserialize(payload, serializerId, manifest)`. The golden file `tests/golden/ohmline.trace-envelope.v1.json` shows a status query inside: serializer 9101, manifest `charging.get-charge-point-status.v1`, and Charging's own JSON in base64. Identifier 9100 and the manifest are durable names now, recorded in ADR 0009, and `WithOhmlineCluster` registers the serializer on every node and the gateway.
+Its own identifier, 9100, and manifest, `ohmline.trace-envelope.v1`, are durable names (ADR 0009). Every node and the gateway register it.
 
 ### Switching the senders
 
-The rest of the commit switches senders to `AskTraced` and `TellTraced` wherever a span may be current: `Edge.cs`, through which every Charging endpoint asks, the other endpoints, the ports, the projections that send commands and the journey's `Send`. `GatewayChargerCommandPort` wraps the command it publishes through DistributedPubSub.
-
-One finding forced a change on the receiving side in the same commit. ASP.NET Core creates an `Activity` for each request even when no tracing listener is registered, because logging asks for one, so from this tag every endpoint sends envelopes, in tests too. `DeciderActor`, `ChargingJourneyActor` and `ChargerConnectionActor` got a temporary one-line `AroundReceive` that unwraps the message.
+The same commit switches the senders to `AskTraced` and `TellTraced`. ASP.NET Core creates an `Activity` for each request even without a tracing listener, because logging asks for one, so every endpoint now sends envelopes, in tests too. Until section 17.5 replaces it, a one-line `AroundReceive` override in the receiving actors unwraps them.
 
 > **Warning:** in a running cluster, ship the reader before the writer. A node that does not know serializer 9100 cannot read an envelope, and the message is lost. Release the serializer and the unwrapping receivers first and the traced senders later: the read-path-before-write-path order of section 20.2.
 
@@ -385,13 +451,13 @@ One finding forced a change on the receiving side in the same commit. ASP.NET Co
 
 ### Where the shell can intercept
 
-The envelope arrives, and the actor still has no current span; `TraceEnvelopeTests` asserts exactly that. Akka.NET gives every actor one place that sees each message before any handler does: `ActorBase.AroundReceive(Receive receive, object message)`, which is `protected virtual`. The shell owns everything between the mailbox and the decider (section 10.1), so turning the envelope into a span is its job.
+`ActorBase.AroundReceive`, which is `protected virtual`, sees each message before any handler, so the shell opens the envelope and starts the span there.
 
-[OpenTelemetry's semantic conventions for messaging spans](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/), still marked Development, describe the span: kind CONSUMER, named `{operation} {destination}`, so `process ChargePointActor`, with `messaging.system.name` (renamed from `messaging.system` in [semantic conventions 1.45.0](https://github.com/open-telemetry/semantic-conventions/blob/main/CHANGELOG.md#v1450)) and `messaging.operation.name` required. The conventions' [well-known values for `messaging.system.name`](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#process-span) include none for Akka.NET and allow a custom value, so Ohmline writes `akka`. The destination should have [low cardinality](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#span-name): the actor type qualifies, while the path, which contains the entity id, is a span attribute and never a metric tag (section 18.1).
+[OpenTelemetry's messaging span conventions](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/), still marked Development, ask for kind CONSUMER, the name `{operation} {destination}`, `messaging.operation.name` and `messaging.system.name` (`messaging.system` before [semantic conventions 1.45.0](https://github.com/open-telemetry/semantic-conventions/blob/main/CHANGELOG.md#v1450)). No [well-known system value](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#process-span) covers Akka.NET, so Ohmline writes `akka`. The destination should have [low cardinality](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#span-name), so it is the actor type; the path, which contains the entity id, is a span attribute, never a metric tag.
 
 ### Two traced base classes
 
-Tag `ch17-s05` adds `TracedPersistentActor` and a twin for plain actors, `TracedReceiveActor`:
+Tag `ch17-s05` adds `TracedPersistentActor` and, for plain actors, `TracedReceiveActor`:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TracedPersistentActor.cs @ ch17-s05
@@ -422,11 +488,9 @@ public abstract class TracedPersistentActor : ReceivePersistentActor
 }
 ```
 
-A message without an envelope passes through untouched. For an envelope, `StartActivity` makes the new span `Activity.Current`, `base.AroundReceive` runs the handler with the message inside, and disposing the span restores the previous current activity, none. The span covers the handler exactly, so whatever the handler logs or sends with `TellTraced` belongs to the trace. If the handler throws, the span records the error, and the supervisor decides as before.
+The span is `Activity.Current` exactly while the handler runs, so whatever it logs or sends with `TellTraced` joins the trace. `ConsumerSpans.Start` skips the attributes when the sampler wants the span only for propagation (`IsAllDataRequested` is false). `MessageNames.Of` names a message by its type or, for a union, by the case it holds.
 
-The internal `ConsumerSpans.Start` builds the span with those two attributes, `messaging.operation.type` and `messaging.destination.name` (the actor type), plus `akka.message.type` and `akka.actor.path`, skipping them when the sampler wants the span only for propagation (`IsAllDataRequested` is false). `MessageNames.Of` names the message by its type, or, for a C# 15 union sent by mistake (ADR 0003), by the case it holds, through the `IUnion` interface.
-
-`DeciderActor` now derives from `TracedPersistentActor`, so every aggregate from section 10.10 on gets consumer spans without a line of its own. `ChargingJourneyActor` derives from it too, and the gateway's `ChargerConnectionActor` from `TracedReceiveActor`. The one-line unwraps from section 17.4 are gone. A request now flows like this:
+`DeciderActor` (so every aggregate) and `ChargingJourneyActor` now derive from `TracedPersistentActor`, the gateway's `ChargerConnectionActor` from `TracedReceiveActor`. A request now flows like this:
 
 ```mermaid
 sequenceDiagram
@@ -443,8 +507,6 @@ sequenceDiagram
     Act->>Act: handler runs with the command, span current
     Act-->>Edge: CommandAccepted (plain reply)
 ```
-
-`ConsumerSpanTests` checks the shape for a plain and a persistent actor: name, kind, `ParentSpanId` equal to the sender's span, `HasRemoteParent`, and that the handler saw this span as `Activity.Current`. The persistent case at first saw two spans for one message: the actor was still recovering, Akka.Persistence stashed the message, and it came through `AroundReceive` again afterwards. The tests now warm the actor up with an untraced message, and section 17.6 deals with the cause.
 
 > **Note:** a span started in `AroundReceive` ends when the handler returns. For a `ReceiveAsync` or `CommandAsync` handler, that is at the first `await`, long before the work is done. Ohmline's aggregates are synchronous and send I/O through `PipeTo`, the choice section 2.8 explained, so none is affected. ADR 0012 lists async handlers among the gaps.
 
@@ -463,9 +525,9 @@ sequenceDiagram
 
 ### Two passes for one command
 
-Section 10.5 showed the internal stash: between `PersistAll` and its last callback, Akka.Persistence parks every incoming command and replays them afterwards. It parks the mailbox's message as it arrived, which is the `TraceEnvelope`. That is good news for the trace, which survives the wait, but each parked command now passes through `AroundReceive` twice: once when it is stashed, with no handler running, and once when it is replayed. Commands that arrive during recovery do the same. Three commands in quick succession can make five passes, and a counter in `AroundReceive` would say five.
+Between `PersistAll` and its last callback, and during recovery, Akka.Persistence stashes every incoming command, envelope included, and replays it afterwards (section 10.5). A stashed command therefore passes through `AroundReceive` twice: when it is stashed, with no handler running, and when it is replayed. A counter there could report five for three quick commands.
 
-The shell cannot ask whether a message was stashed, but it can notice whether a handler ran. Tag `ch17-s06` wraps the `receive` delegate it hands down:
+The shell can notice only whether a handler ran. Tag `ch17-s06` wraps the `receive` delegate:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TracedPersistentActor.cs @ ch17-s06
@@ -504,11 +566,11 @@ protected override bool AroundReceive(Receive receive, object message)
 }
 ```
 
-If the wrapper ran, a handler got the message, and `OnMessageHandled` is called once with the duration; Chapter 18 counts commands where the decision is visible. If not, the pass only stashed the message. Its span is renamed `stash ChargePointActor` and tagged `akka.message.stashed`, rather than dropped, because it records how long the command waited behind a write. The journal's own replies pass through too and run no handler, so they are never counted.
+`OnMessageHandled` runs once per handled message. If no handler ran, the span is renamed `stash ChargePointActor` and tagged `akka.message.stashed`, not dropped, because it records how long the command waited behind a write. The journal's own replies run no handler either, so they are never counted. Tests first warm a persistent actor up with an untraced message, so that a stash during recovery adds no second span.
 
 ### Callbacks that run outside the span
 
-The second subtlety is the callbacks. `PersistAll(events, handler, onComplete)` runs `handler` and `onComplete` later, when the journal's reply arrives, after the `process` span has ended and nothing is current. `DeciderActor` replies to the edge from `onComplete`, so the reply, and any log written there, fell out of the trace. `PersistAllTraced` captures the current span when it is called and records the write's spans from the callbacks:
+`PersistAll(events, handler, onComplete)` runs its callbacks when the journal's reply arrives, after the `process` span has ended. `DeciderActor` replies to the edge from `onComplete`, so the reply and any log there would fall out of the trace. `PersistAllTraced` captures the current span when called and records the write's spans from the callbacks:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/WriteSpans.cs @ ch17-s06
@@ -529,7 +591,7 @@ public void Stored(object @event, long sequenceNr)
 }
 ```
 
-The `persist` span is recorded retroactively. It starts at the moment `PersistAll` was called, through the explicit `startTime`, and ends as soon as the journal has answered, so it is never current and leaves nothing dangling. Around each event's handler an `apply {EventType}` span is current, and around `onComplete` a `persisted {ActorType}` span, so replies and logs stay in the trace. All three are children of the command's `process` span, even though they are recorded after it has ended. `PersistTraced` does the same for a single event:
+The `persist` span is recorded retroactively, through the explicit `startTime`. An `apply {EventType}` span is current around each event's handler, and a `persisted {ActorType}` span around `onComplete`. All three are children of the command's `process` span, although it has ended:
 
 ```mermaid
 sequenceDiagram
@@ -548,8 +610,6 @@ sequenceDiagram
     Note over Act: process span: handler runs, counted once
 ```
 
-`DeciderActor.Handle` and `ChargingJourneyActor` now call `PersistAllTraced`. `StashAndPersistTests` holds the first write back with a journal interceptor until at least two `stash Meter` spans exist, then expects exactly three handled commands and three `process Meter` spans. A second test checks that `persist`, `apply` and `persisted` are children of `process`, and that the reply was sent inside `persisted`.
-
 > **Try it**
 >
 > ```bash
@@ -561,17 +621,91 @@ sequenceDiagram
 >
 > The diff shows `8 files changed, 343 insertions(+), 12 deletions(-)`. The run reports 2,159 tests and no failures, among them `Given_commands_that_wait_behind_a_write_then_each_is_handled_once`.
 
+::: story
+
+## The story: Buy it
+
+Matt had wanted the plain thing, a trace field on every command. He gave it up the afternoon I opened Charging's commands and asked him which of Doug's words was "trace parent". He read down the file and said nothing, which is how Matt concedes. What we built instead went round the outside. The trace traveled in an envelope round the message, and the shell opened the envelope once, for every actor, so that by the last full week of March each of them had a span of its own. Then, to be sure of what he had, Matt sent one actor three commands at once and counted the spans named `process`. He got five. He tried it again, and it wasn't always five.
+
+That week I asked Janet for half an hour. I had never asked her for time before. Time with Janet was a thing that happened to you, mostly on the stairs. Nothing had gone wrong, which was why I wanted it. In January she had heard about a thing of mine three days after I did it.
+
+She gave me the half hour in her own office. Kevin and Matt took the two chairs at her desk, and I ran it standing at the end of it, next to the speakerphone, with a page of notes in my hand and Northgate's letter in its plastic sleeve a few inches from my elbow. Outside her window the trees on the street had gone the green they are for about a week. I had asked Rachel to be on the line. One of the two things was her board, and I was tired of meetings about the depot with nobody from the depot in them. The phone was giving us the yard: a reversing alarm, wind across the mouthpiece, and then her voice, saying she had until the next bus.
+
+"Two things almost shipped," I said. "Kevin."
+
+He had it ready. "A journey sets timers. One came back inside a wrapper, and the shell didn't open the wrapper, so the journey did nothing. No error. That's every timer a journey sets, and one of them is the one that gives up on a charger."
+
+"And the second is Rachel's."
+
+"Mine how?" said the phone.
+
+"We put the envelope round stored events as well," Kevin said. "The journal stopped marking them for the read side. Your board would have frozen."
+
+"Showing what?"
+
+"Whatever was true when we shipped."
+
+Rachel said nothing to that. The alarm went on behind her, and an engine under it.
+
+"A test caught each of them," Kevin said. "I didn't. I read both changes and I passed both."
+
+I hadn't asked him to say that part. He said it in the same voice as the rest.
+
+Janet had been writing, and she stopped. "Matt tells me somebody sells this. So why are three of you writing it, and nearly stopping the depot's board to do it? Buy it."
+
+In September I would have said yes before she had put the pen down. I didn't answer her at all. She watched me not answer, and let it go by. I had three names on my page and the same question written beside each. Linda would have asked it differently. I had spent an evening finding out how I would. I started with the top name.
+
+"Matt. You carry the pager. What does each of them cost you?"
+
+"Ours is a few hundred lines. I read them when it pages. Four surprises so far, and I'd budget for a fifth. It has holes. They're written down."
+
+"And theirs?"
+
+"I've read about theirs. I haven't compiled it. I couldn't confirm a price."
+
+"Then I can't approve one," Janet said.
+
+"Rachel. At the board."
+
+"On a morning it works? Nothing, either way." Something heavy went past her. "It costs me the morning you change it."
+
+I wrote that down in her words.
+
+"And Janet. In front of Northgate."
+
+She hadn't expected to be on the page. For a second or two I thought I had gone one name too far, in her office, at her own desk. She squared the pad in front of her before she answered.
+
+"Northgate won't ask who wrote it," she said. "It costs me the day it's switched off. A fault or an unpaid invoice, I don't mind which."
+
+Matt had brought a list: eight questions he wanted answered in writing before anybody bought anything, and three things that would send him back up those stairs to ask for the money. He passed it over the desk, and Janet read it through.
+
+"Keep yours. For now. Put the eight and the three somewhere I can find them."
+
+"ADR 0012," I said. "This afternoon."
+
+I thought that was my half hour, and I had started to fold the page. Janet hadn't finished.
+
+"Kevin. The tests that caught your two. What do they run on?"
+
+"Small actors. Written for the test."
+
+"So nothing that runs at the depot." She turned her pad round and slid it toward me, so that I could read what she had put under my name: one request, real node, as far as the row. "Before anything out there sends one of these envelopes, I want one request followed on a real node, from the request to the row you store." She looked at Kevin, and not unkindly. "I've had it recited."
+
+"And tell me which morning it goes on," Rachel said. The bus was reversing right behind her voice by then. "I'll be at the board."
+
+:::
+
 ## 17.7 Parents versus links
 
 ### Not every hop is a child
 
-So far every span has been the child of its sender's, which is right when someone waits for the answer. It is wrong in three places. `SessionHistoryProjection` reads `SessionEnded` a second after the write, or days later in a rebuild (section 14.8), and making it a child would stretch the request's trace across days. A journey's `EnergyFlow` timer fires minutes after the step that started it. A charger's WebSocket request span lasts as long as the connection, which is hours.
+Three hops would stretch the trace as children: a projection may read `SessionEnded` days later in a rebuild, a journey's `EnergyFlow` timer fires minutes after the step that started it, and a charger's WebSocket request span lasts for hours.
 
-OpenTelemetry has a second relation: a **span link**, a reference to another span's context that records causality without joining its trace. The messaging conventions make links the default for consumers and allow a parent, as an opt-in, for single-message processing (["Consumer spans"](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#consumer-spans): a process span "SHOULD link to the message’s creation context", and "Exclusively for single messages scenarios" MAY use it as its parent). Ohmline's rule: a **parent** when the work answers someone in the same request, a **link** when it runs on its own schedule and answers no one.
+A **span link** references another span's context, recording causality without joining its trace. By [convention](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#consumer-spans) ("Consumer spans"), a process span "SHOULD link to the message’s creation context" and MAY use it as its parent only for single messages. Ohmline uses a **parent** when the work answers someone in the same request, a **link** when it runs on its own schedule and answers no one.
 
 ### Links in the shell
 
-Tag `ch17-s07` adds a `continuesTrace` choice to `ConsumerSpans.Start`:
+Tag `ch17-s07` adds `continuesTrace` to `ConsumerSpans.Start`:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/ConsumerSpans.cs @ ch17-s07
@@ -585,7 +719,7 @@ var span = continuesTrace
         links: [new ActivityLink(envelope.ParentContext)]);
 ```
 
-`TracedPersistentActor` asks two virtual members per message: `ContinuesTrace(message)`, true by default, and `ConversationId`, null by default. The journey overrides both and wraps the message of each timer it starts:
+`TracedPersistentActor` gains virtual `ContinuesTrace(message)`, true by default, and `ConversationId`, null by default. The journey overrides both:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/ChargingJourneyActor.cs @ ch17-s07
@@ -601,15 +735,15 @@ private Unit StartTimer(JourneyEffect.StartTimer timer)
 }
 ```
 
-`messaging.message.conversation_id` carries the journey's id on every span the journey processes a message in. It is the [**Correlation Identifier**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html) of Hohpe and Woolf (*Enterprise Integration Patterns*, ch. 5 "Message Construction"); the [conventions](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#process-span) say of the attribute that it is "Sometimes called “Correlation ID”". Because a session's id is its journey's id (section 15.2), the session subscribers set the same value, and one search for a journey id finds every trace of that charge.
+Every `process` span of a journey carries the journey's id in `messaging.message.conversation_id`, the [conventions'](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/#process-span) form of Hohpe and Woolf's [**Correlation Identifier**](https://www.enterpriseintegrationpatterns.com/patterns/messaging/CorrelationIdentifier.html) (*Enterprise Integration Patterns*, ch. 5 "Message Construction"). Session subscribers set it too, because a session's id is its journey's id (section 15.2), so one search finds every trace of a charge.
 
-Traced timers exposed a bug: Akka.NET 1.5.76 hands `AroundReceive` a timer's message still inside its internal `TimerScheduler+TimerMsg` wrapper and takes it out only on the way to the handler. A traced timer message reached the handlers unopened and went unhandled. `LinkTests` caught it, and the shell now also opens an envelope inside the wrapped `receive` delegate (`TracedPersistentActor.Invoke`), where the timer's message finally appears.
+Akka.NET 1.5.76 delivers a timer's message inside an internal `TimerScheduler+TimerMsg` wrapper, so the shell also opens envelopes inside the `receive` delegate (`TracedPersistentActor.Invoke`); otherwise a traced timer message goes unhandled.
 
 ### Storing the deciding span with the event
 
-A projection reads from the journal, so the trace must be stored there. Akka.NET 1.5.76 has no event metadata, and a write adapter runs in the journal actor, where no span is current. So `PersistAllTraced` now persists `TraceEnvelope.Wrap(event)`, the event with the `process` span that decided it, written by serializer 9100 around the event's own bytes. Recovery opens the envelopes with `Recover<TraceEnvelope>`; untraced writes are stored as before.
+Projections read the journal, so the trace must be stored there. Akka.NET 1.5.76 has no event metadata, and a write adapter runs in the journal actor, where no span is current. So `PersistAllTraced` persists `TraceEnvelope.Wrap(event)`, carrying the deciding `process` span, and `Recover<TraceEnvelope>` opens it.
 
-That broke tagging. The journal picks one write adapter by the type of what was persisted, so `ChargingTagger` never saw an envelope, and traced events reached the journal without tags, invisible to every projection. The shell adds an abstract composite, and the node binds one subclass to `TraceEnvelope`, listing every context's tagger:
+The journal picks one write adapter by persisted type, so `ChargingTagger` never sees an envelope, and traced events would be stored untagged, invisible to every projection. The node therefore binds a composite of all contexts' taggers to `TraceEnvelope`:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Tracing/TraceEnvelopeTagger.cs @ ch17-s07
@@ -640,7 +774,7 @@ public sealed class TracedEventTagger()
 
 ### Projections, frames and one charge
 
-`ProjectionRunner` now starts a span for every traced event it reads:
+`ProjectionRunner` starts a span for every traced event:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Projections/ProjectionSpans.cs @ ch17-s07
@@ -660,7 +794,7 @@ public static Activity? Start(ProjectionStream stream, EventEnvelope envelope)
         links: [new ActivityLink(traced.ParentContext)]);
 ```
 
-It clears `Activity.Current` first, because the stream's thread may carry anything, and links to the stored span. Every projection gets this span from the runner, including the subscribers and `IntegrationEventRelay`, which fills Charging's feed (section 16.1). The span stays current while the projection runs, so the asks of `JourneySessionRelay` and `SessionEndedSubscriber` become its children. At the gateway, `FrameSpans` starts a root `receive ocpp` span for each frame, linked to the connection's request span. One charge ended from the charger then looks like this:
+The span stays current while the projection runs, so when a subscriber (section 15.1) asks an actor, the actor's span becomes a child. At the gateway, `FrameSpans` starts a root `receive ocpp` span per frame, linked to the connection's request span. One charge, ended from the charger, then looks like this:
 
 ```mermaid
 flowchart LR
@@ -676,7 +810,7 @@ flowchart LR
     T2 -. "conversation_id = journey id" .- T1
 ```
 
-The relay projection reads the stored `SessionEnded` and starts trace 2 with a link back. The journey's call to Billing carries trace 2 in a `traceparent` header, and Billing issues the receipt from Charging's feed on its own schedule, in a third trace. Replies are not traced (ADR 0012), so a journey step triggered by a reply such as `TokenLocked` runs in no span. Section 19.8 extends the request side of this story back to a tap on the driver's phone.
+Billing issues the receipt in a third trace. Replies are not traced (ADR 0012), so a journey step triggered by one, such as `TokenLocked`, runs in no span.
 
 > **Try it**
 >
@@ -693,7 +827,7 @@ The relay projection reads the stored `SessionEnded` and starts trace 2 with a l
 
 ### The real pipeline, observed
 
-The tests so far prove each mechanism with test actors and a BCL listener. An operator's question is different: does a real node, wired by `AddServiceDefaults`, export one trace from an HTTP request to a journal row? Tag `ch17-s08` adds OpenTelemetry's in-memory exporter, 1.21.0, and hosts the node in memory:
+Tag `ch17-s08` hosts a real node in memory and adds OpenTelemetry's in-memory exporter, 1.21.0, to its provider, so the test sees what production would export:
 
 ```csharp
 // File: tests/Ohmline.Telemetry.Tests/TracedNode.cs @ ch17-s08
@@ -714,9 +848,7 @@ protected override void ConfigureWebHost(IWebHostBuilder builder) =>
                 tracing.AddInMemoryExporter(new QueueCollection(_exported))));
 ```
 
-This is section 12.11's `WebApplicationFactory<Program>` on a Testcontainers PostgreSQL, with the payment and charger ports replaced and the edge's asks given 20 s instead of production's 5 s. `ConfigureOpenTelemetryTracerProvider` adds one exporter to the node's own provider, so the test sees what production would send over OTLP, in a queue it can read while spans arrive.
-
-Each request carries a `traceparent` header with a fresh trace id made by the test. ASP.NET Core continues it, so the request's spans land in a trace the test chose, apart from everything else the node is doing. The journey test reads the shape:
+Each request carries a fresh trace id in `traceparent`, which ASP.NET Core continues, so a test can find its own spans. The journey test checks each span's parent and the conversation id:
 
 ```csharp
 // File: tests/Ohmline.Telemetry.Tests/TraceShapeTests.cs @ ch17-s08
@@ -735,11 +867,11 @@ told.ParentSpanId.ShouldBe(persisted.SpanId);
 journey.GetTagItem("messaging.message.conversation_id").ShouldBe(journeyId);
 ```
 
-The edge's status query and the journey are children of the server span. The journey's `persisted` span is the parent of the `IdTokenActor` command it told, and the conversation id is the journey id from the `Location` header. Two more tests check the path from `POST /charge-points/` through `process ChargePointActor` to its `persist`, `apply` and `persisted` children, with a journal row whose `identifier` is 9100 and whose `manifest` is `ohmline.trace-envelope.v1`; and that some `Ohmline.Charging` consumer span, in another trace and with no parent, links to the span that decided the stored event.
+A second test follows `POST /charge-points/` to its journal row, stored with serializer 9100.
 
 ### What to assert
 
-Assert relations: `ParentSpanId` against `SpanId`, the contexts in `Links`, `Kind`, `Source.Name` and names. Do not assert durations or total span counts, which depend on timing. Spans end asynchronously, so each helper polls with a deadline. A parent can even end after its child: the journey's `persisted` span ends when its handler returns, and the `IdTokenActor` it told may already be done. So `SpansAsync` waits until the named span and every ancestor up to the server span have been exported.
+Assert relations (`ParentSpanId` against `SpanId`, `Links`), `Kind`, `Source.Name` and names, never durations or total span counts, which depend on timing. Spans end asynchronously, a parent sometimes after its child, so `SpansAsync` polls, with a deadline, until the named span and its ancestors are exported.
 
 > **Note:** these tests carry `[Trait("Category", "Integration")]` and need Podman or Docker.
 
@@ -756,11 +888,11 @@ Assert relations: `ParentSpanId` against `SpanId`, the contexts in `Links`, `Kin
 
 ## 17.9 Buy versus build: Phobos
 
-The shell's tracing cost a few hundred lines and four surprises, each found by a test, and it still leaves gaps, which ADR 0012 lists. Replies and `PipeTo` results come back plain, because an envelope would break `Ask<T>`. Akka.Streams stages and DistributedPubSub publishes other than the charger commands are not traced. `ReceiveAsync` handlers would end their span at the first `await`. `ChargerConnectionActor` stashes frames itself, so such a frame is processed in two spans.
+The shell's tracing cost a few hundred lines and four surprises, each found by a test. ADR 0012 lists its gaps. Replies and `PipeTo` results come back plain, because an envelope would break `Ask<T>`. Akka.Streams stages and DistributedPubSub publishes other than the charger commands are not traced. `ReceiveAsync` handlers would end their span at the first `await`. A frame that `ChargerConnectionActor` stashes gets two spans.
 
-Petabridge's **Phobos** is the commercial alternative. According to its [release notes](https://phobos.petabridge.com/articles/releases/RELEASE_NOTES.html), read on 2026-11-04 and not compiled for this book because it needs a licence, version 2.12.1 (2026-08-27) upgrades to Akka.NET 1.5.71; Phobos 2.0 moved its tracing and monitoring to OpenTelemetry, and 2.12.0 added trace-context propagation through Akka.Streams. Its [tracing documentation](https://phobos.petabridge.com/articles/tracing/index.html) says it creates spans "each time your actor receives a message" and propagates trace context over Akka.Remote without configuration. Its [installation guide](https://phobos.petabridge.com/articles/installation.html) says the packages come from a private Sdkbin feed, whose URL you find in your Sdkbin account after purchasing a licence. The 1.0.0 notes say Phobos "no longer has any per-node licensing"; current pricing and feed mechanics are unconfirmed, and the notes say nothing about Akka.NET 1.6.
+Petabridge's **Phobos** is the commercial alternative. According to its [release notes](https://phobos.petabridge.com/articles/releases/RELEASE_NOTES.html), read on 2026-11-04 and not compiled for this book because it needs a licence, version 2.12.1 (2026-08-27) upgrades to Akka.NET 1.5.71; 2.0 moved to OpenTelemetry, and 2.12.0 added trace-context propagation through Akka.Streams. Its [tracing documentation](https://phobos.petabridge.com/articles/tracing/index.html) says it creates spans "each time your actor receives a message" and propagates trace context over Akka.Remote without configuration. Its [installation guide](https://phobos.petabridge.com/articles/installation.html) says the packages come from a private Sdkbin feed, available after purchasing a licence. The 1.0.0 notes say Phobos "no longer has any per-node licensing"; current pricing is unconfirmed, and the notes say nothing about Akka.NET 1.6.
 
-Tag `ch17-s09` records the decision as ADR 0012: keep the manual tracing, which is vendor-neutral, tested and instructive, and re-evaluate when an incident's trace stops at one of the gaps, when Ohmline adopts streams or async handlers, or when the shell's tracing changes in consecutive releases. A purchase must first answer eight questions in writing:
+Tag `ch17-s09` records the decision as ADR 0012: keep the manual tracing, which is vendor-neutral and tested, and re-evaluate when an incident's trace stops at a gap, when Ohmline adopts streams or async handlers, or when the shell's tracing changes in consecutive releases. A purchase must first answer eight questions in writing:
 
 | Criterion | The question |
 |---|---|
@@ -773,7 +905,7 @@ Tag `ch17-s09` records the decision as ADR 0012: keep the manual tracing, which 
 | The journal | Does serializer 9100 stay registered while envelope rows exist? |
 | Exit | Does everything still run with tracing off if the licence lapses? |
 
-The journal row is the easiest to miss: stored events contain trace envelopes, so any replacement must leave their serializer in place and never wrap a message twice.
+Stored events contain trace envelopes, so any replacement must leave their serializer in place and never wrap a message twice.
 
 > **Try it**
 >
@@ -806,15 +938,3 @@ Layered / Hexagonal / Clean; Functional core / actor shell; Message extractor; S
 3. **Extend.** Starting from `ch17-s07`, carry the trace through `PipeTo` in `ChargingJourneyActor.Pipe`: capture the envelope before the task runs and wrap its result. Write a test in `Ohmline.Telemetry.Tests` with a persistent actor that pipes a task's result to itself and expects the result's `process` span to be the child of the span that started the task.
 4. **Break it.** At `ch17-s02`, change `AddSource(OhmlineTelemetry)` to `AddSource(builder.Environment.ApplicationName)` and run `Ohmline.Node.Tests`. Expect `Given_the_defaults_then_every_Ohmline_source_is_listened_to_and_no_other` to fail where it asserts that the `Ohmline.Probe…` source has listeners.
 5. **Break it.** At `ch17-s08`, remove `.AddTraceEnvelopeTagger<TracedEventTagger>()` from `WithOhmlineJournal` and run the integration tests. Expect `Given_a_stored_event_then_a_projection_links_to_the_span_that_decided_it` to fail after its 20 s deadline with no linked span, because traced events are now stored without tags and no projection reads them. Note which other read-model tests fail with it.
-
-## Further reading
-
-- W3C, [*Trace Context*](https://www.w3.org/TR/trace-context/), W3C Recommendation (2021), sections 3.2 "Traceparent Header" and 3.3 "Tracestate Header". The `traceparent` and `tracestate` formats the envelope carries.
-- OpenTelemetry, [*Semantic conventions for messaging spans*](https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/) (2026). Span names, kinds, attributes, and when to link rather than parent.
-- Alistair Cockburn, [*Hexagonal Architecture*](https://alistair.cockburn.us/hexagonal-architecture/) (2005). Ports and adapters, the idea behind telemetry as a port.
-- Gregor Hohpe and Bobby Woolf, [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686) (Addison-Wesley, 2003); pattern catalog at [enterpriseintegrationpatterns.com](https://www.enterpriseintegrationpatterns.com/). Envelope Wrapper (ch. 8 "Message Transformation") and Correlation Identifier (ch. 5 "Message Construction"), the two patterns this chapter builds.
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (Addison-Wesley, 2015), ch. 6 "Message Construction" (Correlation Identifier) and ch. 8 "Message Transformation" (Envelope Wrapper). The same patterns implemented with actors.
-- Benjamin H. Sigelman et al., [*Dapper, a Large-Scale Distributed Systems Tracing Infrastructure*](https://research.google/pubs/dapper-a-large-scale-distributed-systems-tracing-infrastructure/) (Google technical report, 2010), section 2.1 "Trace trees and spans" and section 4.4 on sampling. The paper behind spans, trace trees and sampling.
-- OpenTelemetry, [*OpenTelemetry .NET*](https://opentelemetry.io/docs/languages/dotnet/) (2026). The SDK, exporters and instrumentation used here.
-- Petabridge, [*Phobos release notes*](https://phobos.petabridge.com/articles/releases/RELEASE_NOTES.html) (2026). What the commercial alternative automates, release by release.
-

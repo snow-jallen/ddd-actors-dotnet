@@ -1,11 +1,5 @@
 # Chapter 16. Integrating Bounded Contexts: Anticorruption Layers, Open Host and the Outbox
 
-At 21:14 a Chargewell CW-11 at the bus depot sends its first meter reading of the evening: `"1210.5"`, in `kWh`, with no OCPP transaction id and a timestamp with no offset. Every other charger there reports watt-hours, and a gateway that assumed them would see the register fall from 1,200,000 Wh to 1,210 Wh and record a `MeterAnomalyDetected` (section 7.7) instead of 10.5 kWh. Two minutes later Northgate Grid announces that the depot must draw 60 kW less until 23:00, in a document full of `eventID`, `modificationNumber` and `PT2H`. At 23:40 TallyPay answers a capture with `{"STATUS_CD":"00","TXN_DT":"20261104"}`. And Billing, which must turn the session into an invoice and a receipt, has heard none of it: it runs in another process, against another database, and nothing tells it anything.
-
-Each of these is a different conversation. The charger speaks a standard bent by its vendor; TallyPay and Northgate speak APIs Ohmline cannot change; Billing is Ohmline's own, but a separate bounded context with its own model. If any of these languages leaks into Charging, a word like "transaction" starts to mean three things, and Chapter 5's boundaries stop meaning anything.
-
-This chapter builds each of these relationships in code: a Published Language and an Open Host Service on Charging's side, a deliberately plain Billing, and three Anticorruption Layers in front of what Ohmline does not control.
-
 > **In this chapter you will:**
 >
 > - publish facts to other contexts through a versioned Published Language written by a projection, so the journal is the only write and a crash neither loses nor invents an event;
@@ -20,11 +14,97 @@ This chapter builds each of these relationships in code: a Published Language an
 > git checkout ch15-s07
 > ```
 
+::: story
+
+## The story: One evening
+
+The water bill was on my desk on Friday morning, face down, with a column ruled on the back in blue ballpoint. That, and what Rachel told me on Monday, is how I know about Thursday night.
+
+Her phone was face up on her kitchen table when it rang at 21:16. It was the evening duty officer, with the first notice she had ever had.
+
+"It's Northgate. Sixty back, until eleven. The old system says it's applied it."
+
+"It said so in September. Go into the yard and take me with you."
+
+Rachel turned the water bill over because it was the nearest paper, and ruled the column: 130 kW to share, buses first. Then the voice walked down the row in the dark, a little out of breath, reading out each charger's screen, and Rachel answered each one with a number and wrote the number down.
+
+"One more. It's got the film still on its screen, and a bus on it. It says Chargewell."
+
+"That went in today. Stop it."
+
+"It's a bus."
+
+"I can't share out what I can't count."
+
+The pilot couldn't count it either. Two minutes before the phone rang, at 21:14, that Chargewell CW-11 had sent its first meter reading: `"1210.5"`, in `kWh`. Every other charger at the depot reports watt-hours. So the pilot saw the register fall from 1,200,000 Wh to 1,210 Wh, and recorded an anomaly.
+
+At 23:00 the depot was still under its limit, and one bus had stood idle. Rachel stayed at the table for a while with the pen, in case it rang again. Her shift began at half past five.
+
+On Friday morning I put the bill on the table in the Sessions room between two other pieces of paper. One was Northgate's notice, two pages of `eventID` and `modificationNumber` and `PT2H` from 21:00, which had been four words on the telephone. The other was TallyPay's answer to a capture at 23:40 the same night, a single line: `"STATUS_CD":"00"`, and a date with no separators in it.
+
+Doug read all three to the bottom before he said anything. "Who put a Chargewell in my yard?"
+
+"It was on the installer's sheet," I said.
+
+"I wasn't asked."
+
+He hadn't been. It had not crossed my mind that he should be.
+
+Hannah had come down about something that was on none of the three. She waited until Doug had finished, and then waited a little longer, which is how she starts.
+
+"Billing has been up since Monday, and there isn't an invoice in it. Nothing tells it anything."
+
+"We already store the end of every session," Kevin said. "Let Billing listen to that. A stored event never changes."
+
+"When did you last change one?"
+
+He looked at the ceiling for the date. "November."
+
+She let that stand. Then she said that she would rather come and read a numbered list, when it suited her, than be sent anything by us. On the wall by her desk there is an index card with four lines on it, and that is all Billing is. She meant to keep it at four, and she went back upstairs to it.
+
+Nobody had raised a voice. I think I would have liked it better if somebody had. Afterward I gathered up the three papers and stood at the whiteboard with them, under the ten, and couldn't decide which to pin up first. In the end I pinned up none of them. I laid them in a row on my desk and squared the edges, and went home at five. Northgate's week began on Monday.
+
+It rained all of Sunday. I had not said a word aloud since Friday at five. On Wednesday I had found Linda's number and not let it ring, and I could think of nobody else to try. At six the phone rang.
+
+"It's your dad."
+
+I had the laptop shut, for once, and both elbows on the table. I told him there was a ten in a box, and what the ten was for. I told him the grid people would send a notice this week and wouldn't say which day.
+
+"They wouldn't," he said.
+
+Then I told him about Thursday. A new charger had gone into the yard that day, and our system couldn't read it. And when the notice came, a woman kept the depot under its limit from her kitchen table, at night, with a telephone.
+
+"Anybody hurt."
+
+"No. A bus sat idle."
+
+I heard him drink some coffee. The extension didn't click. I waited for him to say something more, and he didn't, and I have never been able to wait as long as he can.
+
+"It's going to be the third rewrite," I said.
+
+"The third what."
+
+So I had to explain it. A man at work has seen two of these before. Each was going to replace the old system. Neither asked him one thing, and neither is running. He said so in the first week, in front of everybody, and I sat there thinking, well, not mine. I had been handed the thing the company sells, the first time anybody had handed it to me, and since September I had gotten it as far as a number on a whiteboard, with the real work still being done by a woman with a pen. I told my father all of that. Laid out for him in whole sentences it was worse than it had been in my head, and he doesn't interrupt, so there was nowhere in it to stop. The one thing I left out was the Thanksgiving I had spent on it. He didn't need telling. He had eaten that dinner across from my chair.
+
+When I had finished I could tell from the sound of the cup that the coffee was nearly gone. He asked nothing about the box. He asked nothing about software at all.
+
+"What's she do when it rains," he said. "The woman in the yard."
+
+I didn't know what Rachel did when it rained.
+
+"She was at home. They phoned her at home."
+
+"I heard you. When she's there."
+
+It was raining on the carport.
+
+:::
+
 ## 16.1 Domain events versus integration events: the journal is the outbox
 
 ### The conversations on the map
 
-Chapter 5 drew Ohmline's context map and named a pattern for every line on it. This chapter builds the lines below:
+This chapter builds these lines of Chapter 5's context map:
 
 ```mermaid
 flowchart LR
@@ -37,13 +117,9 @@ flowchart LR
     SiteEnergy -- "allocation events" --> Charging
 ```
 
-Read each arrow as "talks to, in this pattern". Billing, Site Energy and the gateway each translate an outsider's language at their edge, so nothing inside them sees a `STATUS_CD`, a `venID` or an OCPP `transactionId`.
-
 ### Two kinds of event
 
-Billing must invoice every finished session, and the quickest integration lets it subscribe to Charging's `SessionEnded`. That would make `SessionEnded` part of Billing's model, though its shape serves Charging's decisions: a `SessionId` struct, an `Energy` value object, no price, no start time. Every refactoring toward deeper insight, like section 8.6's split of one event into two, would break another service.
-
-So the canon separates two things. A **domain event** is a context's own record of a decision, private and free to evolve with its model. An **integration event** is a fact the context promises to others: named and versioned for them, carrying what they need without calling back, and never changed in place. [Vernon (2013)](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) treats what crosses a context's boundary, and the Published Language it travels in, in chapter 13, "Integrating Bounded Contexts" (section "Exchanging Information across System Boundaries"), and [Khononov (2021)](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html) calls the step between the two models **model translation** (chapter 9, "Communication Patterns", section "Model Translation"). Together the integration events form Charging's **Published Language**, whose naming rules section 5.5 wrote down. Tag `ch16-s01` adds the first:
+A **domain event** is a context's private record of a decision, free to change with its model (section 8.6). An **integration event** is a fact promised to other contexts: named and versioned for them, carrying all they need without calling back, and never changed in place. [Vernon (2013)](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) covers it in chapter 13, "Integrating Bounded Contexts" (section "Exchanging Information across System Boundaries"); [Khononov (2021)](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html) calls the step between the two models **model translation** (chapter 9, "Communication Patterns", section "Model Translation"). A context's integration events form its **Published Language** (section 5.5). Tag `ch16-s01` adds Charging's first:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Contracts/Integration/ChargingIntegrationEvent.cs @ ch16-s01
@@ -67,13 +143,13 @@ public sealed record SessionCompleted(
 }
 ```
 
-The base is a `closed record`, because integration events are serialized (ADR 0003), and section 3.9 showed that System.Text.Json drops a derived type's fields unless the hierarchy declares them. The wire name comes from a constant, written once and never derived from a C# name. The fields are plain values with units in their names, and `PriceBreakdown` holds a currency code, a total and `PriceLine`s rather than `Money`, so a consumer needs no Ohmline type to read it.
+The base is a `closed record` because it is serialized (ADR 0003) and System.Text.Json drops a derived type's fields unless the hierarchy declares them (section 3.9). The wire name is a constant, never derived from a C# name. Fields are plain values named with their units, and `PriceBreakdown` holds a currency code, a total and lines rather than `Money`, so consumers need no Ohmline type.
 
 ### Where an integration event is written
 
-The obvious place to publish is the session's actor: persist `SessionEnded`, then send the integration event. Those are two writes to two systems with nothing holding them together. A crash between them and Billing never hears of the session; reverse the order and a crash publishes a session the journal does not contain. This is the **dual write**, and no retry inside either write repairs it.
+If the session's actor persists `SessionEnded` and then sends the integration event, a crash in between loses the event; in reverse order, a crash publishes a session the journal lacks. No retry inside either write repairs this **dual write**.
 
-[Richardson's **transactional outbox**](https://microservices.io/patterns/data/transactional-outbox.html) fixes dual writes in a state-stored service: write the message to an outbox table in the same database transaction as the state change, and let a relay deliver it later. An event-sourced context already has that table. The event *is* the state change, stored atomically, and anything that reads the journal from a stored offset can deliver it later. **The journal is the outbox**, and the relay is a projection from Chapter 13 with a different handler:
+[Richardson's **transactional outbox**](https://microservices.io/patterns/data/transactional-outbox.html) fixes it in a state-stored service: write the message to an outbox table in the state change's database transaction; a relay delivers it later. With event sourcing the event *is* the state change, so **the journal is the outbox** and the relay a projection:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Outbox/IntegrationEventRelay.cs @ ch16-s01
@@ -115,9 +191,9 @@ public sealed class IntegrationEventRelay : IProjectionHandler
     }
 ```
 
-`IntegrationEventRelay` runs on the `charging-session` tag as `integration-relay-v1`, one instance in the cluster (section 13.6). `SessionEnded` names neither the start time nor the rates, so the relay keeps a working row per running session, a stateful translation in Khononov's terms (*Learning Domain-Driven Design*, [chapter 9, "Stateful Model Translation"](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html), p. 141). Every write joins the runner's database transaction, which also stores the offset (section 13.5). The policy is `StopAfterRetries` (section 13.7): a skipped session would be one nobody is billed for.
+The relay runs as one instance in the cluster (section 13.6). `SessionEnded` lacks the start time and rates, so the relay keeps a row per running session: a stateful translation (Khononov, *Learning Domain-Driven Design*, [chapter 9, "Stateful Model Translation"](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch09.html), p. 141). Its writes and the offset commit in one database transaction (section 13.5). After its retries it stops (section 13.7): a skipped session would never be billed.
 
-The translation itself is pure:
+The translation is pure:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Outbox/SessionCompletedTranslation.cs @ ch16-s01
@@ -140,13 +216,13 @@ public static Guid EventIdOf(SessionId sessionId) =>
     GuidV7.Derive(sessionId.Value, SessionCompleted.WireName);
 ```
 
-The event id is derived from the session id and the wire name, so the same session is always the same event. `OutboxTables.AppendAsync` inserts into `read_models.integration_outbox` (a `bigserial` position, a unique `event_id`) with `ON CONFLICT (event_id) DO NOTHING`: at least once from the journal, once in the table. The table is named for what leaves Charging, but the guarantee comes from the journal: the row commits with the relay's offset, so a crash undoes both or neither.
+The event id derives from session id and wire name, and the insert into the outbox table, `read_models.integration_outbox`, uses `ON CONFLICT (event_id) DO NOTHING`: at least once from the journal, once in the table.
 
-The elided lines price the session by `SessionTerms.CostOf`'s rule, which the journey captures by (section 15.4), because Charging's read side cannot reach the Tariffs price calculator. Receipt and capture agree because they share a rule, not because it is the best one, and the price is not rounded: 7.35 kWh at USD 0.42 is published as `3.087`.
+The elided lines price the session by the journey's capture rule (section 15.4), so receipt and capture agree. The price is unrounded: 7.35 kWh at USD 0.42 is `3.087`.
 
 > **Anti-pattern: dual writes.** Branch `wrong/ch16-s01-dual-write` gives the relay a `publish` function that sends the event straight to "a broker", outside the runner's database transaction. Its test `Demonstrates_a_crash_after_publishing_publishes_the_event_twice` reuses Chapter 13's `CrashingOffsetStore(crashAt: 1)`: the event is published, the offset is not stored, and the restarted runner publishes it again. Its comment names the other order: publish after the commit, and the same crash tells Billing nothing.
 
-The journal-as-outbox costs latency (the projection lag of section 14.3, then each consumer's poll) and a second copy of each fact; that is the price of a crash-proof hand-over without a distributed transaction.
+The journal-as-outbox costs latency (projection lag plus polling) and a second copy of each fact; it buys a crash-proof hand-over without a distributed transaction.
 
 > **Try it**
 >
@@ -166,13 +242,11 @@ The journal-as-outbox costs latency (the projection lag of section 14.3, then ea
 
 ### Publish once, for every reader
 
-Charging could post each outbox row to Billing's API, and then know Billing's address, retry its outages and track its acknowledgements, and do it all again for the data warehouse next quarter.
-
-Evans's **Open Host Service** (OHS) turns this around: define one protocol that gives access to what several contexts need, keep it open to anyone, and extend it when a new need appears ([Evans, *Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Open Host Service"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 35). [Vernon (2013)](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) publishes a context's events as a **notification log** (chapter 8, "Domain Events", sections "Publishing Notifications as RESTful Resources" and "Publishing the NotificationLog"): an HTTP resource of numbered notifications that each consumer reads from where it last stopped. Charging keeps no list of readers; a new one starts at position 0 without asking.
+Evans's **Open Host Service** (OHS) is one protocol that gives access to what several contexts need, open to anyone and extended as needs appear ([Evans, *Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Open Host Service"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 35). [Vernon (2013)](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) publishes events as a **notification log** (chapter 8, "Domain Events", sections "Publishing Notifications as RESTful Resources" and "Publishing the NotificationLog"): numbered notifications over HTTP that each consumer reads from its last position.
 
 ### The feed
 
-Tag `ch16-s02` serves `read_models.integration_outbox` at `GET /feeds/charging?after={position}&limit={n}`. The rules of a page are pure and kept apart from the database:
+Tag `ch16-s02` serves the outbox at `GET /feeds/charging?after={position}&limit={n}`. The rules of a page are pure functions:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Feeds/FeedPaging.cs @ ch16-s02
@@ -192,7 +266,7 @@ public static class FeedPaging
 }
 ```
 
-The `next` link starts after the page's last position; at the end of the feed the page is empty and `next` asks the same question again, so a consumer at the head polls one URL. A page is named by where it starts and its last position. Positions are never reused or filled in later, so `"40-45"` always means the events at positions 41 to 45: a correct ETag, and a full page can be cached by any HTTP cache for a year. A page with room left is `no-cache`, because the next event will land in it. The endpoint applies these rules over one query:
+At the end of the feed the page is empty and `next` repeats the same question. Positions are never reused or filled in later, so ETag `"40-45"` always means events 41 to 45, and caches may keep a full page for a year; a page with room left is `no-cache`. The endpoint applies these rules:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Feeds/FeedEndpoints.cs @ ch16-s02
@@ -221,9 +295,7 @@ return TypedResults.Ok(new ChargingFeedPage(
     FeedPaging.NextLink(ChargingFeedPage.Path, from, count, last)));
 ```
 
-Each entry is a `ChargingFeedEntry(long Position, JsonElement Event)`. The event stays raw JSON with its `type` inside, so the page never has to know every event type: a reader deserializes the wire names it understands and steps over the rest (section 16.3). `ChargingFeedPage` sits beside the events in `Charging.Contracts/Integration`, which makes the page shape part of the Published Language too. A fix at `ch16-s05` put `[JsonIgnore]` on the entry's computed `Type`, which had been written beside every event.
-
-`docs/feeds.md` is the contract a new consumer reads: paging, caching, the wire names published, and four guarantees. Positions only grow and may have gaps; delivery is at least once, so every event carries an `eventId`; unknown types and fields are skipped; the feed can be read from 0 at any time.
+The contract is `docs/feeds.md`: positions only grow, with possible gaps; delivery is at least once, so events carry an `eventId`; readers skip unknown types and fields, and may restart from 0 at any time.
 
 > **Warning:** The order guarantee rests on one writer. A `bigserial` position is taken at insert and becomes visible at commit. With two writers, row 12 can commit while row 11 is still open; a consumer reads 12, stores 12, and never sees 11. The relay is the only writer of `read_models.integration_outbox`, and the projection daemon keeps it to one instance (section 13.6). Never add a second process that inserts into the table.
 
@@ -246,15 +318,13 @@ Each entry is a `ChargingFeedEntry(long Position, JsonElement Event)`. The event
 
 ### A context that does not need actors
 
-Billing places, captures and voids payment holds for the journey, and turns each completed session into an invoice and a receipt. Its rules fit on a card: no capture without a hold, never more than the hold, at most once; one invoice per session. Its users are accountants, who want rows and an audit trail. Section 4.7 classified it as supporting, and ADR 0004 chose transaction scripts over Npgsql, no event sourcing, no actors.
+Billing manages payment holds and issues an invoice and a receipt per completed session. Its rules: no capture without a hold, never more than the hold, at most once; one invoice per session. For this supporting context (section 4.7), ADR 0004 chose transaction scripts over Npgsql, without event sourcing or actors.
 
-Billing is the fourth column of section 11.7's table, no actor at all, and `docs/persistence-choices.md` now says so. Its state is the current truth in rows, and history is kept only where someone asks for it: the invoice and the receipt.
-
-Billing moves money, which [Khononov's heuristic](https://speakerdeck.com/vladikk/7-years-of-domain-driven-design) sends toward event sourcing (his talk "7 Years of Domain-Driven Design", 2018; *Learning Domain-Driven Design* returns to the choice in [chapter 10, "Design Heuristics"](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch10.html), section "Business Logic Implementation Patterns"); section 4.8 called its pattern a judgment call. The argument is where the history already lives: every amount comes from a `SessionCompleted` whose facts are in Charging's journal, every hold carries TallyPay's reference, and accountants audit invoices and receipts, which Billing keeps whole. The cost is real: a hold row shows only its latest status and `updated_at`, so "when was this hold voided, and after what?" has no answer in Billing's tables. If Finance IT starts asking, the hold is the first candidate for event sourcing.
+[Khononov's heuristic](https://speakerdeck.com/vladikk/7-years-of-domain-driven-design) sends a context that moves money toward event sourcing ("7 Years of Domain-Driven Design", 2018; *Learning Domain-Driven Design*, [chapter 10, "Design Heuristics"](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch10.html), section "Business Logic Implementation Patterns"). Billing can stay plain because Charging's journal keeps the facts behind every amount, and each hold row carries TallyPay's reference. The cost: a hold row shows its latest status, not its history; if someone needs that, event-source the hold first.
 
 ### Read, decide, write
 
-Without an actor, nothing serializes the requests for one hold, so the database becomes the single writer. Each request reads the row, decides with a pure function, and writes only if the row is still as it was read. The decision is a union, `HoldDecision(Proceed, AlreadyDone, Refuse)`, and the rules are section 7.4's decider without the events:
+Without an actor, the database is the single writer: each request reads the row, decides with a pure function returning the union `HoldDecision(Proceed, AlreadyDone, Refuse)`, and writes only if the row is unchanged:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/Holds/HoldRules.cs @ ch16-s03
@@ -278,7 +348,7 @@ public static HoldDecision Capture(Hold hold, decimal amount, string currency) =
 };
 ```
 
-`AlreadyDone` is idempotency by state. `HoldStore.MoveAsync` writes with `WHERE hold_id = @hold_id AND status = @expected`, optimistic concurrency with the status as the version, inside one loop the endpoints share:
+`AlreadyDone` is idempotency by state. `HoldStore.MoveAsync` writes with `WHERE hold_id = @hold_id AND status = @expected`, optimistic concurrency with the status as version. In the endpoints' shared loop, a request that loses the race reads and decides again:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/Holds/HoldEndpoints.cs @ ch16-s03
@@ -309,11 +379,11 @@ while (true)
 }
 ```
 
-A request that loses a race reads and decides again. Placing a hold is an insert with `ON CONFLICT (hold_id) DO NOTHING`, and the caller names it: `PlaceHoldRequest.HoldId` is the journey's idempotency key (section 15.6), so placing twice holds once and a void needs only the key. That unique key is what section 12.7's sidebar said an event-sourced journal cannot give.
+Placing a hold inserts with `ON CONFLICT (hold_id) DO NOTHING`. The id is the journey's idempotency key (section 15.6), so placing twice holds once and a void needs only the key.
 
 ### An inbox for the feed
 
-`ChargingFeedConsumer`, a `BackgroundService`, reads Charging's feed from the position Billing stored last, a page at a time, pausing 1 s on an empty page and 5 s after a failure. It is a **tolerant reader** ([Fowler's term](https://martinfowler.com/bliki/TolerantReader.html)): `ChargingFeedReader` turns the one wire name Billing bills for into a `CompletedSession` and anything else into a `SkippedEntry`, cases of the union `FeedItem` that both carry a position. Each item then goes to Billing's **idempotent receiver** ([Hohpe and Woolf](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html), [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686), ch. 10 "Messaging Endpoints", p. 528; Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), 2015, ch. 9 "Message Endpoints", p. 382):
+`ChargingFeedConsumer` reads from Billing's stored position, pausing 1 s on an empty page and 5 s after a failure. It is a **tolerant reader** ([Fowler's term](https://martinfowler.com/bliki/TolerantReader.html)): the one wire name Billing bills for becomes a `CompletedSession`, anything else a `SkippedEntry`, cases of the union `FeedItem`. Both go to an **idempotent receiver** ([Hohpe and Woolf](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html), [*Enterprise Integration Patterns*](https://www.informit.com/store/enterprise-integration-patterns-designing-building-9780321200686), ch. 10 "Messaging Endpoints", p. 528; Vernon, [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836), 2015, ch. 9 "Message Endpoints", p. 382):
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/Invoicing/InvoiceIssuer.cs @ ch16-s03
@@ -341,13 +411,11 @@ public async Task HandleAsync(FeedItem item, CancellationToken cancellationToken
 }
 ```
 
-The invoice, the receipt message and the new position are one database transaction. `InvoiceStore.TryAddAsync` inserts with `ON CONFLICT (session_id) DO NOTHING`, so an entry delivered again finds its invoice, adds no receipt and only moves the position, which `Inbox.MoveToAsync` never moves back. Billing keeps the feed's at-least-once promise and still bills each session once.
+Invoice, receipt message and position commit in one database transaction. The invoice insert uses `ON CONFLICT (session_id) DO NOTHING`, so a repeated entry only moves the position: delivered at least once, billed once.
 
 ### Billing's own outbox
 
-The receipt goes into `billing.outbox` in that same database transaction: [Richardson's outbox](https://microservices.io/patterns/data/transactional-outbox.html) in its classic form, because Billing has no journal to play the part. `OutboxDispatcher` locks up to 50 unsent rows with `FOR UPDATE SKIP LOCKED`, sends each, marks it sent and commits. A crash between a send and the commit sends it again, so a receiver of receipts must tolerate a copy.
-
-In the sample `IReceiptSender` only logs; a mail adapter would sit behind the same interface. Akka.Delivery's `EventSourcedProducerQueue`, the canon's other durable queue, needs an actor system, which Billing does not run (ADR 0005).
+Billing has no journal, so `billing.outbox` is [Richardson's outbox](https://microservices.io/patterns/data/transactional-outbox.html) in its classic form. `OutboxDispatcher` locks up to 50 unsent rows with `FOR UPDATE SKIP LOCKED`, sends and marks each, then commits. A crash before the commit sends again, so receivers must tolerate copies. Akka.Delivery's durable `EventSourcedProducerQueue` needs an actor system, which Billing lacks (ADR 0005).
 
 ```mermaid
 sequenceDiagram
@@ -367,7 +435,7 @@ sequenceDiagram
     OutboxDispatcher->>OutboxDispatcher: send receipt, mark sent, COMMIT
 ```
 
-The consumer commits per entry, so a crash resumes after the last entry whose effects were committed, and no receipt is ever sent for an invoice that rolled back. One cost to watch: the dispatcher holds its row locks while it sends, harmless for a logging sender and batches of 50; with a slow mail gateway, claim rows in a short transaction and send outside it.
+The consumer commits per entry and resumes after the last committed one. The dispatcher holds row locks while sending; with a slow mail gateway, claim rows in a short database transaction and send outside it.
 
 > **Try it**
 >
@@ -384,11 +452,13 @@ The consumer commits per entry, so a crash resumes after the last entry whose ef
 
 ### TallyPay's words
 
-A real hold is TallyPay's pre-authorization on the driver's card, and TallyPay's API is what payment APIs often are: amounts in minor units (`AMT_MINOR`), dates as `yyyyMMdd`, a two-digit `STATUS_CD` on every answer (`00` approved, `05` do not honour, `91` issuer not answering), messages in capitals. Billing must not start thinking in two-digit codes.
+A hold is TallyPay's pre-authorization on the driver's card. Its API uses minor units (`AMT_MINOR`), `yyyyMMdd` dates and a two-digit `STATUS_CD`.
 
-Evans's **Anticorruption Layer** (ACL) speaks the other system's language on one side and the downstream model's on the other ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Anticorruption Layer"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 34). Billing's lives in `src/Billing/Ohmline.Billing/TallyPay/`: TallyPay's message shapes, `internal` to the folder; a pure translator; and a typed `HttpClient` that turns every ending of a call into one of Billing's outcomes.
+Evans's **Anticorruption Layer** (ACL) speaks the other system's language on one side and the downstream model's on the other ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Anticorruption Layer"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 34). Billing's has `internal` message shapes, a pure translator, and a typed `HttpClient` that turns every result into one of Billing's outcomes.
 
 ### Three outcomes, not two
+
+Every call to TallyPay ends in one of three cases:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/TallyPay/PaymentOutcome.cs @ ch16-s04
@@ -401,7 +471,7 @@ public sealed record Declined(string Code, string Message);
 public sealed record ProviderUnavailable(string Reason);
 ```
 
-A payment call can be approved, refused, or end with nobody knowing: a timeout, a 503, a body that does not parse. Calling that a refusal would void holds TallyPay approved; calling it an approval would capture money never reserved. `ProviderUnavailable` means "ask again", safe only because every call carries an idempotency key and TallyPay answers a repeated key with its first answer. The translator is a switch over the status code:
+A call can also end with nobody knowing: a timeout, a 503, an unreadable body. Treated as a refusal, it would void approved holds; as an approval, capture money never reserved. `ProviderUnavailable` means "ask again", safe only because every call carries an idempotency key and TallyPay repeats its first answer for that key. The translator is a switch over the status code:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/TallyPay/TallyPayTranslator.cs @ ch16-s04
@@ -430,13 +500,13 @@ public static long ToMinorUnits(decimal amount) =>
     (long)decimal.Round(amount * 100m, 0, MidpointRounding.AwayFromZero);
 ```
 
-`"00"` without a reference or a date is not trusted. A code Billing has never seen is a refusal: when in doubt about money, take none. The cost is that a new code meaning "try again" would fail a hold a retry could have placed (exercise 3).
+An unknown code is a refusal: when in doubt about money, take none. The cost: a new code meaning "try again" fails a hold a retry could have placed (exercise 3).
 
-`Each_answer_of_TallyPay_is_an_outcome_of_Billing` is twelve rows of reply and outcome, and `Amounts_go_to_TallyPay_in_whole_cents` pins the rounding: `3.087` becomes 309 cents. Decimal tables use `TheoryData<decimal, long>`, because `[InlineData(3.085)]` passes a `double` that arrives as `3.0849999999999999644728632120`.
+A table test pins the rounding (`3.087` becomes 309 cents) with `TheoryData<decimal, long>`, because `[InlineData(3.085)]` passes a `double`, which is not exactly 3.085.
 
 ### One retry loop, not two
 
-`TallyPayClient` sends `X-Idempotency-Key` on every call: the hold id for the pre-authorization, `{holdId}-capture` and `{holdId}-void` for the others. It turns `HttpRequestException`, `JsonException`, and an `OperationCanceledException` or `TimeoutException` the caller did not cause into `ProviderUnavailable`. Retries come from `Microsoft.Extensions.Http.Resilience` 11.0.1, already in `Directory.Packages.props` since `ch12-s10` for ServiceDefaults; Billing adds only a `PackageReference`:
+`TallyPayClient` keys each call: the hold id for a pre-authorization, `{holdId}-capture` or `{holdId}-void`. HTTP and JSON failures, and timeouts or cancellations the caller did not cause, become `ProviderUnavailable`. `Microsoft.Extensions.Http.Resilience` 11.0.1 retries:
 
 ```csharp
 // File: src/Billing/Ohmline.Billing/TallyPay/TallyPayExtensions.cs @ ch16-s04
@@ -453,13 +523,13 @@ public static long ToMinorUnits(decimal amount) =>
 #pragma warning restore EXTEXP0001
 ```
 
-The handler's `Configure` sets 3 s per attempt, three retries from 250 ms and 15 s in all; retrying a `POST` is safe only because of the key. `RemoveAllResilienceHandlers()` is there because `AddServiceDefaults` (section 12.10) already puts a standard handler on every `HttpClient`, and a second would nest inside it: one call could become 16. `Given_TallyPay_down_then_one_retry_loop_tries_four_times_and_gives_up` wires the client as the host does and counts four requests, all under `019a-hold-capture`.
+`Configure` sets 3 s per attempt, three retries from 250 ms and 15 s in all; only the key makes retrying a `POST` safe. Removing the handler that `AddServiceDefaults` (section 12.10) puts on every `HttpClient` keeps one call to at most four requests.
 
 > **Version note:** In Microsoft.Extensions.Http.Resilience 11.0.1, as in 10.11, `RemoveAllResilienceHandlers` is still experimental and fails a warnings-as-errors build with `EXTEXP0001`; the sample suppresses it with a `#pragma` and a comment naming this section.
 
 ### The endpoints in front of TallyPay
 
-`POST /holds` now pre-authorizes before storing a hold, and stores it, with TallyPay's reference, only on `Authorized`; `Declined` is a 402, and `ProviderUnavailable` a 503 after which the same request may be sent again. Capture and void call TallyPay inside the `Proceed` arm of section 16.3's loop. Section 15.6 warned that an idempotent receiver must remember outcomes, not transient failures: Billing moves a row only after TallyPay has answered for good, and the stand-in `tools/Ohmline.FakePsp` replays the first answer for a key, while a flaky request, chosen with probability `FLAKY_RATE`, answers 503 before anything is recorded.
+`POST /holds` stores the hold only on `Authorized`; `Declined` is a 402, and `ProviderUnavailable` a 503 the caller may retry. Capture and void call TallyPay in the `Proceed` arm of section 16.3's loop. An idempotent receiver must remember outcomes, not transient failures (section 15.6), so Billing moves a row only after a final answer, and the stand-in `tools/Ohmline.FakePsp` does not record the 503s it returns at random.
 
 > **Try it**
 >
@@ -476,13 +546,11 @@ The handler's `Configure` sets 3 s per attempt, three retries from 250 ms and 15
 
 ### Who plans for whom
 
-Since `ch15-s04` an in-memory fake has answered the journey's `IPaymentPort`. Charging and Billing meet twice: for session facts Charging is upstream and Billing reads, and for payments Billing is upstream, owning the hold API the journey calls.
-
-Evans's **Customer/Supplier** fits both: the downstream team is the customer, its needs go on the upstream team's backlog, and the two agree on acceptance tests for the interface ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Customer/Supplier Development Teams"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 32). Section 5.4 drew both rows: sections 16.1 and 16.2 built the one where Charging supplies `SessionCompleted`, and this section builds the one where Billing supplies holds. The journey's needs already shaped Billing's API: the caller names the hold, and every refusal carries a stable code from `HoldProblemCodes`, append-only because the port maps each one. Section 16.10 turns the agreement into tests.
+For session facts Charging is upstream and Billing reads; for payments Billing is upstream, owning the hold API the journey calls. Evans's **Customer/Supplier** fits both: the downstream team is the customer, its needs go on the upstream team's backlog, and the two agree on acceptance tests for the interface ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 14 "Maintaining Model Integrity", section "Customer/Supplier Development Teams"; [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), p. 32). The journey's needs shaped Billing's API: the caller names the hold, and every refusal carries a stable code from `HoldProblemCodes`, append-only because the port maps each one.
 
 ### The port's adapter
 
-Tag `ch16-s05` adds `BillingPaymentPort` to `Charging.Actors`, which now references `Ohmline.Billing.Contracts` and nothing else of Billing:
+Tag `ch16-s05` adds `BillingPaymentPort`, the journey's `IPaymentPort`, to `Charging.Actors`, which references only Billing's contracts:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/Ports/BillingPaymentPort.cs @ ch16-s05
@@ -516,11 +584,11 @@ public async Task<PaymentPortResult> VoidAsync(
 }
 ```
 
-The adapter is Charging's small Anticorruption Layer toward Billing: status codes and Billing's DTOs in, the journey's own inputs (`HoldPlaced`, `HoldDeclined`, `PaymentCaptured`, `CaptureFailed`, `HoldVoided`) out. A refusal is an answer and becomes an input. No answer is not: a 503, a 500 or a timeout throws, the task piped to the journey fails, and the journey's own machinery (the reply timer of section 15.6 for a hold, the capture retries of section 15.5) asks again under the same key. A capture refused with 402, 404 or 409 becomes `CaptureFailed` with Billing's code. A void of a hold Billing never placed answers 404, which the port treats as voided: there is nothing to release.
+The adapter is Charging's small Anticorruption Layer toward Billing: status codes and Billing's DTOs in, the journey's own inputs out. A refusal is an answer and becomes an input: a capture refused with 402, 404 or 409 is `CaptureFailed` with Billing's code. No answer (a 503, a 500 or a timeout) throws, the task piped to the journey fails, and the journey asks again under the same key (sections 15.5 and 15.6).
 
-`AddJourneyPorts()` in the node registers the adapter with `AddHttpClient<IPaymentPort, BillingPaymentPort>` at `http://billing`, which service discovery resolves to the Aspire resource. This client keeps the host's standard resilience handler: a repeated request is safe because Billing is idempotent by hold id. `InMemoryPaymentPort` leaves the node but stays in the integration and node tests, which test a journey without Billing or TallyPay.
+`AddJourneyPorts()` registers the adapter at `http://billing`, which service discovery resolves to the Aspire resource. This client keeps the host's standard resilience handler: a repeated request is safe because Billing is idempotent by hold id.
 
-The AppHost adds a `billingdb` database, Billing, and `fakepsp` with `FLAKY_RATE` 0.1, so one TallyPay request in ten fails. A hold placed through all three, with one flaky answer:
+The AppHost adds `billingdb`, Billing, and TallyPay's stand-in `fakepsp`, which answers one request in ten with 503 (`FLAKY_RATE` 0.1). A hold placed with one flaky answer:
 
 ```mermaid
 sequenceDiagram
@@ -541,7 +609,7 @@ sequenceDiagram
     BillingPaymentPort-->>ChargingJourneyActor: HoldPlaced (piped to the actor)
 ```
 
-The journey never sees the 503: the retry happens two layers down, under a key the journey chose. Had every attempt failed, Billing would have answered 503 and the journey would have asked again later, with the same key all the way down.
+The journey never sees TallyPay's 503.
 
 > **Try it**
 >
@@ -563,19 +631,97 @@ The journey never sees the 503: the retry happens two layers down, under a key t
 >
 > The keys come back in `jsonb`'s order, shortest first, which is why `PublishedLanguage.Json` sets `AllowOutOfOrderMetadataProperties`: System.Text.Json otherwise expects the `type` discriminator first.
 
+::: story
+
+## The story: When it rains
+
+On Monday I was at the depot at half past five. It was dark, and under the yard lights the rain was turning to sleet. I left the hatchback on the street side of the fence and walked in through the gate.
+
+Rachel was at the top of the row in a yellow rain jacket, with her clipboard in a clear plastic bag. She looked at my shoes and said nothing about them.
+
+"You're not on my sheet."
+
+"No. I came to see what you do when it rains."
+
+"Same as when it doesn't." She set off, and I went with her. "Slower. And there's a bag on the clipboard."
+
+We walked the row as the first buses pulled out. At each charger she stopped, read the screen through the wet, wrote something with her hand inside the bag, and went on. I carried nothing and did nothing. By the fourth charger my feet were soaked and I had stopped pretending they weren't.
+
+She told me Thursday night in about six sentences. The phone rang. It was a notice, and the old system said it had dealt with it. She sent the duty officer out with the phone. They went charger by charger. The new one she stopped, since she couldn't count it. Then she went to bed.
+
+"Were you angry?"
+
+"Who at? She did what I'd have done."
+
+At Thanksgiving my father had asked me whether Rachel had people, and I hadn't known. I asked her now, three months late.
+
+"My sister's in the valley. She holds dinner till four so I can come off shift." She wrote a number down. "You could have asked."
+
+"I know."
+
+A bus went by us with all its lights on and nobody aboard but the driver.
+
+"Friday," she said. "After Friday this isn't supposed to be me." She said it like a time off her sheet.
+
+At the end of the row stood the Chargewell, with the film still on its screen and sleet sliding down the film. She read what she could of it, wrote nothing, and started back.
+
+That afternoon I went to Kevin's desk by the window in a coat that was still wet. I hadn't been home. I had stayed in the yard until the night shift was back, and after that I had sat in the car, outside the depot for a while and then outside the office for a longer one.
+
+"Emily," he said, in the voice he had for work.
+
+"I want to tell you about December."
+
+"I know what you did."
+
+"Why, then." I had rehearsed it in the car, and it came out in another order. "I'd said yes to Janet. The first week back. I didn't tell you, because you would have said no, and you'd have been right. And then we'd have switched when your count said so. I wanted it to be mine."
+
+He was a long time answering. Sleet ticked on the window beside him. On his second screen was the photograph of the October wall, and I looked at that, since I couldn't look at him.
+
+"I let Janet count ten on one process for two weeks," he said. "I knew on the first day what it was a count of. I liked being the one with the number."
+
+It was what I had just told him, in fewer words, and he had gotten to it without sitting in a car first.
+
+He didn't say it was all right. I hadn't said that to him either. My coat dripped on his floor, and neither of us did anything about it.
+
+"Are you coming to the yard tomorrow?" he said. "I'm taking Doug last week's anomalies."
+
+On Tuesday it was dry, for the first time in a week, and we stood at the end of the row with the Gateway developer. Kevin gave Doug the page. Doug got no further than the top line.
+
+"Nothing loses a thousandfold in a minute. It went up by ten or so, and it counts in kilowatt-hours. That's this one." He put a hand flat on the Chargewell. "I could have told somebody that before it was bolted down."
+
+The Gateway developer had a laptop open on top of the charger. "Its time has no offset. I've been reading it as local."
+
+"Whose local? It's UTC. It doesn't say so. And a driver's token will come in lower case."
+
+"You carry all of that round with you," Kevin said.
+
+"Two rewrites went past me without asking for it." Doug peeled the film off the screen in one piece, folded it, and put it in his pocket. "Somebody find a keyboard."
+
+He dictated and the Gateway developer typed, one sentence to a quirk. He took his time over each, and had his eyes shut for some of them. A unit that is neither Wh nor kWh gets refused, he said, and nobody guesses. Kevin and I had nothing to do but listen, and we did it from the same side of the charger. By the afternoon Thursday's reading from the Chargewell CW-11 and one from a Voltaris VX-22 both came out as 1,210,500 Wh.
+
+Doug had four AssetTrack rows left. One had come back that morning, corrected, and he read it out with no expression. "`Publc`." Then he looked past me, through the fence, at the hatchback. "Still running, that."
+
+Kevin had one more thing to show him: a start sent to a charger that wasn't connected. The journey asked it seven times, five seconds each. That made 35 seconds of asking a charger that anybody standing in the yard could see was dark.
+
+"Which of yours go dark?" I asked.
+
+"That's twice in one day I've been asked," Doug said, and went to find out.
+
+:::
+
 ## 16.6 The Device Gateway: OCPP frames to domain commands
 
 ### A protocol bent by its vendors
 
-Charge points talk to their operator over a WebSocket in a protocol shaped like [OCPP 1.6J](https://openchargealliance.org/protocols/open-charge-point-protocol/), where every message is a JSON array ([OCPP-J 1.6 specification](https://github.com/mobilityhouse/ocpp/blob/master/docs/v16/ocpp-j-1.6-specification.pdf), section 4.2, "Message structures for different message types"): `[2, "id", "Action", {payload}]` for a call, `[3, "id", {payload}]` for its result, `[4, "id", "ErrorCode", "description", {details}]` for its error. **Ohmline's gateway speaks a simplified subset in the style of OCPP 1.6J. It is not OCPP and makes no claim of conformance to any version.** It keeps the frame shapes and ten action names so the patterns look like the real thing.
+Charge points talk to their operator over a WebSocket in a protocol shaped like [OCPP 1.6J](https://openchargealliance.org/protocols/open-charge-point-protocol/), where every message is a JSON array ([OCPP-J 1.6 specification](https://github.com/mobilityhouse/ocpp/blob/master/docs/v16/ocpp-j-1.6-specification.pdf), section 4.2, "Message structures for different message types"): `[2, "id", "Action", {payload}]` for a call, `[3, "id", {payload}]` for its result, `[4, "id", "ErrorCode", "description", {details}]` for its error. **Ohmline's gateway speaks a simplified subset in the style of OCPP 1.6J. It is not OCPP and makes no claim of conformance to any version.**
 
-Section 5.6 called the chargers a second Big Ball of Mud: each vendor bends the protocol. The fixtures record two fictional vendors. A Voltaris VX-22 reports the register in Wh with a `measurand` and an OCPP transaction id; a Chargewell CW-11 reports `"value":"1210.5","unit":"kWh"` with neither, sends lower-case tokens and times without an offset. And OCPP calls a charging session a "transaction" and numbers it with an integer. The Device Gateway is the ACL in front of all of it, and here the outsider talks first and expects answers.
+Each vendor bends the protocol: a second Big Ball of Mud (section 5.6). The fixtures record two fictional vendors. A Voltaris VX-22 reports the register in Wh with a `measurand` (the name of the quantity measured) and an OCPP transaction id; a Chargewell CW-11 reports `"value":"1210.5","unit":"kWh"` with neither, sends lower-case tokens and times without an offset. A gateway that assumed Wh would record a `MeterAnomalyDetected` (section 7.7). OCPP also calls a charging session a "transaction" and numbers it with an integer. The Device Gateway is the ACL in front of all this.
 
 ### Frames and translations as unions
 
-`Ohmline.DeviceGateway.Ocpp` references no Akka. `OcppFrameParser.Parse` returns `Result<OcppFrame, FrameError>`, where `OcppFrame` is a union of `Call`, `CallResult` and `CallError`: a frame is parsed, matched and answered, never persisted or told (ADR 0003). The payload stays a `JsonElement` until the translator knows its action.
+`Ohmline.DeviceGateway.Ocpp` references no Akka. `OcppFrameParser.Parse` returns `Result<OcppFrame, FrameError>`, where `OcppFrame` is a union of `Call`, `CallResult` and `CallError`; a frame is never persisted or told (ADR 0003).
 
-`OcppTranslator.Translate(call, context, now, commandId)` returns a `Translation`: `Translated` (commands for Charging, the charger's reply, the next `ChargerContext`), `Ignored` or `Malformed`, each with a reply, because a charger always gets an answer. The commands are `public union ChargingCommand(ChargePointCommand, SessionCommand);`, two closed hierarchies with no common base made into one set. `ChargerContext` holds what the gateway remembers about one charger: connector statuses, starts Ohmline asked for, and each open OCPP transaction with its session. Time and command id come in as arguments, so this is section 7.4's decider shape, applied to a protocol.
+`OcppTranslator.Translate(call, context, now, commandId)` returns a `Translation`: `Translated` (commands for Charging, the charger's reply, the next `ChargerContext`), `Ignored` or `Malformed`, each with a reply. The commands are `public union ChargingCommand(ChargePointCommand, SessionCommand);`. `ChargerContext` holds what the gateway remembers about one charger: connector statuses, starts Ohmline asked for, and each open OCPP transaction with its session. This is section 7.4's decider shape, applied to a protocol.
 
 ### What a status means
 
@@ -610,11 +756,13 @@ return new Translated(
     context with { Statuses = context.Statuses.SetItem(connector, status.Status) });
 ```
 
-The tuple switch reads like Chapter 7's decision tables: a fault, a repair, a car gone after `Finishing`, a pause by the car or by the charger (section 8.6), a resume. Everything else is remembered and answered with `{}`; nine rows of `A_status_is_a_command_only_when_it_changes_something_Charging_knows` cover it.
+Every other status is remembered and answered with `{}`.
 
-`StartTransaction` is where OCPP's words stop. The gateway accepts a start only if `PendingStarts` holds that token on that connector, because only a journey holds the money a session needs; a start nobody asked for is answered `Invalid`. It answers with an OCPP transaction id taken from 31 bits of the session id, so the same session gets the same number after a reconnection, and sends `OccupyConnector` to the charge point and `StartSession` to the session. From here on Charging hears only of sessions.
+The gateway accepts a `StartTransaction` only if `PendingStarts` holds that token on that connector, because only a journey holds the money a session needs; any other is answered `Invalid`. An accepted start becomes `OccupyConnector` and `StartSession`. Its OCPP transaction id is 31 bits of the session id, so a session keeps its number after a reconnection.
 
 ### Vendor quirks, normalized at the border
+
+Every register reading becomes whole Wh, and a unit that is not energy is refused:
 
 ```csharp
 // File: src/DeviceGateway/Ohmline.DeviceGateway.Ocpp/Translation/OcppTranslator.cs @ ch16-s06
@@ -630,9 +778,9 @@ private static long WattHours(SampledValue sample)
 }
 ```
 
-A sample without a `measurand` counts as the energy register, a reading without an OCPP transaction id belongs to the open OCPP transaction on its connector, `TokenUid` upper-cases the token, and `OcppJson` reads a time without an offset as UTC, never as the gateway machine's local time. `Given_a_meter_reading_then_the_session_records_its_register_in_Wh` runs once per vendor on recorded frames, and both produce `RecordMeterValue` with 1,210,500 Wh at 15:00Z: the opening's Chargewell reading, without the anomaly. `docs/acl/ocpp-subset.md` lists the actions, the words that stop at the gateway, and each quirk with its vendor.
+A sample without a `measurand` counts as the energy register, a reading without an OCPP transaction id belongs to the open OCPP transaction on its connector, tokens are upper-cased, and a time without an offset is UTC, never the gateway machine's local time.
 
-Section 5.9 suggested per-vendor rules as a Pluggable Component Framework, chosen from the boot notification. The sample does not need one yet, because the two vendors' quirks never contradict each other; the day they do, the rules split by `BootNotification`'s `chargePointVendor`.
+A Pluggable Component Framework of per-vendor rules (section 5.9) is not needed until two vendors' quirks contradict each other.
 
 > **Try it**
 >
@@ -649,15 +797,11 @@ Section 5.9 suggested per-vendor rules as a Pluggable Component Framework, chose
 
 ### A socket that lives for days
 
-A charger keeps its WebSocket open for days. Its frames must reach Charging in order, each must be answered, and when the line dies everything the gateway knew about it goes too. Meanwhile the journey's `RemoteStart` must find the one gateway node that holds the socket.
-
-That is a description of an actor. **One `ChargerConnectionActor` per WebSocket** owns the connection's `ChargerContext`, takes frames one at a time, and keeps timers for silence and unanswered calls. It is neither sharded nor persistent: its identity is the socket, and a charger that reconnects gets a new actor that learns again from the boot notification. Sections 2.6 and 2.7 sketched it as `ChargerTwin`.
+A charger's frames must reach Charging in order, and each must be answered. So **one `ChargerConnectionActor` per WebSocket** owns the connection's `ChargerContext`, takes frames one at a time, and keeps timers for silence and unanswered calls. It is neither sharded nor persistent: its identity is the socket, and a charger that reconnects gets a new actor that learns again from the boot notification.
 
 ### Joining the cluster without hosting Charging
 
-The gateway joins the nodes' Akka.NET cluster with the role `gateway` (ADR 0005), through `WithOhmlineCluster`, which moved into `Ohmline.ActorShell/Clustering` and now takes the role. `AddChargingProxies()` registers Charging's serializer and a `WithShardRegionProxy` for `charge-point`, `charging-session` and `charging-journey`, with the regions' type names and extractors; a proxy routes to entities on the charging nodes and hosts none (section 12.2). Nothing uses the journey's proxy yet at this tag. Shared cluster, contracts and serializer ids are the Partnership on the map: the teams must plan releases together (section 21.7).
-
-`ChargerSockets` maps `/ocpp/{chargePointId}`, creates one actor per socket, and keeps the socket's two loops outside it: received frames are told to the actor, and a `WebSocketLink` writes what it sends.
+The gateway joins the nodes' Akka.NET cluster with the role `gateway` (ADR 0005). `AddChargingProxies()` registers Charging's serializer and a `WithShardRegionProxy` for each of its regions; a proxy routes to entities on the charging nodes and hosts none (section 12.2). Shared cluster, contracts and serializer ids are the Partnership on the map: the teams must plan releases together (section 21.7).
 
 ### In order, one call at a time
 
@@ -692,11 +836,11 @@ private void Translated(Call call, Translated translated)
 }
 ```
 
-`SendToChargingAsync` asks the proxies one command at a time, in order, and its result is piped back as `Forwarded` or `ForwardFailed`; nothing is awaited inside the mailbox (section 2.8). Only then is the charger answered. If Charging does not answer, the actor restores its previous context and replies with an OCPP `InternalError`, so the charger sends the call again. `Given_a_started_session_then_Charging_hears_it_in_the_chargers_order` checks the order.
+`SendToChargingAsync` asks the proxies one command at a time, in order; nothing is awaited inside the mailbox (section 2.8). The charger is answered only after the last one. If Charging does not answer, the actor restores its previous context and replies with an OCPP `InternalError`, so the charger sends the call again.
 
 ### Commands to a charger, wherever it is
 
-A shard region would put an entity for `OHM-SLC-0042` on *some* gateway node, not necessarily the one holding its socket. So the connection actor subscribes at boot to the **DistributedPubSub** topic `charger-commands-{chargePointId}`, and Charging publishes there. Tag `ch16-s07` adds `RemoteStart`, `RemoteStop` and `SetChargingProfile` to `Charging.Contracts/Chargers`, with five new manifests, and implements the journey's charger port over the mediator:
+The journey's `RemoteStart` must find the one gateway node that holds the socket, and a shard region would place the charger's entity on *some* gateway node. So the connection actor subscribes at boot to the **DistributedPubSub** topic `charger-commands-{chargePointId}`, and the journey's charger port publishes `RemoteStart`, `RemoteStop` and `SetChargingProfile` there:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Journeys/Ports/GatewayChargerCommandPort.cs @ ch16-s07
@@ -726,11 +870,9 @@ private async Task<ChargerCommandResult> AskAsync(
 }
 ```
 
-The first real run shaped this method twice. The mediator ran only on `charging` nodes (section 14.4), so the gateway's subscription was invisible; `WithDistributedPubSub(role: "")` now runs it everywhere.
+A mediator (section 14.4) that runs only on `charging` nodes never sees the gateway's subscription; `WithDistributedPubSub(role: "")` runs it everywhere. Its registry spreads by gossip, in about a second, and a command published sooner becomes a dead letter. Hence seven asks of 5 s, 35 s in all, longer than the gateway's 30 s `CallTimeout`, so a silent charger comes back as a refusal.
 
-The first simulated charge then timed out: the node logged `Message [RemoteStart] wrapped in [$DeadLetterWithNoSubscribers]` 0.26 s after the gateway logged the subscription, because the mediator's registry spreads by gossip, in about a second. Hence seven asks of 5 s, 35 s in all, longer than the gateway's 30 s `CallTimeout`, so a silent charger comes back as a refusal. A `Publish` sent with `Ask` reaches the subscriber with the asker as `Sender`, which `GatewayChargerCommandPortTests` verifies on a real mediator.
-
-Seven asks must not mean seven calls. `ChargerConnectionActor.Ask` keeps the requests in flight: a repeated ask joins the pending call, one timer per message id refuses everyone if the charger stays silent, and the charger's answer answers all who joined. `RemoteStart` also remembers its answer under the journey's idempotency key.
+Seven asks must not mean seven calls. `ChargerConnectionActor.Ask` keeps the requests in flight: a repeated ask joins the pending call, and the charger's answer, or a timeout's refusal, goes to all who joined. `RemoteStart` also remembers its answer under the journey's idempotency key.
 
 ```mermaid
 sequenceDiagram
@@ -751,11 +893,11 @@ sequenceDiagram
     ChargerConnectionActor-->>Charger: [3, id2, transactionId]
 ```
 
-The started session returns from the charger as an ordinary `StartTransaction`, accepted because `PendingStarts` holds it. `StartSession` needs a site, a tariff and a spend cap that `RemoteStart` does not carry, so the gateway asks the charge point region and the tariff book at boot and on each heartbeat, and takes the tariff id and spend cap from `Ohmline:Gateway` (`slc-standard`, 50). That is a shortcut; exercise 1 asks where the terms belong.
+`StartSession` needs a site, a tariff and a spend cap that `RemoteStart` does not carry, so the gateway looks up the site and takes the tariff id and spend cap from its configuration: a shortcut (exercise 1).
 
 ### A charger you can run
 
-`tools/Ohmline.Simulator` plays N chargers and their drivers: each sets up its own charge point `OHM-SIM-nnnn` through the node's API, connects to the gateway, boots, and runs `plug-in-and-charge` (12.5 kWh in three readings), `fault` or `disconnect`. The AppHost adds the gateway and the simulator, the latter with `WithExplicitStart()`. `DevScaffoldingEndpoints` from section 12.5 is deleted; integration tests now tell the charge point region `OccupyConnector`, as the gateway would.
+`tools/Ohmline.Simulator` plays N chargers and their drivers: each creates its own charge point `OHM-SIM-nnnn`, connects, boots, and runs `plug-in-and-charge` (12.5 kWh in three readings), `fault` or `disconnect`.
 
 > **Try it**
 >
@@ -780,17 +922,103 @@ The started session returns from the charger as an ordinary `StartTransaction`, 
 >
 > Billing's receipt for the first shows `"energyKwh":12.5` and one line, `"code":"energy","quantity":12.5,"unit":"kWh","unitPrice":0.42,"amount":5.250`.
 
+::: story
+
+## The story: Nobody phoned
+
+On Wednesday Janet stood in the depot office in front of the wall screen, the old board on the left and the new one on the right, and asked what she was choosing between.
+
+"Everything at the depot moves today," I said, "or only the notices. If it's only the notices, the old system goes on starting sessions and taking payment here."
+
+"Which can I undo?"
+
+"The second. In a morning. It's the ugly one."
+
+"I can explain ugly to a board. I can't explain another forty minutes." She turned to Kevin. "From a charger to a receipt. What has been tried?"
+
+"Each joint by itself. All of them at once, never."
+
+"Then do it once. I'd like the next thing I sign to have happened."
+
+One setting switches off the old curtailment handler at the depot. It was the handler from September, the one that had done what it was told. It had been patched that same week, and had run every notice since with Rachel walking behind it. I offered to make the change. I meant it kindly.
+
+"I wrote it," Kevin said. He read the line twice before he committed it, which is a long time to watch somebody read one line. Janet watched too, with her coat over her arm, and didn't leave until it was done.
+
+After that there was nothing to do but wait, and I am bad at waiting: at four I tidied `EnergyKwh` to `Energy` in the `SessionCompleted` that Billing reads, with every test green. That evening Hannah phoned about a receipt for USD 5.25 and 0 kWh, and it was gone before morning.
+
+On Thursday Kevin and I drove out in one car. We argued the whole way about which exit was quicker, and I enjoyed it more than I could have explained to him. We were in the depot office by half past seven. It was dark. The yard lights were on, and every bus had a wet shine along its roof. I had never met the evening duty officer. She made us tea without asking whether we wanted any, and told me the one about Nicole and the second while the kettle boiled.
+
+We had no reason to think it would be that night. Northgate had named the week and nothing else, and the week had a day and a half left in it. Kevin sat on a chair meant for drivers and read a printout. I drank the tea and watched the old board, out of habit, and then made myself watch the new one. The duty officer did the crossword in pen.
+
+At 19:48 it came. Northgate asked for 60 kW.
+
+She had one arm in her jacket before she had finished reading.
+
+"Stay," Kevin said. "Please."
+
+She stopped with the jacket hanging from one shoulder. She looked at the desk phone. A week before, she had picked it up. Then she put the other arm in after all, and pushed both hands down into the pockets, where we could see the shape of them. Kevin was on his feet. He put his on the back of his chair. I put mine on my knees. Since September the answer to that message had been somebody going out through that door, and now the three of us stayed where each could see that the other two weren't going to.
+
+I counted. I couldn't help it. The kettle ticked as it cooled. Somewhere around four it came to me that I hadn't decided where I would stop.
+
+I got to eight.
+
+"Version 2," Kevin read. "130 to share."
+
+On the right-hand board the chargers took their new limits within seconds, row after row, with nobody near them. I had worked since September for that and had never watched it happen to a real yard. I had thought it would feel like more. Through the window nothing looked any different. There were buses, and lights.
+
+"Is that it?" the duty officer said.
+
+"That's all it does," Kevin said.
+
+She stayed where she was, in her jacket. I found that I was still holding my knees.
+
+One row hadn't changed. A charger that had been dark since the afternoon hadn't answered. A minute later a bus plugged in. The budget granted it power at once, and nothing reached it.
+
+Any of us could have set it by hand, on the one evening that had to show nobody did. The duty officer looked at Kevin. Kevin looked at the board. Her hands stayed in her pockets. Mine stayed on my knees, and they are not hands that stay where they are put.
+
+Some minutes went by. Then the fleet manager was in the doorway.
+
+"I've got a bus plugged in and getting nothing."
+
+"Its grant is queued behind the dark charger's limit," Kevin said, "which is still being offered, 35 seconds at a time."
+
+"And on a morning when it's every bus?"
+
+"They all wait the same. I don't know yet how to stop it."
+
+Outside, the bus's charger lit up. The duty officer took her hands out of her pockets and looked at them.
+
+"I'll ask again next week," the fleet manager said.
+
+On the way out we passed the electrical room. The door was open. The mini PC was where it had always been, with TEMPORARY across its case, still switched on.
+
+"What does it still do?" I asked.
+
+"I'm not sure anyone knows."
+
+By Friday morning the night's run stood at 2,111 tests. One of them went from a simulated charger to a receipt through every process, because Janet had asked. A handful failed if a published name changed, because Hannah had.
+
+I was at the depot at half past five again, in different shoes. The record was on Rachel's desk before she was: one typed page, for Janet to sign. Every record before it had been in her handwriting.
+
+She came in off the yard and saw me, and then saw the page. She put her phone down on the desk, face up, the way it must lie on her kitchen table. She read the page standing, with her glasses on. It didn't take long. I had wondered all the way out what I would say when she had finished, and I had nothing.
+
+She looked at the phone beside the page.
+
+"Nobody phoned," she said.
+
+:::
+
 ## 16.8 The grid operator ACL and a projection-fed dispatcher
 
 ### A signal in someone else's words
 
-Domain story 02 (section 4.1) is the curtailment of the bus depot. Northgate publishes demand-response events in an OpenADR-like shape, played by `tools/Ohmline.FakeGridOperator` at `GET /signals?since={sequence}`: revisions with an `eventID`, a `modificationNumber`, an `eventStatus`, targets named by Northgate's `venID`s, and `LOAD_DISPATCH` intervals with a `dtstart`, an ISO 8601 `duration` such as `PT2H` and a negative `payload` in kW (or, from older systems, W or MW). Site Energy knows `ApplyCurtailment(SiteId, Power)` and `EndCurtailment(SiteId)` (section 7.8), and none of the rest.
+Northgate publishes demand-response events in an OpenADR-like shape, played by `tools/Ohmline.FakeGridOperator` at `GET /signals?since={sequence}`: revisions with an `eventID`, a `modificationNumber`, an `eventStatus`, targets named by `venID` (Northgate's id for a site), and intervals with a start, an ISO 8601 duration such as `PT2H` and a negative `payload` in kW, W or MW. Site Energy knows only `ApplyCurtailment(SiteId, Power)` and `EndCurtailment(SiteId)` (section 7.8).
 
-The ACL is a new project, `Ohmline.SiteEnergy.Acl.GridOperator`: a pure translator and an actor that polls. Unlike the gateway, which keeps its translator in the Akka-free `Ohmline.DeviceGateway.Ocpp`, this project holds both, so it references `Akka.Cluster.Hosting`.
+The ACL, `Ohmline.SiteEnergy.Acl.GridOperator`, is a pure translator and an actor that polls.
 
 ### What each site should be doing now
 
-The translator answers one question: given the latest revision of every event, by how much should each site be curtailed now? `GridSignalTranslator.Desired` maps each VEN to a site through configuration (`NG-VEN-0042` to `slc-depot`), groups the revisions by site, and decides:
+The translator maps each `venID` to a site through configuration (`NG-VEN-0042` to `slc-depot`) and decides, from the latest revision of every event, how much each site should be curtailed now:
 
 ```csharp
 // File: src/SiteEnergy/Ohmline.SiteEnergy.Acl.GridOperator/GridSignalTranslator.cs @ ch16-s08
@@ -814,13 +1042,13 @@ private static GridInstruction Instruction(
 }
 ```
 
-`GridInstruction` is a union of `Curtail` and `Restore`, each naming its event revision. `Command(instruction)` derives the command id from the site, the event, its modification number and the purpose, so a revision is always the same command and the budget's recent-command window (section 12.6) answers a repeat as before. A nine-row table of events and moments tests it.
+The command id is derived from the site, the event, its modification number and the purpose, so the budget's recent-command window (section 12.6) recognizes a repeat.
 
-`GridSignalPoller` runs as the cluster singleton `grid-signal-poller`. Every 5 s it pipes the next page of signals to itself, keeps the latest revision of each event, and tells a site only when what it should be doing has changed, never while an earlier command to it is in flight. A failed poll still re-evaluates, because time moves anyway. What it remembers is in memory; a poller that takes over reads Northgate from the start and tells every site once, which the derived ids make harmless.
+`GridSignalPoller` runs as the cluster singleton `grid-signal-poller`. Every 5 s it pipes the next page of signals to itself, keeps the latest revision of each event, and tells a site only when what it should be doing has changed, never while an earlier command to it is in flight. A failed poll still re-evaluates. It persists nothing; a poller that takes over reads Northgate from the start and tells every site once, which the derived ids make harmless.
 
 ### From allocations to chargers
 
-A curtailment lowers the depot's effective capacity, and `SitePowerBudget` rebalances its allocations (section 7.8): `AllocationsRebalanced` gives some connectors less power. That is a fact in Site Energy's journal, and the chargers do not know it yet. The bridge has the shape of section 15.1's subscriber, a projection with no table:
+A curtailment makes `SitePowerBudget` record `AllocationsRebalanced` (section 7.8), which the chargers do not know yet. The bridge is a projection with no table (section 15.1):
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Dispatch/ChargingProfileDispatcher.cs @ ch16-s08
@@ -850,7 +1078,7 @@ public static ImmutableArray<SetChargingProfile> ProfilesFor(
     ];
 ```
 
-`ChargingProfileDispatcher` runs on the `site-energy` tag as `charging-profile-dispatcher-v1`, and reads Site Energy's events only through `ISiteAllocationEvent`, the view Site Energy publishes in its contracts. Every connector with an allocation gets a `SetChargingProfile`, zero for one that waits; a released connector gets none. The version is the envelope's sequence number, the site budget's aggregate version. A lost answer means the event is handled again, so delivery is at least once; `ChargerConnectionActor.Profile` (`ch16-s07`) answers a version the connector already has, or an older one, without calling the charger.
+The dispatcher reads Site Energy's events only through `ISiteAllocationEvent`, the view it publishes. A connector that waits gets a zero profile; a released one gets none. The version is the site budget's aggregate version. Delivery is at least once; `ChargerConnectionActor.Profile` answers a version the connector already has, or an older one, without calling the charger.
 
 ```mermaid
 flowchart LR
@@ -863,9 +1091,7 @@ flowchart LR
     Connection -- "OCPP SetChargingProfile" --> Charger[Charger]
 ```
 
-Northgate's words stop at the poller, Site Energy decides in its own language and records it, and the dispatcher carries the result to the gateway, where it becomes OCPP again.
-
-The policy is `RecordAndSkip(MaxRetries: 3)`: a charger that cannot be told keeps its old limit until the next allocation, while a stopped dispatcher would leave every charger on its old one. The consequence deserves plain words. A disconnected charger has no subscriber, so its profile fails only after the port's seven asks, and `Task.WhenAll` holds the event and the stream behind it that long on every retry: one offline charger delays every later allocation by minutes before the event is recorded in `projection_failures` and skipped. Exercise 4 removes the delay.
+The dispatcher's failure policy is `RecordAndSkip(MaxRetries: 3)`: a charger that cannot be told keeps its old limit until the next allocation, while a stopped dispatcher would leave every charger on its old one. The cost: a disconnected charger's profile fails only after the port's seven asks, and `Task.WhenAll` holds the stream that long on every retry. One offline charger delays every later allocation by minutes before the event is recorded in `projection_failures` and skipped (exercise 4).
 
 > **Try it**
 >
@@ -883,9 +1109,9 @@ The policy is `RecordAndSkip(MaxRetries: 3)`: a charger that cannot be told keep
 
 ### What no other test covers
 
-Every test so far stops at a process boundary: probes play the regions, a stand-in serves Billing the feed, an in-memory port plays Billing. Each is right for its layer (section 9.1), and together they leave the joints untested: the gateway joining the cluster, a topic gossiped between processes, a real WebSocket, Billing reading the seed's feed, TallyPay failing one call in ten. A **system test** starts the system and drives it from outside, in the domain's words: plug in, charge, get a receipt.
+A **system test** covers the joints between processes: it starts the system and drives it from outside, in the domain's words.
 
-`Aspire.Hosting.Testing` 17.0.1 starts the AppHost of section 12.10 inside a test, with the PostgreSQL container and every project as a process (except the simulator, which waits for an explicit start), configured by the same AppHost code that `dotnet run` uses. Tag `ch16-s09` adds the package and `tests/Ohmline.SystemTests`, which references the AppHost, the simulator and `Ohmline.Billing.Contracts`. The AppHost names its projects by path (`AddDotnetProject`, section 12.10), but a test still names the AppHost by a generated type, `Projects.Ohmline_AppHost`, as [Aspire's testing guide](https://aspire.dev/testing/write-your-first-test/) does:
+`Aspire.Hosting.Testing` 17.0.1 starts section 12.10's AppHost: the PostgreSQL container and, as processes, every project but the simulator. The test names the AppHost by a generated type, `Projects.Ohmline_AppHost` ([Aspire's testing guide](https://aspire.dev/testing/write-your-first-test/)):
 
 ```csharp
 // File: tests/Ohmline.SystemTests/ChargeToReceiptTests.cs @ ch16-s09
@@ -920,17 +1146,17 @@ public async Task Given_a_charger_and_a_driver_then_a_charge_ends_with_a_receipt
 }
 ```
 
-The test runs the simulator's own `PlugInAndChargeAsync` against the gateway and the node, and polls Billing for the receipt for up to 60 s. The assertion is what the driver sees: 12.5 kWh, USD 5.25, one energy line. The test carries `[Trait("Category", "System")]`, so the fast loop leaves it out; it took 35.5 s on its first run.
+`[Trait("Category", "System")]` keeps the test out of the fast loop. Run it alone: a few SQLite-backed actor tests have timed out beside it.
 
 ### The launch-profile gotcha
 
-`app.CreateHttpClient("billing")` and `app.GetEndpoint("gateway", "http")` need an endpoint by that name. [Aspire derives a project's endpoints from its launch profile](https://aspire.dev/integrations/dotnet/launch-profiles/), naming each after its scheme, so a project started with `ExcludeLaunchProfile = true` and no `WithHttpEndpoint` has none. The nodes cannot share a profile, which would give all three one address. So Billing and the gateway gain launch profiles (`http://localhost:5185`, `http://localhost:5190`) and drop their explicit endpoints, while each node keeps `ExcludeLaunchProfile = true` and declares `WithHttpEndpoint(port: 5180 + index, name: "http")`. Fixed ports break section 12.9's rule that tests take any free port; a system test owns its machine, which is its honest price.
+`CreateHttpClient` and `GetEndpoint` need a named endpoint. [Aspire derives a project's endpoints from its launch profile](https://aspire.dev/integrations/dotnet/launch-profiles/), named by scheme, so a project with `ExcludeLaunchProfile = true` and no `WithHttpEndpoint` has none. Billing and the gateway therefore use launch profiles; the nodes, which would all share one profile's address, declare `WithHttpEndpoint(port: 5180 + index, name: "http")`. Fixed ports break section 12.9's any-free-port rule, so a system test owns its machine.
 
 ### WaitFor, and what the first run found
 
-`WaitFor` holds a resource back until another is healthy; the log's `3D000: database "billing" does not exist` while PostgreSQL boots is Aspire's health probe asking early, and normal.
+`WaitFor` holds a resource back until another is healthy. While PostgreSQL boots, `3D000: database "billing" does not exist` in the log is Aspire's health probe, and normal.
 
-The same run found a real race. Billing's consumer asked the seed node for the feed before the node's projection daemons had created `read_models.integration_outbox`, and the node answered 500 with `42P01`. The consumer retried 5 s later and the test passed, but a 500 at startup misreports what happened. The fix forward is in two places. The AppHost starts Billing only once the seed is an Up member:
+On the first run Billing read the feed before the seed node had created its table, and got a 500 (`42P01`). Now it waits:
 
 ```csharp
 // File: src/Ohmline.AppHost/AppHost.cs @ ch16-s09
@@ -938,11 +1164,9 @@ The same run found a real race. Billing's consumer asked the seed node for the f
 billing.WithReference(seed).WaitFor(seed);
 ```
 
-The feed answers `503 Service Unavailable` with `Retry-After: 1` while the table is missing, which `Given_a_node_whose_outbox_is_not_made_yet_then_the_feed_says_try_again` checks. Chapter 20's migrator creates the schema before any node starts and removes the race for good.
+Without the table, the feed now answers `503 Service Unavailable` with `Retry-After: 1`.
 
 > **Warning:** A system test is the slowest and least specific test you have. When it fails, the cause can be in any process the AppHost started, and the logs are the only witness. Keep business rules in the layers below, where a failure names its rule, and keep system tests to a few journeys that cross every boundary.
-
-A few SQLite-backed actor tests have been seen to time out while the system test runs on the same machine, one more reason to run the `System` trait on its own rather than beside the rest of the solution.
 
 > **Try it**
 >
@@ -961,13 +1185,11 @@ A few SQLite-backed actor tests have been seen to time out while the system test
 
 ### The rename that every test would let through
 
-Suppose the Charging team renames `EnergyKwh` to `Energy` on `SessionCompleted`. Every Charging test passes, because the relay and Charging's tests use the same type. Billing, released on its own cycle (ADR 0005) against the old contract, finds no `energyKwh` and reads 0, so every receipt shows 0 kWh beside a correct price. A Billing rebuilt on the new contract fares no better with the entries already in the table. A Published Language needs tests that fail when its *wire* shape changes, and tests of what consumers actually read.
-
-The first kind is the golden file of section 10.3, applied to integration events. The second is a **consumer-driven contract** ([Robinson, 2006](https://martinfowler.com/articles/consumerDrivenContracts.html)): the consumer states what it needs from the provider, and the provider's build checks that it still gives it. Tools such as [Pact](https://docs.pact.io/) exchange those expectations between repositories. Ohmline's consumer and provider live in one repository, so a single test project that references both is enough.
+Rename `EnergyKwh` to `Energy` and every Charging test passes, because relay and tests share the type. A Billing on the old contract finds no `energyKwh` and reads 0; one rebuilt on the new misreads existing entries. A Published Language needs two tests. A golden file (section 10.3) fails when the *wire* shape changes. In a **consumer-driven contract** ([Robinson, 2006](https://martinfowler.com/articles/consumerDrivenContracts.html)), the consumer states what it reads and the provider's build checks that it still gets it. [Pact](https://docs.pact.io/) carries those expectations between repositories; in one repository, a test project referencing both sides is enough.
 
 ### Charging's side
 
-`tests/Ohmline.ContractTests` holds a sample of every integration event and every Billing DTO, and a golden file for each. `PublishedLanguageTests.Every_wire_name_Charging_publishes_has_a_sample_and_a_golden_file` reads the `[JsonDerivedType]` attributes of `ChargingIntegrationEvent` by reflection, so a new event without a sample and a golden file fails the test run. Each event must serialize exactly as its golden file says, and the golden file must read back as the event:
+`tests/Ohmline.ContractTests` holds a sample and a golden file for every integration event and Billing DTO; a reflection test fails a new event without both. Each event must serialize to its golden file and read back from it:
 
 *File: tests/golden/published-language/ohmline.charging.session-completed.v1.json @ ch16-s10*
 
@@ -1005,11 +1227,11 @@ The first kind is the golden file of section 10.3, applied to integration events
 }
 ```
 
-The rename above fails `An_integration_event_is_written_as_its_golden_file_says` at once. Accepting the change with `OHMLINE_ACCEPT_GOLDEN=1` is possible and wrong: the test's own summary says the fix is a `.v2` beside the old version, never an edit of `.v1`. Section 20.9 publishes the first `.v2` and runs both through the relay during the transition. The same project also pins the feed page, `charging-feed-page.json`, and Billing's five request and response DTOs.
+The rename now fails this test. Accepting it with `OHMLINE_ACCEPT_GOLDEN=1` is wrong: add a `.v2` beside `.v1` (section 20.9), never edit `.v1`.
 
 ### Billing's side
 
-The consumer test runs Billing's real reader, `ChargingFeedReader`, over Charging's golden feed page, not over a copy Billing keeps of its own:
+The consumer test runs Billing's real `ChargingFeedReader` over Charging's golden feed page:
 
 ```csharp
 // File: tests/Ohmline.ContractTests/BillingReadsTheFeedTests.cs @ ch16-s10
@@ -1036,9 +1258,9 @@ public void Given_a_version_and_a_kind_of_event_Billing_does_not_know_then_it_st
 }
 ```
 
-This is the tolerant-reader promise of `docs/feeds.md`, checked: a `.v2` of a known event and an event of a kind Billing has never heard of are both stepped over, and their positions still advance. Two more tests read the golden page into the `SessionCompleted` Billing expects, and turn it into the receipt drivers see, `Invoice.From(...).ToReceipt()` compared with the golden `receipt-response`. The fourth adds fields Billing does not know (`roamingPartner`, `price.vatIncluded`) and expects the same session, which is what lets Charging add a field without asking Billing first.
+Unknown versions and kinds are stepped over, and positions still advance. Another test adds unknown fields and expects the same session, so Charging can add fields without asking.
 
-The two halves fail for different people: Charging's side when Charging changed its contract, Billing's side when Billing's reader no longer understands it. Neither needs the other service running.
+Charging's side fails when its contract changed, Billing's when its reader no longer understands it.
 
 > **Try it**
 >
@@ -1074,14 +1296,3 @@ Context Map; ACL; OHS; Published Language; Customer/Supplier; Partnership; Big B
 4. **Extend.** Starting from `ch16-s08`, stop one disconnected charger from holding up `ChargingProfileDispatcher`: send each connector's profile independently and log a failed one instead of failing the event. It works when a new `ChargingProfileDispatcherTests` case, with a port that throws for one connector, sees `HandleAsync` complete and the other connectors' profiles sent.
 5. **Break it.** At `ch16-s07`, delete the `if (_requests.TryGetValue(request, out var inFlight))` block at the top of `ChargerConnectionActor.Ask` and run `ChargerConnectionActorTests`. Expect `Given_the_same_start_asked_again_then_the_charger_is_asked_once` to fail: the charger side receives a second `RemoteStartTransaction` where the test expects none.
 6. **Break it.** At `ch16-s03`, remove `ON CONFLICT (session_id) DO NOTHING` from `InvoiceStore.TryAddAsync` and run `InvoiceIssuerTests`. Expect `Given_the_same_session_delivered_twice_then_it_is_billed_once` to fail with a `PostgresException` whose SQL state is `23505`, a unique violation. Explain what the feed consumer would then do with that entry, forever.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design: Tackling Complexity in the Heart of Software*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (Addison-Wesley, 2003). Chapter 14, "Maintaining Model Integrity": Customer/Supplier Development Teams, Anticorruption Layer, Open Host Service and Published Language.
-- Eric Evans, [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015). Part IV, "Context Mapping for Strategic Design" (pp. 28-38): every context-mapping pattern, including Partnership and Big Ball of Mud.
-- Vaughn Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (Addison-Wesley, 2013). Chapter 13, "Integrating Bounded Contexts", and chapter 8, "Domain Events", for the notification log.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (O'Reilly, 2021). Chapter 9, "Communication Patterns": model translation and the outbox.
-- Chris Richardson, [*Pattern: Transactional outbox*](https://microservices.io/patterns/data/transactional-outbox.html), described at length in [*Microservices Patterns*](https://www.manning.com/books/microservices-patterns) (Manning, 2018). The classic outbox and the dual write it prevents.
-- Ian Robinson, [*Consumer-Driven Contracts: A Service Evolution Pattern*](https://martinfowler.com/articles/consumerDrivenContracts.html) (2006). Why consumers should state what a contract must keep.
-- Martin Fowler, [*TolerantReader*](https://martinfowler.com/bliki/TolerantReader.html) (2011). Read only what you need, and ignore what you do not know.
-- Aspire documentation, [*Write your first test*](https://aspire.dev/testing/write-your-first-test/). `DistributedApplicationTestingBuilder` and resource waits.

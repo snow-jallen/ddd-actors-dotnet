@@ -1,13 +1,5 @@
 # Chapter 12. Cluster Sharding: The Shard Region as Repository
 
-At 07:40 on a Tuesday the Salt Lake City depot's night shift returns, and forty buses ask for connectors within ten minutes. Every request lands on one Ohmline node. Last week an operating-system patch rebooted that node at 05:58, and for ninety seconds no charge point in the network had a home. Operations asks the obvious question: why not run three nodes?
-
-Because Chapter 10's node would let you do something terrible. Start it twice against one journal, and each process's `ChargePointDirectory` happily starts its own actor for `OHM-SLC-0042`. Two incarnations would decide against two states and append to one persistence id, and section 10.9's sequence-number conflict would be all that stood between Ohmline and a connector reserved for two drivers.
-
-A second problem waits at the edge. A driver in the depot's underground car park taps "reserve"; the reservation is stored, and the response dies on its way to a phone with one bar of signal. The app tries again, and the aggregate must recognize the second request as the first.
-
-This chapter makes Ohmline a cluster in which every aggregate still has one writer, found by identity, behind an HTTP edge that is safe to retry.
-
 > **In this chapter you will:**
 >
 > - start a node that joins a cluster with a role, a self-join for development and an explicit split-brain resolver, and explain when the one-writer guarantee can fail;
@@ -23,21 +15,63 @@ This chapter makes Ohmline a cluster in which every aggregate still has one writ
 > git checkout ch11-s08
 > ```
 
-## 12.1 From one node to a cluster
+::: story
 
-The moment two processes can host aggregates, something must decide which process hosts which aggregate, and every process must agree on the answer.
+## The story: Why not three
+
+By the second Tuesday of January Matt's whiteboard had a new line on it, in capitals: 05:58, 90 SECONDS. Nothing goes on that board until it has happened to him. This was last week's patch, which had rebooted the pilot's one node, and for ninety seconds no charge point had a home.
+
+He had that morning's log on his screen. At 07:40 the night shift had come back to the depot, and forty buses had asked for connectors within ten minutes. Every request had landed on the one machine under his desk. Kevin was reading the same log for the count, which stood at 4.
+
+I leaned on the server cupboard with my laptop open on my arm. On it was a ticket from Nicole, which I had opened several times and not answered. It asked for half an hour on a call and it said please, which Nicole does when she is keeping a record. It was the third week of the inversion, and everybody in the building had the same headache.
+
+"Forty buses, one machine," Matt said. "Why not three? I can start two more copies this afternoon."
+
+It seemed a fair question to me. I had assumed for a month, without once saying it aloud, that three was what one turned into when you had finished with it.
+
+"You've started a second copy before," Kevin said.
+
+"By accident." In December he had left one running in a terminal, and the journal's unique index had refused its row.
+
+"The journal noticed before you did."
+
+Kevin took the pen and drew two boxes over one cylinder. "A bus asks this one for `OHM-SLC-0042`. It has no actor for that charger, so it starts one. Another bus asks that one, which has never heard of the first. Two live actors for one charge point, both writing under one id. That index is all there is between your copies and a connector held for two drivers. I'm not leaning on it forty times in ten minutes."
+
+I looked at the second box and felt slightly ill. One of each thing was what we had spent since September making sure of, and he had undone it with a rectangle.
+
+"So three is worse than one."
+
+"Three of these are."
+
+Matt studied the boxes. He works a thing out with his mouth shut and then says it once. "Then something has to say which machine has 0042. And the other two have to believe it. Including when one goes quiet."
+
+Kevin nodded, at Matt. He had arranged himself so that the whiteboard was in front of him and I was somewhere behind his left shoulder, and he had managed it without being rude at any point. He had said "Emily" to me twice that morning, which was twice more than he used to need.
+
+"While you're in there," Matt said. "Sessions that ended last week. Are they still in memory?"
+
+"Thousands," Kevin and I said, together.
+
+He finished it to Matt. "Nothing I wrote tells them to leave."
+
+"So my patch does." Matt wrote a second line under the first: WHO TELLS THEM TO GO. Then he emptied the mug and set it down. "What do I start this afternoon?"
+
+"Nothing," Kevin said. "Leave the one."
+
+:::
+
+## 12.1 From one node to a cluster
 
 ### Membership, failure detection and downing
 
-An Akka.NET **cluster** is a set of actor systems with the same name (`ohmline`) that talk over Akka.Remote and agree, by gossip, on a membership list. A node joins by contacting a **seed node** whose address it knows in advance; the first node of a new cluster joins itself. Each member carries **roles**, such as `charging`, and shard regions and singletons are placed by role.
+An Akka.NET **cluster** is a set of actor systems with one name (`ohmline`) that agree on a membership list by gossip: they pass it to one another over Akka.Remote, Akka.NET's network transport. A node joins through a **seed node** at a known address; the first joins itself. A member's **roles**, such as `charging`, decide what runs on it.
 
-Cluster sharding (section 12.2) starts the entity for `OHM-SLC-0042` on exactly one member, which is safe only while all members agree on the membership. A failure detector marks a silent member **unreachable**, which is not dead: a crash and a network partition look the same from inside. If both halves of a partition carried on, each would take over the other's shards and start a second `OHM-SLC-0042`.
+A failure detector marks a silent member **unreachable**, not dead: a crash and a network partition look alike. If both halves carried on, each would start its own `OHM-SLC-0042`.
 
-Something must turn "unreachable" into **down**, the decision to remove a member for good. Akka.NET's **split-brain resolver** (SBR) makes it. [Since 1.5.2 its default strategy is **keep-majority**](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=the%20keep%2Dmajority%20split%20brain%20resolution%20strategy%20is%20now%20enabled%20by%20default): once reachability has been stable for `stable-after` (20 s), the larger side downs the smaller, and the smaller side downs itself; on an even split, [the documentation says](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=the%20one%20which%20contains%20the%20lowest%20address%2C%20will%20survive), the side with the lowest address survives. If reachability never settles, `down-all-when-unstable` downs everyone. [The documentation estimates the failover](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=total%20failover%20time%20of%2045%20seconds) at about 45 s ("Expected Failover Time for Shards and Singletons").
+Akka.NET's **split-brain resolver** (SBR) turns "unreachable" into **down**, permanently. [Since 1.5.2 its default strategy is **keep-majority**](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=the%20keep%2Dmajority%20split%20brain%20resolution%20strategy%20is%20now%20enabled%20by%20default): once reachability is stable for `stable-after` (20 s), the larger side downs the smaller, which also downs itself; on an even split, [the documentation says](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=the%20one%20which%20contains%20the%20lowest%20address%2C%20will%20survive), the side with the lowest address survives. If reachability never settles, `down-all-when-unstable` downs everyone. [The documentation estimates the failover](https://getakka.net/articles/clustering/split-brain-resolver.html#:~:text=total%20failover%20time%20of%2045%20seconds) at 45 s ("Expected Failover Time for Shards and Singletons").
 
 ### The code
 
-Tag `ch12-s01` adds `Akka.Cluster.Hosting`, which brings clustering, sharding and remoting. The cluster setup is an extension of its own, so that section 12.9's tests run exactly the node's code:
+Tag `ch12-s01` adds `Akka.Cluster.Hosting`:
 
 ```csharp
 // File: src/Ohmline.Node/ClusterExtensions.cs @ ch12-s01
@@ -57,7 +91,7 @@ public AkkaConfigurationBuilder WithOhmlineCluster(
     }
 ```
 
-A node with no seed nodes outside Development refuses to start. A production node that formed a cluster on its own would be a second cluster on the same journal: the opening's double writer. In Development a lone node is what you want, so it joins itself:
+The guard stops a production node from forming its own cluster and becoming a second journal writer. A lone Development node joins itself. The resolver's defaults are written out because an upgrade can change them:
 
 ```csharp
 // File: src/Ohmline.Node/ClusterExtensions.cs @ ch12-s01
@@ -84,11 +118,9 @@ return seedNodes is []
     : akka;
 ```
 
-The split-brain resolver is named although keep-majority is the default, because a default you did not write down is one an upgrade can change behind your back; Chapter 21 replaces it with a lease.
-
 > **Version note:** `KeepMajorityOption` in Akka.Cluster.Hosting 1.5.76 has no `StableAfter` property, so the window is set with one line of HOCON. `NodeClusterTests` (section 12.9) reads the effective configuration back and asserts `keep-majority` and 20 s.
 
-`Program.cs` gains one line, `.WithOhmlineCluster(builder.Configuration, builder.Environment)`, and the node's log tells the story of a cluster of one:
+The node logs a cluster of one:
 
 ```text
 $ dotnet run --project src/Ohmline.Node
@@ -98,11 +130,9 @@ $ dotnet run --project src/Ohmline.Node
 [INFO][...] ... - Leader is moving node [akka.tcp://ohmline@localhost:4053] to [Up]
 ```
 
-`version [1.0.0]` is the app version from the assembly, a default that Chapter 21 shows to be a trap.
-
 ### When the guarantee fails
 
-The single-active-entity guarantee holds while the losing side of a partition stops before the winning side takes over its shards, which SBR's timings are designed to ensure. It fails with two clusters on one journal, which the guard above prevents in its commonest form; with a process frozen (a paused virtual machine, a debugger) for longer than detection plus `stable-after`, which wakes up believing it owns its shards; and with an operator downing a node that is still running. In each case the journal's unique `(persistence_id, sequence_number)` is the last line of defence: the second writer's write fails and that incarnation stops (section 10.9). It is an engineering guarantee with stated assumptions, not a law.
+One writer is guaranteed only while a partition's losing side stops before the winner takes over its shards (groups of aggregates, section 12.2), which SBR's timings are designed to ensure. The guarantee fails when two clusters share a journal, when a process frozen (a paused virtual machine) for longer than detection plus `stable-after` wakes believing it owns its shards, or when an operator downs a node that is still running. The last defence is the journal's unique `(persistence_id, sequence_number)`: the second write fails and that incarnation stops (section 10.9).
 
 > **Try it**
 >
@@ -117,13 +147,11 @@ The single-active-entity guarantee holds while the losing side of a partition st
 
 ## 12.2 The shard region is the repository
 
-With three nodes, a reservation for `OHM-SLC-0042` can arrive at any of them, while the charge point's actor lives on one. Every node needs a way to deliver a command to the one actor for the charge point it names, starting it if nobody has.
-
 ### Evans's repository, without Load and Save
 
-Evans describes a **repository** as an object that provides "[the illusion of an in-memory collection](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)" of aggregates, found by identity (*Domain-Driven Design*, ch. 6 "The Life Cycle of a Domain Object", section "Repositories"; the same words are in his *Domain-Driven Design Reference*, "Repositories", p. 17). In the object-relational shape you load an aggregate, call a method and save it. An actor turns that inside out: you send the aggregate a message. Loading is recovery (section 11.1), saving is `PersistAll` (section 10.4), and there is no `Save` to call or to mock (section 9.6).
+Evans's **repository** provides "[the illusion of an in-memory collection](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf)" of aggregates, found by identity (*Domain-Driven Design*, ch. 6 "The Life Cycle of a Domain Object", section "Repositories"; *Domain-Driven Design Reference*, p. 17). Here, loading is recovery (section 11.1) and saving is `PersistAll` (section 10.4); there is no `Save` to call or mock.
 
-Akka.NET's [**cluster sharding**](https://getakka.net/articles/clustering/cluster-sharding.html) is that repository for a cluster. An **entity** is the actor for one aggregate. A **shard** is a group of entities that move together, chosen by a hash of the entity id. A **shard region** on every node is the entry point for one entity type, and the **shard coordinator**, a cluster singleton, decides which node hosts which shard and moves shards when nodes come and go (**shard rebalancing**, not Site Energy's allocation rebalance). The first message for a shard goes through the coordinator; afterwards every region remembers where the shard lives:
+Akka.NET's [**cluster sharding**](https://getakka.net/articles/clustering/cluster-sharding.html) is that repository for a cluster. An **entity** is one aggregate's actor. A **shard** is a group of entities that move together, chosen by hashing the entity id. Each node's **shard region** is the entry point for one entity type. The **shard coordinator**, a cluster singleton (one instance per cluster, section 12.8), places and moves shards as nodes come and go (**shard rebalancing**, not Site Energy's allocation rebalance); regions remember its answers:
 
 ```mermaid
 sequenceDiagram
@@ -143,11 +171,11 @@ sequenceDiagram
     Entity-->>Caller: CommandAccepted(2)
 ```
 
-The reply goes straight back because every hop forwards the original sender. In a test log the entity's path is `akka.tcp://ohmline@localhost:45051/system/sharding/charge-point/67/OHM-SLC-0042`: region `charge-point`, shard `67`, entity `OHM-SLC-0042`.
+Replies go straight back: every hop forwards the original sender.
 
 ### The message extractor is the identity map
 
-A region asks an `IMessageExtractor` which entity a message is for and which shard that entity is in. Tag `ch12-s02` adds one to `Ohmline.ActorShell`:
+An `IMessageExtractor` (tag `ch12-s02`) maps a message to its entity and shard:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Sharding/EntityMessageExtractor.cs @ ch12-s02
@@ -166,7 +194,7 @@ public sealed class EntityMessageExtractor(Func<object, string?> entityIdOf)
 }
 ```
 
-The id is read from the message itself, with no envelope and no `IHasEntityId` interface on every contract. Each bounded context supplies the function as a switch over its own closed message families:
+Each bounded context supplies `entityIdOf` as a switch over its closed message families:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingMessageExtractors.cs @ ch12-s02
@@ -184,13 +212,13 @@ public static EntityMessageExtractor Sessions { get; } = new(message => message 
 });
 ```
 
-A message no arm knows gets `null` and reaches no entity; `ChargingMessageExtractorsTests` checks that no event or reply is routed. Sharding's own messages, such as `ShardRegion.StartEntity`, are handled by Akka.NET before the extractor sees them; handling them yourself is the mistake [the AK2001 analyzer reports](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=will%20raise%20an%20analyzer%20warning).
+A message that maps to `null` reaches no entity. Akka.NET handles sharding's own messages, such as `ShardRegion.StartEntity`, first; handling them yourself is a mistake [the AK2001 analyzer reports](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=will%20raise%20an%20analyzer%20warning).
 
-The shard is the hash modulo `NumberOfShards`, and the comment on that constant is the rule. `EntityMessageExtractorTests` pins three answers (`OHM-SLC-0042` is shard `67`), which works because the hash is Akka.NET's own, not the per-process `string.GetHashCode`.
+The shard is Akka.NET's own hash, not the per-process `string.GetHashCode`, modulo `NumberOfShards`, so `OHM-SLC-0042` is always in shard `67`.
 
 ### One region per aggregate
 
-The options every region starts from are created anew each time, because `ShardOptions` is mutable:
+`ShardOptions` is mutable, so each region gets a fresh copy:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Sharding/EntityShardOptions.cs @ ch12-s02
@@ -203,7 +231,7 @@ public static ShardOptions Create() => new()
 };
 ```
 
-`Role = charging` places entities only on nodes with that role; a region elsewhere, such as the gateway's in Chapter 16, only forwards. `StateStoreMode.DData` keeps the coordinator's state in Distributed Data, because [Akka.NET 1.5 still defaults to the deprecated `persistence` mode and switching later means stopping the whole cluster](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=This%20setting%20is%20being%20deprecated%20after%201.5). `AddChargingContext()` registers a region per aggregate:
+Entities run only on nodes with the role; a region on any other node only forwards. `DData` keeps the coordinator's state in Akka.NET's Distributed Data, replicated between nodes. It is chosen because [Akka.NET 1.5 still defaults to the deprecated `persistence` mode and switching later means stopping the whole cluster](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=This%20setting%20is%20being%20deprecated%20after%201.5). `AddChargingContext()` registers a region per aggregate:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingAkkaExtensions.cs @ ch12-s02
@@ -219,15 +247,15 @@ public static ShardOptions Create() => new()
     EntityShardOptions.Create())
 ```
 
-`WithShardRegion<ChargePointRegion>` also registers the region in the `ActorRegistry` under `ChargePointRegion`, an empty class in `Ohmline.Charging.Contracts`, so that the HTTP edge (section 12.5) can find it without referencing the actors. Charging's regions are `charge-point`, `charging-session` and `charge-point-listing`; Site Energy adds `site-power-budget`. `ChargePointDirectory` and its backoff supervisor are deleted: after a failed write the shard sees the entity stop, and the next message starts a fresh incarnation.
+`ChargePointRegion`, the `ActorRegistry` key, is an empty class in `Ohmline.Charging.Contracts`, so the HTTP edge (section 12.5) need not reference the actors. The regions `charge-point`, `charging-session`, `charge-point-listing` and `site-power-budget` replace `ChargePointDirectory` and its backoff supervisor: after a failed write stops an entity, the next message starts another.
 
 ### Durable vocabulary
 
-`docs/adr/0009-durable-names.md` lists what outlives every deployment: the shard type name (`charge-point`), the persistence id format (`{shard type name}-{entity id}`), the written form of each entity id, the 100 shards and the state store mode. `ShardRegionTests` reads the persistence ids back from a real SQLite journal: `charge-point-OHM-SLC-0042`, `charge-point-listing-OHM-SLC-0042` and `charging-session-` plus a Guid.
+`docs/adr/0009-durable-names.md` lists what outlives every deployment: the shard type name, the persistence id format (`{shard type name}-{entity id}`), each entity id's written form, the 100 shards and the state store mode.
 
 > **Anti-pattern: changing `maxNumberOfShards`, PersistenceId formats or serializer IDs.** Renaming `charge-point` is not a refactoring: every charge point would wake up under a new persistence id with no history. A new shard count moves ids while old nodes still run, so two nodes can start the same aggregate (Exercise 5). A serializer id (section 10.3) is in every journal row.
 
-Because the region finds entities by id, nothing needs to hold an actor reference to an aggregate. Branch `wrong/ch12-s02-actorref-as-identity` shows the alternative: a `ChargingSessionActor` that keeps the `IActorRef` of its site's power budget and tells it `ReleaseAllocation` when the session ends.
+On the branch below, `ChargingSessionActor` keeps its site budget's `IActorRef` to release its allocation later.
 
 > **Anti-pattern: `IActorRef` used as identity.** An `IActorRef` names one incarnation on one node. Passivation, a shard rebalance or a restart ends it, and whatever is told to it afterwards is a dead letter, with no error at the sender. Store the id and send to the region. Branch: `wrong/ch12-s02-actorref-as-identity`.
 
@@ -246,11 +274,9 @@ Because the region finds entities by id, nothing needs to hold an actor referenc
 
 ## 12.3 Factories: domain versus actor
 
-At `ch12-s02` each region's factory fetched a `TimeProvider` and passed it to a static `Props` method by hand, so a second service would change every region's wiring.
-
 ### Two factories, two jobs
 
-Evans's **factory** encapsulates the creation of a complex object so that clients never assemble it (*Domain-Driven Design*, ch. 6 "The Life Cycle of a Domain Object", section "Factories"; summarized in his [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), "Factories", p. 18). Ohmline creates two different things. The **domain factory** decides whether an aggregate may come into being; for a charge point it is the first row of the decision table, unchanged since section 7.4:
+Evans's **factory** encapsulates the creation of a complex object so that clients never assemble it (*Domain-Driven Design*, ch. 6 "The Life Cycle of a Domain Object", section "Factories"; summarized in his [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), "Factories", p. 18). Ohmline has two. The **domain factory** decides whether an aggregate may come into being; for a charge point it is the first row of the decision table:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/ChargePoints/ChargePoint.cs @ ch12-s03
@@ -260,11 +286,11 @@ Evans's **factory** encapsulates the creation of a complex object so that client
     Reject(new ChargePointError.NotRegistered(command.ChargePointId)),
 ```
 
-The **actor factory** makes an incarnation, a `Props` that a shard uses on an entity's first message, after passivation and after a shard rebalance. It runs many times in an aggregate's life and decides nothing: an entity started for `OHM-SLC-9999` recovers to `Unregistered` and rejects everything but `RegisterChargePoint`. Existence is a domain fact recorded as an event.
+The **actor factory** is the `Props` from which a shard makes an incarnation, many times in an aggregate's life. It decides nothing: an entity started for an unknown id recovers to `Unregistered` and rejects everything but `RegisterChargePoint`.
 
 ### The container makes the entity
 
-Akka.Hosting hands the region's factory an `IDependencyResolver` from Akka.DependencyInjection. Its `Props<T>(params object[] args)` has the container construct the actor: the arguments fill the constructor parameters of their types, and the container supplies the rest. Tag `ch12-s03` rewrites all four regions that way:
+The `resolver` that Akka.Hosting passes to each region's factory gives access to the node's service container. Its `Props<T>(params object[] args)` fills the actor's constructor parameters from the arguments by type, and the container supplies the rest, so a new service no longer changes the wiring (tag `ch12-s03`):
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargingAkkaExtensions.cs @ ch12-s03
@@ -276,9 +302,7 @@ Akka.Hosting hands the region's factory an `IDependencyResolver` from Akka.Depen
     EntityShardOptions.Create())
 ```
 
-The region passes the typed id it routed on, and `ChargePointActor(ChargePointId chargePointId, TimeProvider clock)` gets its clock from the node's services, where `Program.cs` registers `TimeProvider.System` as the one clock of the process. A test replaces it in one place: `ShardRegionTests.Given_a_fake_clock_among_the_services_then_the_entities_decide_by_it` registers a `FakeTimeProvider`, advances it five minutes, reserves through the region, and reads `ReservedUntil` as `Morning` plus 20 minutes.
-
-An actor lives as long as it likes, so a scoped service resolved into it would outlive its scope; Ohmline injects only singletons. The static `Props(id, clock)` methods stay for actor tests.
+The actor gets its clock from the node's services, where a test can register a `FakeTimeProvider`. A scoped service would outlive its scope inside an actor, so inject only singletons.
 
 > **Try it**
 >
@@ -293,13 +317,11 @@ An actor lives as long as it likes, so a scoped service resolved into it would o
 
 ## 12.4 Passivation and remember-entities
 
-Ohmline starts thousands of sessions a week, and each ended one is an actor whose state will never change again. Sharding provides section 11.5's lifecycle; this section configures it so that stopping never loses a message.
-
 ### How an entity is stopped
 
-An entity is stopped by its **shard**, never by itself. When it has been idle for `PassivateIdleEntityAfter` ([120 s by default](https://github.com/akkadotnet/akka.net/blob/dev/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf)), or when it asks by sending `Passivate(stopMessage)` to its parent, the shard stops routing to it, buffers whatever arrives for it, and sends it the stop message. Once it has stopped, the shard starts a fresh incarnation if anything was buffered. The same message stops entities for a **hand-off**, when the coordinator moves a shard, and at shutdown.
+An entity is stopped by its **shard**, never by itself: after idling for `PassivateIdleEntityAfter` ([120 s by default](https://github.com/akkadotnet/akka.net/blob/dev/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf)), when it sends its parent `Passivate(stopMessage)`, at shutdown, or for a **hand-off**, when the coordinator moves the shard. The shard sends the stop message; during passivation it also buffers new messages, then starts a fresh incarnation for them.
 
-[Akka.NET's default stop message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=The%20default%20PoisonPill%20handoff%20message), which the actor cell handles without waiting behind a write in flight. Tag `ch12-s04` replaces it with an ordinary message:
+[Akka.NET's default stop message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=The%20default%20PoisonPill%20handoff%20message), which does not wait behind a write in flight. Tag `ch12-s04` replaces it:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Sharding/Stop.cs @ ch12-s04
@@ -316,7 +338,7 @@ public sealed record Stop
 }
 ```
 
-During a write, `Stop` waits in the internal stash like any command (section 10.5). `DeciderActor` handles it:
+`DeciderActor` handles it like any other message:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch12-s04
@@ -325,14 +347,14 @@ During a write, `Stop` waits in the internal stash like any command (section 10.
 Command<Stop>(_ => Context.Stop(Self));
 ```
 
-It also gives subclasses a way to ask for it early, by telling the parent, which in a node is the shard:
+A subclass can ask its parent, the shard, to be stopped early:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch12-s04
 protected void Passivate() => Context.Parent.Tell(new Passivate(Stop.Instance));
 ```
 
-`EntityShardOptions` gains `HandOffStopMessage = Stop.Instance`, `PassivateIdleEntityAfter = TimeSpan.FromMinutes(2)` and `RememberEntities = false`. A charge point stays warm while drivers use it, but an ended session will never change, so `ChargingSessionActor` asks to leave at once:
+`EntityShardOptions` gains `HandOffStopMessage = Stop.Instance`, `PassivateIdleEntityAfter = TimeSpan.FromMinutes(2)` and `RememberEntities = false`. An ended session never changes, so `ChargingSessionActor` asks at once:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/Sessions/ChargingSessionActor.cs @ ch12-s04
@@ -345,7 +367,7 @@ protected override void OnEventApplied(SessionEvent @event)
 }
 ```
 
-`PassivationTests` makes a `TestProbe` the entity's parent, so the probe plays the shard. The telling case holds the write of `SessionEnded` while a `SuspendCharging` arrives behind it:
+In `PassivationTests`, a `SuspendCharging` arrives while `SessionEnded`'s write is held:
 
 ```mermaid
 sequenceDiagram
@@ -365,13 +387,11 @@ sequenceDiagram
     Note over Session: stops with nothing unanswered
 ```
 
-A command arriving after the `Passivate` is buffered by the shard and starts a new incarnation; `ShardRegionTests.Given_an_ended_session_then_its_shard_stops_it_until_the_next_command` sees a late `StopSession` answered `CommandAccepted(2)` by an incarnation that logs `recovered to sequence number 2`.
-
 > **Anti-pattern: `Context.Stop(Self)` or PoisonPill in sharded or persistent actors.** On branch `wrong/ch12-s04-context-stop` the session calls `Context.Stop(Self)` where main calls `Passivate()`. It stops inside the persist callback, before `PersistAll`'s completion replies, so even the `StopSession` that ended it is never answered, although `SessionEnded` is stored. The `SuspendCharging` stashed behind the write becomes a dead letter, and the shard, never asked, buffers nothing.
 
 ### Remember-entities
 
-**Remember-entities** makes a shard record its running entities and start them all again after a shard rebalance or a restart, and [it switches idle passivation off](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=It%20is%20always%20disabled%20if%20Remembering%20Entities%20is%20enabled). For an aggregate that is the wrong trade. A charge point does nothing between commands (its timers are re-armed on recovery, section 11.4), so waking every entity after a shard rebalance would recreate section 11.3's recovery storm for nothing. Chapter 15's charging journey must act on a timeout with nobody asking, so its region opts in. The two-minute timeout has no test that waits two minutes; `EntityShardOptionsTests` asserts the options instead.
+**Remember-entities** makes a shard restart all its running entities after a shard rebalance or restart, and [it switches idle passivation off](https://getakka.net/articles/clustering/cluster-sharding.html#:~:text=It%20is%20always%20disabled%20if%20Remembering%20Entities%20is%20enabled). Aggregates do nothing between commands (timers are re-armed on recovery, section 11.4), so it would cause section 11.3's recovery storm for nothing. Chapter 15's charging journey must act on a timeout unasked, so its region opts in.
 
 > **Try it**
 >
@@ -385,24 +405,106 @@ A command arriving after the `Passivate` is buffered by the shard and starts a n
 >
 > The diff shows `7 files changed, 226 insertions(+), 1 deletion(-)`, and the tests report `total: 1242`, `failed: 0`. On the side branch `ContextStopTests` passes by catching the dead letter, and four tests from main fail, among them `PassivationTests.Given_a_session_that_ends_then_it_asks_its_shard_to_passivate_it` with `Timeout 00:00:03 while waiting for a message of type ...CommandAccepted`.
 
-## 12.5 Application services at the HTTP edge
+::: story
 
-The aggregates now have a home on every node, but nothing outside the cluster can reach them. The driver app wants to reserve a connector, operators want to register charge points and read a site's budget, and none of them speaks Akka.
+## The story: One bar
+
+I answered Nicole's ticket on Thursday, by video, from my desk. I had put it off until an hour when I knew she would be traveling, and I'm not sure what I was hoping for. She was on a bus. The window behind her was the gray of the inside of an envelope, and every few seconds her picture stopped and then hurried to catch up with her voice. Matt had wheeled a chair in beside me, out of the camera's view, since whatever I agreed to would run on his machines.
+
+We said hello like two people working from an agenda. I had sat opposite that face for three years, and I could tell that it had rehearsed.
+
+"The old app's weekly complaint is a start sent twice," Nicole said. "The new one has a reserve button, so for once I'm ahead of the complaint. Walk it through with me. A driver in the car park under the depot taps reserve. Your server stores the reservation. The answer starts back to a phone with one bar, and the resp"
+
+The picture stopped with her hand in the air.
+
+Matt looked at me. I looked at the hand. Forty seconds later she was back.
+
+"Where did I get to?"
+
+"The answer started back."
+
+"So you got half." She said it again, in the same words. "The response dies on its way to the phone. The app tries again."
+
+"A second reserve for the same card and connector changes nothing."
+
+"Usually. Now the bad morning. The app showed him an error, so he canceled, on another screen. The cancel gets through. Then the retry behind it."
+
+And holds the bay again, for a man who has driven off. I got there a moment after she did.
+
+"The server should just dedupe."
+
+"Yes."
+
+It was out before I had thought. I wrote the old API, which never did.
+
+"Yes it should, or yes you will?"
+
+"We will."
+
+She looked down, below the edge of the picture, and I saw the top of a pen move.
+
+"For how long?" Matt said, to me. "To spot the second one it has to remember the first. That's on my machines."
+
+I worked it out aloud, which is the only way I can. Remembering the request wasn't enough. Reserve, cancel, reserve again on purpose: the first and the third say the same thing, and he meant both. So the app would have to name each tap and send that name with every retry, and each charge point would keep the last 256 names it had accepted.
+
+"I asked how long."
+
+"It's how many. A retry comes seconds later. An older name falls off the end and is decided again as new."
+
+"And after I restart it?"
+
+"It has to come back knowing them. Otherwise every patch of yours is Nicole's bad morning."
+
+Matt didn't say whether that would do. He doesn't, until a thing has run.
+
+I found the next hole myself, and was briefly pleased with it. Say the app sent a name the charge point had seen already, on a different request, connector 2 where the first had been connector 1. The charge point would know the name, change nothing and say yes. Nothing on my side would notice.
+
+"So that one is mine to not do," Nicole said.
+
+I had been typing while we talked, and by then it was a page: the same name gets the same answer, and the two places where that stops. I was proud of the page. I turned the laptop a little, as if she could read it from a bus.
+
+"Where do I send the first request?"
+
+"Nowhere yet. Your app talks HTTP, and nothing of ours does."
+
+She didn't answer. Her picture was moving, so it wasn't the bus. She had brought her notebook up into the picture, shut, and laid her hand flat on the cover.
+
+"I sat across a desk from you for three years. I covered for you twice." She said it at the same level as the rest, a little loud, for the bus. "Inside this cover there's a column of your yeses, and not one of them has a day beside it. I stood in that yard and promised a man April. I'm not asking you for a favor, Em. I'm a customer."
+
+Nobody else has ever called me that, and she hadn't since I carried my keyboard out of her corner. She had covered for me twice, too, and I had thanked her for one of them. In September I had watched her write my first yes down, and I had taken it for a compliment.
+
+I knew what a promise of Nicole's was like. For three years I had listened to her say Friday, across that desk, and then watched her have it on the Friday. Nobody had ever needed to keep a column on her.
+
+I opened my mouth, and what was in it was yes. Yes, you are. Yes, of course. I heard it on its way up and shut my mouth on it, so that for once I said nothing, and I don't know what she took that for.
+
+"Sixteen weeks, and I have a page. It's more than I had on"
+
+The picture stopped. This time her mouth was open on the next word.
+
+I gave it the forty seconds, and then another forty. Matt stood up and wheeled his chair back to wherever he had found it. "Buses go under things," he said. It was a long speech for Matt, and a kind one.
+
+She didn't come back. I have never asked her which it was.
+
+I sent the page. Then I sat with her ticket open and waited for something to tell me it had arrived, and I didn't call.
+
+:::
+
+## 12.5 Application services at the HTTP edge
 
 ### Thin by design
 
-[Evans keeps the application layer thin](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/ddd-oriented-microservice#the-application-layer): it coordinates a task and holds no business rules (*Domain-Driven Design*, ch. 4 "Isolating the Domain", section "Layered Architecture"). [Vernon](https://www.oreilly.com/library/view/implementing-domain-driven-design/9780133039900/ch14lev1sec2.html) (*Implementing Domain-Driven Design*, ch. 14 "Application", section "Application Services", p. 521) calls its members **application services**, the direct clients of the domain model. In Ohmline an application service is a minimal API handler that does four things:
+[Evans keeps the application layer thin](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/ddd-oriented-microservice#the-application-layer): it coordinates a task and holds no business rules (*Domain-Driven Design*, ch. 4 "Isolating the Domain", section "Layered Architecture"). [Vernon](https://www.oreilly.com/library/view/implementing-domain-driven-design/9780133039900/ch14lev1sec2.html) (*Implementing Domain-Driven Design*, ch. 14 "Application", section "Application Services", p. 521) calls its members **application services**, the domain model's direct clients. Ohmline's are minimal API handlers that:
 
-1. read the request's fields into value objects with their smart constructors (section 6.2), reporting every invalid field at once;
+1. read fields into value objects (section 6.2), reporting all invalid ones together;
 2. build the command;
-3. `Ask` the shard region, with an explicit timeout;
+3. `Ask` the shard region;
 4. turn the reply into an HTTP result.
 
-`Ask` belongs here and almost nowhere else: HTTP is request and response, so somebody must wait, while inside the cluster actors tell and reply (section 2.3). [Akka.NET's default ask timeout is infinite](https://github.com/akkadotnet/akka.net/blob/dev/src/core/Akka/Configuration/akka.conf) (`ask-timeout = infinite`), so every `Ask` names one.
+`Ask` belongs almost only here, because an HTTP caller must wait (section 2.3). [Akka.NET's default ask timeout is infinite](https://github.com/akkadotnet/akka.net/blob/dev/src/core/Akka/Configuration/akka.conf), so every `Ask` names one.
 
 ### A handler
 
-Tag `ch12-s05` fills `Ohmline.Charging.Api`. The reservation handler has the shape every command handler shares:
+Command handlers in `Ohmline.Charging.Api` (tag `ch12-s05`) share this shape:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/ChargePointEndpoints.cs @ ch12-s05
@@ -433,7 +535,7 @@ public static async Task<Results<Accepted<CommandAcceptedResponse>, ProblemHttpR
 }
 ```
 
-`IRequiredActor<ChargePointRegion>` is the region, found by its key (section 12.2). A route id that is not a charge point id is a 404; a body field that fails its smart constructor is a 422. The common half lives in `Edge`:
+`IRequiredActor<ChargePointRegion>` finds the region by its registry key. A malformed route id is a 404. `Edge` holds the common half:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Edge.cs @ ch12-s05
@@ -462,7 +564,7 @@ public static async Task<Results<Accepted<CommandAcceptedResponse>, ProblemHttpR
 }
 ```
 
-The switch over `CommandReply` has no discard arm. `CommandReply` is a closed hierarchy (section 3.4), so a third reply case added later makes every such switch a CS8509 build error until someone decides what HTTP says for it.
+The switch has no discard arm: `CommandReply` is closed (section 3.4), so an unmapped third case is a CS8509 build error.
 
 | Outcome | Status | Body |
 |---|---|---|
@@ -472,7 +574,7 @@ The switch over `CommandReply` has no discard arm. `CommandReply` is a closed hi
 | No such resource | 404 Not Found | problem details |
 | No answer in time | 504 Gateway Timeout | problem details |
 
-Why 202 rather than 200? The events are in the journal, and that is all the server promises: Chapter 13's read models show the change a moment later, and the version in the body lets section 14.1 ask for "at least version n". The 504 is honest the other way: its detail says the command may still have been carried out.
+202, unlike 200, promises only that the events are journaled; read models lag (Chapter 13). After a 504 the command may still have run. Against a running node, the 422 names every invalid field at once:
 
 ```text
 $ curl -i -X POST localhost:5180/charge-points -H 'Content-Type: application/json' -d '{"chargePointId":"OHM-SLC-0042","siteId":"slc-depot","connectorMaxPowersKw":[22,22]}'
@@ -487,11 +589,9 @@ HTTP/1.1 422 Unprocessable Entity
 {..."errors":{"chargePointId":["ChargePointId must be OHM-, an area code, a hyphen and four digits, like OHM-SLC-0042, not 'OHM-0042'."],"siteId":["SiteId must be an area code and hyphenated words, like slc-depot, not 'Depot!'."],"connectorMaxPowersKw[0]":["Power must be 0 kW or more, not -1."]},...}
 ```
 
-The 422 names all three problems in the words of the value objects. The same request sent twice gets a 409 whose `code` is `already-registered`.
-
 ### Settings checked at start
 
-The timeout is configuration, under `Ohmline:Charging:AskTimeout`:
+`Ohmline:Charging:AskTimeout` is bound with `ValidateDataAnnotations().ValidateOnStart()`, so a bad value stops startup:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/ChargingApiOptions.cs @ ch12-s05
@@ -499,13 +599,11 @@ The timeout is configuration, under `Ohmline:Charging:AskTimeout`:
 public TimeSpan AskTimeout { get; set; } = TimeSpan.FromSeconds(5);
 ```
 
-`AddChargingApi()` binds it with `ValidateDataAnnotations().ValidateOnStart()`, so a bad value stops the node instead of its first request: with `00:00:00` the host fails with `'AskTimeout' with the error: 'The field AskTimeout must be between 00:00:00.1000000 and 00:01:00.'`.
-
 ### The rest of the edge
 
-`MapChargingEndpoints()` also maps registration, status, the listing (`GET` and `PUT`) and the session endpoints. A session's id is chosen by the client, so that a retried start names the same session, and its tariff is copied into `StartSession` from an `ITariffCatalog` (section 12.8). `Ohmline.SiteEnergy.Api` adds `POST /sites` and `GET /sites/{id}/budget`, with its own copy of the small HTTP helpers, because no context's API may depend on another's.
+Clients choose session ids, so a retried start names the same session; the edge copies its tariff into `StartSession` (section 12.8). `Ohmline.SiteEnergy.Api` adds `POST /sites` and `GET /sites/{id}/budget`, with its own HTTP helpers, because no context's API may depend on another's.
 
-Until the Device Gateway connects real chargers (section 16.7), nothing reports a car plugging in. `DevScaffoldingEndpoints` pretends to be a charger under `/dev/charge-points/{id}/connectors/{number}` (`plug-in`, `unplug`, `fault`, `repaired`), and `Program.cs` maps it in Development only:
+`DevScaffoldingEndpoints` is a pretend charger under `/dev/charge-points/{id}/connectors/{number}` (`plug-in`, `unplug`, `fault`, `repaired`), mapped in Development only:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch12-s05
@@ -515,7 +613,7 @@ if (app.Environment.IsDevelopment())
 }
 ```
 
-The handlers are static methods, so `Ohmline.Charging.Api.Tests` calls them directly with a `TestProbe` behind a fake `IRequiredActor<T>`.
+Tests call the static handlers directly, with a `TestProbe` behind a fake `IRequiredActor<T>`.
 
 > **Try it**
 >
@@ -531,17 +629,15 @@ The handlers are static methods, so `Ohmline.Charging.Api.Tests` calls them dire
 
 ## 12.6 Idempotency keys and read-your-writes
 
-Back in the car park: the reservation was stored as version 2, the response was lost, and the app sends the request again. Usually the decider sees a reservation the token already has and changes nothing. But if the driver cancelled from another screen in the meantime, the retried request would reserve the connector again for a driver who no longer wants it.
-
 ### Recognising the same command twice
 
-No client can tell "not done" from "done, but the answer was lost". Akka.NET delivers at most once between actors, and section 11.6 showed that a failed write answers nobody. Retrying is the only cure, and it is safe only if the receiver recognizes a retry. [Helland](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) makes idempotent messages a precondition of working without distributed transactions ("Life beyond Distributed Transactions", section 5, "Retries and Idempotence"); [Vernon](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (*Reactive Messaging Patterns with the Actor Model*, ch. 9 "Message Endpoints", p. 382), using Hohpe and Woolf's [pattern name](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html), calls the receiving side an **Idempotent Receiver**.
+No client can tell "not done" from "done, but the answer was lost", so it must retry, which is safe only if the receiver recognizes the retry. [Helland](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) makes idempotent messages a precondition of working without distributed transactions ("Life beyond Distributed Transactions", section 5, "Retries and Idempotence"); [Vernon](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (*Reactive Messaging Patterns with the Actor Model*, ch. 9 "Message Endpoints", p. 382), using Hohpe and Woolf's [pattern name](https://www.enterpriseintegrationpatterns.com/patterns/messaging/IdempotentReceiver.html), calls the receiver an **Idempotent Receiver**.
 
-Some commands are idempotent by state, such as the `NoChange` row for a reservation the token already has (section 7.4). For the rest, the command needs an identity. Since section 8.1 every command carries a `CommandId`, a version 7 Guid created by the sender, and every event records the id of the command that caused it. A retry reuses the id; the shell remembers recent ids.
+Some commands are idempotent by state, such as reserving a connector the token already has (`NoChange`, section 7.4), but after an intervening cancel the retry would reserve again. So a retry reuses its `CommandId`, a version 7 Guid the sender creates and every resulting event records (section 8.1), and the shell remembers recent ids.
 
 ### A window of recent commands
 
-Tag `ch12-s06` adds `RecentCommands` to `Ohmline.ActorShell`:
+Tag `ch12-s06` adds `RecentCommands`:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/RecentCommands.cs @ ch12-s06
@@ -570,9 +666,9 @@ public sealed class RecentCommands(int capacity = RecentCommands.DefaultCapacity
     }
 ```
 
-The window keeps a version, not a reply, because an accepted command's reply is determined by its version. Only accepted commands that stored events are remembered, since those are exactly what the journal can rebuild the window from. A rejected command changed nothing, so deciding it again is safe, although the answer can differ if the world has moved on: a reservation refused because another driver had reserved the connector may be accepted on retry after that reservation is cancelled.
+The window keeps a version, which determines an accepted command's reply, and only for commands that stored events, since the journal can rebuild only those. Deciding a rejected command again is safe, though the answer can change with state.
 
-`DeciderActor.Handle` checks the window before it decides:
+`DeciderActor.Handle` checks the window first:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch12-s06
@@ -587,13 +683,13 @@ protected void Handle(TCommand command, IActorRef replyTo)
     }
 ```
 
-`Apply` and `Replay` both record `CausationOf(@event)` at `LastSequenceNr`, so a new incarnation rebuilds the window from the events it replays. Snapshots carry it as an optional `RecentCommands` field, added to the four snapshot DTOs under their existing `.v1` manifests; a snapshot from before this tag reads with an empty window, a first taste of Chapter 20's tolerant reader. A retry that arrives while its original is still being written waits in the internal stash and is answered from the window once the write lands.
+`Apply` and `Replay` record `CausationOf(@event)` at `LastSequenceNr`, so replay rebuilds the window. Snapshots carry it in an optional field, read as empty from older snapshots. A retry during the original's write is stashed, then answered from the window.
 
-`IdempotencyTests` meets a duplicate in the same incarnation (reserve as version 2, cancel as version 3, the reserve again answers `CommandAccepted(2)` and the connector stays available), after a restart, and after a snapshot at event 100, where command 50 sent again answers `CommandAccepted(50)`.
+In `IdempotencyTests`, a reservation (version 2) repeated after a cancel (version 3) still answers `CommandAccepted(2)`, even after a restart or snapshot.
 
 ### The key at the edge
 
-A client names its command with the `Idempotency-Key` header, which the edge turns into the `CommandId`:
+The edge turns the `Idempotency-Key` header into the `CommandId`; anything but a version 7 Guid is a 422:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/RequestFields.cs @ ch12-s06
@@ -608,7 +704,7 @@ public CommandId CommandIdFrom(string? idempotencyKey, TimeProvider clock) =>
                     new Malformed("Idempotency-Key", idempotencyKey, "a version 7 Guid")));
 ```
 
-Every command handler gains a `[FromHeader(Name = "Idempotency-Key")] string? idempotencyKey` parameter, and the 504 detail now ends "send it again with the same Idempotency-Key":
+A retry after a lost response:
 
 ```mermaid
 sequenceDiagram
@@ -626,7 +722,7 @@ sequenceDiagram
     Edge-->>App: 202, version 2
 ```
 
-Against a running node, with another reservation in between to show that the retry gets its own first answer and not the latest version:
+With another reservation in between, the retry still gets its first answer, not the latest version:
 
 ```text
 $ curl -i -X POST localhost:5180/charge-points/OHM-SLC-0042/connectors/1/reservations -H 'Content-Type: application/json' -H 'Idempotency-Key: 019a4f6e-1c00-7d2a-9b3e-5c0a00000042' -d '{"tokenUid":"04A2B3C4D5E6F7"}'
@@ -643,13 +739,11 @@ Location: /charge-points/OHM-SLC-0042
 {"version":2}
 ```
 
-A key that is not a version 7 Guid, such as `retry-1`, is a 422 naming the `Idempotency-Key` field.
-
-Two limits are deliberate. The window holds 256 commands per aggregate, enough for retries within seconds; an older duplicate is decided again, and natural idempotency usually catches it. A key reused with a different body goes undetected; Chapter 19 closes that gap from the app's side.
+The window holds 256 commands per aggregate, enough for retries within seconds; older duplicates are decided again, and natural idempotency usually catches them. A key reused with a different body goes undetected (Chapter 19 closes that gap in the app).
 
 ### Read-your-writes, the aggregate's half
 
-After a 202 the driver wants to see the reservation. `GET /charge-points/{id}` asks the aggregate, which is never stale: its `version` is at least the one in the 202. The price is a message to the entity, perhaps waking it from passivation: fine for one charge point, wrong for a screen of three hundred. Such screens read projections, which lag by design (Chapter 13), and the version in every 202 is what section 14.1 uses to complete read-your-writes on that side.
+`GET /charge-points/{id}` asks the never-stale aggregate, so drivers can read their own writes: its `version` is at least the 202's. A message that may wake the entity is fine for one charge point, wrong for a screen of three hundred, which reads a lagging projection (section 14.1).
 
 > **Try it**
 >
@@ -664,17 +758,17 @@ After a 202 the driver wants to see the reservation. `GET /charge-points/{id}` a
 
 ## 12.7 Uniqueness across aggregates: the IdToken aggregate
 
-Token `04A2B3C4D5E6F7` is presented at the depot at 07:41, and a minute later the same UID is presented downtown: a cloned card. Ohmline's rule is one active session per token, but each session is its own aggregate, and no session can see the others.
+Token `04A2B3C4D5E6F7` is presented at the depot at 07:41, and a minute later the same UID is presented downtown: a cloned card.
 
 ### Turning the rule around
 
-Checking "no other session uses this token" needs either a query over all sessions, which reads a lagging projection, or a write to two aggregates at once, which [Vernon's rules forbid](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf) ("a properly designed bounded context modifies only one aggregate instance per transaction in all cases": "Effective Aggregate Design, Part I"; *Implementing Domain-Driven Design*, ch. 10 "Aggregates") and a sharded cluster cannot do. This is set validation across aggregates, the classic place where aggregate design hurts.
+The rule is one active session per token, but no session aggregate can see the others. Checking it needs either a query over all sessions, which reads a lagging projection, or a write to two aggregates at once, which [Vernon's rules forbid](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf) ("a properly designed bounded context modifies only one aggregate instance per transaction in all cases": "Effective Aggregate Design, Part I"; *Implementing Domain-Driven Design*, ch. 10 "Aggregates") and a sharded cluster cannot do. This problem is called set validation.
 
-The way out is to notice whom the rule is about: not every session, but one token. Make the token an aggregate keyed by its UID, as [Helland's entities](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) are keyed by a unique value ("Each entity has a unique identifier or key": section 1, "Scalable Apps Use Uniquely Identified 'Entities'"), and the rule becomes a check of one field. The token's mailbox orders concurrent requests, the first lock wins, and the second is refused. "A token belongs to one account" falls out the same way.
+Make the token an aggregate keyed by its UID, as [Helland's entities](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) are keyed by a unique value ("Each entity has a unique identifier or key": section 1, "Scalable Apps Use Uniquely Identified 'Entities'"), and the rule becomes a check of one field. The token's mailbox orders concurrent requests, so the first lock wins.
 
 ### The decider
 
-Tag `ch12-s07` fills the Driver Accounts context, empty since section 5.2. The state is a union, `IdTokenState(Unknown, Active, Blocked)`, where `Active` and `Blocked` carry the driver and the session holding the token, if any. The registration and lock rows of the decision table carry the section's argument:
+In the Driver Accounts context (tag `ch12-s07`) the state is a union, `IdTokenState(Unknown, Active, Blocked)`; `Active` and `Blocked` carry the driver and the session holding the token, if any:
 
 ```csharp
 // File: src/DriverAccounts/Ohmline.DriverAccounts.Domain/Tokens/IdToken.cs @ ch12-s07
@@ -700,11 +794,11 @@ Tag `ch12-s07` fills the Driver Accounts context, empty since section 5.2. The s
 };
 ```
 
-A free active token is locked; the same session asking again changes nothing, which is natural idempotency for Chapter 15's journey; another session is refused, naming the one that holds the token. `Driver` and `ActiveSession` are members of the union, used in `when` clauses because C# 15 still forbids a variable inside an `or` pattern (CS8780).
+`Driver` and `ActiveSession` are members of the union, used in `when` clauses because C# 15 forbids a variable inside an `or` pattern (CS8780).
 
 ### The shell answers in the journey's language
 
-The journey that will send `LockForSession` needs to know whose account pays, or why it may not charge. `DeciderActor` gains two overridable hooks, `Accepted(command, version)` and `Rejected(command, error)`, and `IdTokenActor` uses them for the lock alone:
+The sender of `LockForSession`, Chapter 15's charging journey, must learn whose account pays, or why it may not charge. Two new hooks in `DeciderActor` let `IdTokenActor` say so:
 
 ```csharp
 // File: src/DriverAccounts/Ohmline.DriverAccounts.Actors/Tokens/IdTokenActor.cs @ ch12-s07
@@ -726,7 +820,7 @@ protected override object Rejected(IdTokenCommand command, IdTokenError error) =
     };
 ```
 
-Both replies belong to the closed `TokenCommandReply` hierarchy. The rest follows the other contexts: `DriverAccountsSerializer` with serializer id 9103 and fifteen `accounts.*.v1` manifests, an extractor keyed on the UID, and an `id-token` region. When two sessions race for one card, the region delivers both locks to the one entity, which handles them in turn:
+The context also gets a serializer (id 9103), an extractor keyed on the UID, and an `id-token` region. When two sessions race for one card, its one entity answers them in turn:
 
 ```mermaid
 sequenceDiagram
@@ -743,7 +837,7 @@ sequenceDiagram
     Token-->>Downtown: TokenLockRefused locked-by-another-session
 ```
 
-`RegionTests.Given_a_token_when_two_sessions_ask_for_it_then_only_the_first_gets_it` (section 12.9) sends the two locks through a real region, one after the other, and receives `TokenLocked(..., Version: 2)` and then `locked-by-another-session`. `Ohmline.DriverAccounts.Api` adds `POST /tokens`, `POST /tokens/{uid}/block` and `GET /tokens/{uid}`:
+`Ohmline.DriverAccounts.Api` adds `POST /tokens`, `POST /tokens/{uid}/block` and `GET /tokens/{uid}`:
 
 ```text
 $ curl -i -X POST localhost:5180/tokens -H 'Content-Type: application/json' -d '{"tokenUid":"04a2b3c4d5e6f7","driver":"drv-7f3a91c2"}'
@@ -757,7 +851,7 @@ $ curl -X POST localhost:5180/tokens ... '{"tokenUid":"04A2B3C4D5E6F7","driver":
 {..."status":409,"detail":"Token 04A2B3C4D5E6F7 already belongs to another driver.","code":"registered-to-another-driver",...}
 ```
 
-The UID comes back upper-case because the `TokenUid` smart constructor canonicalizes it, and the canonical form is part of the persistence id, `id-token-04A2B3C4D5E6F7`. A `DriverRef` such as `drv-7f3a91c2` is opaque, which keeps names out of events (section 20.10).
+`TokenUid` canonicalizes the UID to upper case, because it is part of the persistence id, `id-token-04A2B3C4D5E6F7`. A `DriverRef` is opaque, which keeps names out of events (section 20.10).
 
 > **Sidebar: three answers to uniqueness**
 >
@@ -782,17 +876,15 @@ The UID comes back upper-case because the `TokenUid` smart constructor canonical
 
 ## 12.8 The Knowledge Level in the cluster: the tariff book singleton
 
-Section 8.2 modeled tariffs as a **Knowledge Level**: versioned data that operators edit and that the operational level, the sessions, reads as a parameter. Every session copies one version, a `TariffSnapshot`, when it starts, so a price change at noon never reaches a session that started at 11:59. Section 12.5 copied from a Development stand-in with one hard-coded tariff.
+Tariffs are a **Knowledge Level** (section 8.2): versioned data that operators edit and that the operational level, the sessions, reads as a parameter. Every session copies one version, a `TariffSnapshot`, when it starts, so a later price change never reaches it.
 
 ### One book, one writer
 
-Publishing a tariff makes its next version; retiring one stops new sessions from using it. Both are decisions with rules, so the book is an aggregate with a decider. It is also tiny and quiet: a few publications a month, one read per session start.
-
-For such an aggregate Akka.NET offers the [**cluster singleton**](https://getakka.net/articles/clustering/cluster-singleton.html): exactly one instance in the cluster, [on the oldest node with a given role](https://getakka.net/articles/clustering/cluster-singleton.html#:~:text=always%20running%20on%20the%20oldest%20member%20with%20specified%20role). A **singleton proxy** on every node finds it, and [buffers messages](https://getakka.net/articles/clustering/cluster-singleton.html#:~:text=the%20proxy%20will%20buffer%20the%20messages%20sent%20to%20the%20singleton) while it moves to another node after the oldest one leaves. A singleton is a single mailbox and is unavailable for the seconds a hand-over takes; neither matters for a book written monthly. Nothing in the domain spans tariffs, so a region keyed by tariff id would also work, and is where the book would go if it became busy.
+Publishing a tariff makes its next version; retiring one stops new sessions from using it. Both have rules, so the book is an aggregate with a decider. For a single, rarely written aggregate Akka.NET offers the [**cluster singleton**](https://getakka.net/articles/clustering/cluster-singleton.html): exactly one instance in the cluster, [on the oldest node with a given role](https://getakka.net/articles/clustering/cluster-singleton.html#:~:text=always%20running%20on%20the%20oldest%20member%20with%20specified%20role). A **singleton proxy** on every node finds it, and [buffers messages](https://getakka.net/articles/clustering/cluster-singleton.html#:~:text=the%20proxy%20will%20buffer%20the%20messages%20sent%20to%20the%20singleton) while it moves to another node after the oldest one leaves. A singleton is a single mailbox and is unavailable for the seconds a hand-over takes; neither matters for a book written a few times a month. Nothing in the domain spans tariffs, so a busier book could become a region keyed by tariff id.
 
 ### The decider and the actor
 
-Tag `ch12-s08` fills the Tariffs context. The decision table delegates validation to `Tariff.TryCreate`, the tariff's own rules from section 8.2, and numbers versions itself:
+In tag `ch12-s08` the decision table delegates validation to `Tariff.TryCreate` (section 8.2) and numbers versions itself:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Domain/Book/TariffBook.cs @ ch12-s08
@@ -821,7 +913,7 @@ private static Result<ImmutableArray<TariffBookEvent>, TariffBookError> Decision
     };
 ```
 
-`NextVersion` continues a retired tariff's numbering, so a version number names one set of prices for ever. The actor is a `DeciderActor` with one question of its own:
+`NextVersion` continues a retired tariff's numbering, so a version number names one set of prices for ever. The actor adds one query:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Actors/Book/TariffBookActor.cs @ ch12-s08
@@ -834,11 +926,11 @@ public TariffBookActor(TimeProvider clock)
         Sender.Tell(new CurrentTariff(get.TariffId, State.Current(get.TariffId))));
 ```
 
-A singleton has no entity id, so `DeciderActor` gains a constructor that takes the persistence id whole: `tariff-book`, another durable name in ADR 0009. `TariffsSerializer` has serializer id 9104 and nine `tariffs.*.v1` manifests.
+A singleton has no entity id, so its whole persistence id is `tariff-book`. The context's serializer id is 9104.
 
 ### Wiring the singleton and its proxy
 
-`AddTariffsContext()` starts the singleton and a proxy:
+Singleton and proxy are registered separately:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Actors/TariffsAkkaExtensions.cs @ ch12-s08
@@ -864,9 +956,7 @@ public AkkaConfigurationBuilder AddTariffsContext()
 }
 ```
 
-Like an entity, the book stops with `Stop.Instance`, so a hand-over waits for a write in flight. `createProxyToo: false` and a separate `WithSingletonProxy<TariffBookProxy>` register the proxy under a key that lives in `Ohmline.Tariffs.Contracts`, so the Charging API can ask the book without referencing the Tariffs actors. On a single node the log shows `Singleton manager started singleton actor [akka://ohmline/user/tariff-book/tariff-book]`.
-
-In `Ohmline.Charging.Api`, `TariffBookCatalog` implements `ITariffCatalog` by asking the proxy with `GetTariffSnapshot`, replacing the stand-in; Charging is the customer of Tariffs on the context map (section 5.4) and only reads its model. `TariffEndpoints` adds `POST /tariffs` and `GET /tariffs/{id}`:
+The proxy's key, `TariffBookProxy`, lives in `Ohmline.Tariffs.Contracts`, so `TariffBookCatalog`, which implements the Charging API's `ITariffCatalog`, asks the book without referencing the Tariffs actors. `TariffEndpoints` adds `POST /tariffs` and `GET /tariffs/{id}`:
 
 ```text
 $ curl -i -X POST localhost:5180/tariffs -H 'Content-Type: application/json' -d '{"tariffId":"slc-standard","currency":"USD","timeZoneId":"America/Denver","components":[{"kind":"energy-rate","price":0.42},{"kind":"session-fee","price":1.00},{"kind":"idle-fee","price":0.40,"graceMinutes":10}]}'
@@ -879,7 +969,7 @@ $ (timeZoneId "Mars/Olympus")
 {..."status":409,"detail":"The tariff is not valid: Time zone must be an IANA time zone like America/Denver, not 'Mars/Olympus'.","code":"invalid-tariff",...}
 ```
 
-A session started now copies version 2. The copy happens at the edge, before `StartSession` is sent: the session aggregate never asks another aggregate anything, and its own journal holds the prices it will be billed by. `RegionTests.Given_a_published_tariff_then_a_session_copies_it_from_the_singleton` (section 12.9) publishes through the proxy and starts a session with the copied snapshot.
+A session started now copies version 2 at the edge, before `StartSession` is sent: the session never asks another aggregate anything, and its own journal holds the prices it is billed by.
 
 > **Try it**
 >
@@ -892,13 +982,85 @@ A session started now copies version 2. The copy happens at the edge, before `St
 >
 > The diff shows `49 files changed, 1513 insertions(+), 51 deletions(-)`. The tests report `total: 1469`, `failed: 0`, with `TariffBookTests`, `TariffBookActorTests` and `TariffEndpointsTests` among the new ones.
 
-## 12.9 Testing sharding locally with Akka.Hosting.TestKit
+::: story
 
-Actor tests that start entities themselves cannot catch a region registered under the wrong key, an extractor that misses a query, or a self-join that never happens. Wiring mistakes are found by running the wiring.
+## The story: Ten, on one process
+
+What was said in Janet's office on the following Tuesday I have from Janet, who told me two days afterward, standing up, with a pen in her hand.
+
+Kevin had climbed the stairs before she could come down them, which nobody on our floor does without being sent for. Northgate's letter was on her desk, in a plastic sleeve by then.
+
+"It's ten," he said.
+
+"So we switch."
+
+"No. That is ten days of one process and a file. What we'll run is three nodes and a database server, and those have agreed with the yard for no days."
+
+"Why did you let me count? I have come down to that box every morning."
+
+She had. I had watched her do it: three steps into the room, the bottom number, and out again without a word to anybody.
+
+"I don't have a good answer. I should have said on the first day what it was a count of."
+
+She told him she couldn't put a count of tests in front of a board. This was the first number of his she could have carried upstairs, and he had come up to take it back.
+
+"It's still my number. It starts again on Monday, from one. Ten working days is the first Friday of February, if every day agrees."
+
+"The next date I give the board," Janet said, "I intend to keep."
+
+That was the end of it. He had thanked her and gone down. Matt and I had been told on Tuesday afternoon, in one sentence, that the count would start again on the cluster. Nobody had told us that he had gone upstairs first and said whose doing that was. I asked how he had seemed. "Like Kevin," she said. "He'd checked it."
+
+He had gone up there unasked and said about himself the kind of sentence he had not once said about me. For two weeks I had been grateful to him for not saying it. Hearing this, I found I would have taken the sentence.
+
+On Thursday morning Kevin and I were both in the depot office when Rachel's phone buzzed. It was 09:20.
+
+"Northgate. Forty back, for an hour."
+
+It was the first notice of the probation. The old system applied it, and Rachel went out to the yard to apply the rest. On the wall, beside the live board, the pilot's comparison decided something else and commanded nothing.
+
+I went to the window. The inversion had not lifted since Christmas, and the far end of the row of chargers was a suggestion. Rachel went down it at her usual speed, which is faster than mine, stopping at one, going on, stopping. I had watched her do this in October from the room upstairs, with a marker in my hand and a wall of brown paper behind me. Now I had my hands in my pockets, and behind me something we had built was making up its mind about the same chargers and telling nobody. Kevin didn't come to the window. He stood in front of the comparison with his pencil and took down what it decided, for the whole hour.
+
+At 10:20 the depot had stayed under. Rachel came in with the cold on her, put on her glasses and went down the two columns beside him.
+
+"It disagrees with you," Kevin said. "Does today count for it or against it?"
+
+She read the pilot's column to the bottom, and then went back up and read part of it again. "It did what the rule says. I paused two cars outright. Two hands." The glasses came off. "Count it."
+
+Nothing we had written had ever been right about a notice before, on an actual morning, with buses in the yard. I wanted to shake somebody's hand. There were two people in the room and I couldn't think how to begin with either of them.
+
+"There's nothing to add it to," Kevin said. "The box stays at ten."
+
+Rachel looked at him, and then at me, and went to fill the kettle.
+
+That evening she wrote the record by hand and brought it up to Janet's office, and I came up with her. It was in blue ballpoint, with the times down the left. Rachel wouldn't sit. Janet read it standing as well, slowly, since it was going out over her signature, so that the three of us stood round a desk with two empty chairs at it.
+
+"The new system would have left those two charging."
+
+"The one on that screen would," Rachel said. "I'm told it isn't the one we're getting."
+
+Janet signed it. It was after Rachel had gone, while she capped the pen, that she told me about Tuesday. I think she wanted somebody on our floor to know that he had done it.
+
+On Friday Matt rehearsed the one we were getting: three nodes, started together, on an empty database. Kevin and I stood behind his chair, a little farther apart than we needed to. The log ran up the screen and stopped. Two of the three were dead before it had filled the screen once. Error `23505`, duplicate key. It was the first time the three had been started together.
+
+Matt didn't touch anything for a while. "So one goes first. How do the others know it's ready?"
+
+Nobody could tell him. What I said was that every test we owned started its actors by hand, and not one of them could have seen that. Kevin wrote it down, which that month was how he agreed with me.
+
+By Monday there were 1,481 tests, five of them against real PostgreSQL, and the cluster took the tap, with the rows since December carried across. Rachel's line came in after her shift. Janet came down a little after that and stood where she had stood every morning, three steps into the room. The 10 was still the last thing in the box. It was the best number that had ever been written there, and it was a count of something we were not going to run.
+
+"What do we have?"
+
+"1,481 tests," Kevin said, and heard himself. "And one day."
+
+He didn't erase the 10. He wrote a 1 beside it, and put the cap back on the pen.
+
+:::
+
+## 12.9 Testing sharding locally with Akka.Hosting.TestKit
 
 ### A cluster of one inside a test
 
-`Akka.Hosting.TestKit` starts a real generic host with Akka.Hosting, dependency injection and the `ActorRegistry` inside an xUnit v3 test, and its `PersistenceTestKit` adds the scriptable journal of section 11.8. Tag `ch12-s09` adds `tests/Ohmline.Node.Tests`, whose base class composes the node as `Program.cs` does:
+Only running the wiring catches mistakes such as a region under the wrong key. `Akka.Hosting.TestKit` starts a real generic host in an xUnit v3 test; `PersistenceTestKit` adds section 11.8's scriptable journal. In `tests/Ohmline.Node.Tests` (tag `ch12-s09`), a base class mirrors `Program.cs`:
 
 ```csharp
 // File: tests/Ohmline.Node.Tests/ShardedNode.cs @ ch12-s09
@@ -922,9 +1084,9 @@ protected override void ConfigureAkka(
 }
 ```
 
-The test runs the node's own `WithOhmlineCluster`, so it exercises the real self-join and split-brain settings. `BeforeTestStart` waits until the member is `Up`, and `ConfigureServices` registers a `FakeTimeProvider`, which section 12.3's container hands to every entity. Tests then ask regions exactly as endpoints do, by key from `ActorRegistry.GetAsync<TKey>`.
+`BeforeTestStart` waits until the member is `Up`; tests then ask regions through `ActorRegistry.GetAsync<TKey>`.
 
-`NodeClusterTests` asserts section 12.1: one `Up` member with role `charging`, and an effective configuration with the split-brain resolver, `keep-majority` and 20 s. `RegionTests` goes through every region and the singleton proxy: a reservation that expires at `Morning` plus 15 minutes by the fake clock, a site budget of 190 kW, the token race of section 12.7, and the tariff copy of section 12.8. Its fifth test replaces the deleted backoff supervisor's: it scripts one failed write with `WithJournalWrite(write => write.Fail(), ...)`, waits for the ERROR line `Failed to persist ConnectorReserved with sequence number 2 for charge-point-OHM-SLC-0042`, then asks for the status until a fresh incarnation answers at version 1. Nobody restarted the entity; the shard saw it stop, and the next message started it.
+`NodeClusterTests` asserts section 12.1's settings; `RegionTests` uses the regions and singleton proxy. Its fifth test fails one write, then asks until a fresh incarnation answers at version 1.
 
 > **Tip:** keep each attempt inside a retry loop shorter than the loop. That fifth test asks with a 10 s timeout inside a 10 s `AwaitAssertAsync`, so one question lost to the dying entity uses the whole window. At the Chapter 12 tags it fails now and then for that reason; a rerun passes.
 
@@ -943,11 +1105,9 @@ The test runs the node's own `WithOhmlineCluster`, so it exercises the real self
 
 ## 12.10 Postgres and a multi-node cluster on your laptop with Aspire
 
-Some mistakes appear only with several nodes on PostgreSQL: a shard on another node, two nodes creating one table. Ohmline needs that topology on a laptop, from one command.
-
 ### The AppHost
 
-Aspire's **AppHost** declares resources (containers, projects, databases) and starts them behind a dashboard. Tag `ch12-s10` adds `src/Ohmline.AppHost`, a plain `Microsoft.NET.Sdk` project that references the `Aspire.Hosting.AppHost`, `Aspire.Hosting.Dotnet` and `Aspire.Hosting.PostgreSQL` packages at 17.0.1:
+Aspire's **AppHost** declares resources (containers, projects, databases) and starts them with one command, behind a dashboard. `src/Ohmline.AppHost` (tag `ch12-s10`) is a plain `Microsoft.NET.Sdk` project with three `Aspire.Hosting` packages at 17.0.1 (`AppHost`, `Dotnet`, `PostgreSQL`):
 
 ```csharp
 // File: src/Ohmline.AppHost/AppHost.cs @ ch12-s10
@@ -985,9 +1145,7 @@ IResourceBuilder<DotnetProjectResource> Node(string name, int index) =>
 static string Port(int port) => port.ToString(CultureInfo.InvariantCulture);
 ```
 
-Each node is added by path: `AddDotnetProject` takes the node's project file relative to the AppHost, so the AppHost needs no `ProjectReference` to the node and no generated `Projects.Ohmline_Node` class. `ExcludeLaunchProfile = true` keeps the node's launch profile, with its fixed `http://localhost:5180`, out of all three; each node's HTTP port comes from `WithHttpEndpoint`.
-
-The topology it starts:
+`ExcludeLaunchProfile = true` ignores the launch profile's fixed port. The topology:
 
 ```mermaid
 flowchart LR
@@ -1002,15 +1160,15 @@ flowchart LR
     node3 -. joins through .-> node
 ```
 
-The nodes join through a **static seed**. `WithReplicas(3)` cannot do this, because each replica gets its port only when it starts (25725, 25727 and 25729 in one run), and [Akka.Aspire's bootstrap](https://www.nuget.org/packages/Akka.Aspire.Hosting) needs a discovery backend (Redis or Azure Table Storage, short of Kubernetes), outside Ohmline's approved packages; `docs/adr/0010-local-cluster-formation.md` records the choice. Chapter 21 replaces static seeds with Kubernetes discovery.
+Nodes join through a **static seed**, because [Akka.Aspire's bootstrap](https://www.nuget.org/packages/Akka.Aspire.Hosting) needs a discovery backend (Redis or Azure Table Storage, short of Kubernetes) outside Ohmline's approved packages (ADR 0010). Chapter 21 moves to Kubernetes discovery.
 
-Fixed ports mean that a node that restarts comes back on the same host and port as the incarnation it replaces. Before Akka.NET 1.5.76 its peers could drop the new incarnation: the cluster announced the new member before removing the old one at the same address, and the Distributed Data replicator, which holds the sharding coordinator's state here (section 12.2), tracked members by address alone. [1.5.76 fixes both](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76), one reason the sample pins it.
+A restarted node reuses its predecessor's address, so Akka.NET peers could drop it; [1.5.76 fixes that](https://github.com/akkadotnet/akka.net/releases/tag/1.5.76).
 
-`node-2` and `node-3` wait for `node` to be healthy for a reason: three nodes starting at once on an empty database all run `autoInitialize`, and PostgreSQL refuses all but one: `23505: duplicate key value violates unique constraint "pg_class_relname_nsp_index"`, then `Failed to initialize SQL Journal.` Chapter 20's migrator removes the cause.
+Nodes starting together on an empty database would all run `autoInitialize`, and PostgreSQL refuses all but one (`23505: duplicate key value`), so `node-2` and `node-3` wait for a healthy `node`.
 
 ### The node on PostgreSQL
 
-`WithReference(ohmline)` sets `ConnectionStrings:ohmline`, and the node picks its journal from its connection strings:
+The node picks its journal by `ConnectionStrings:ohmline`, which `WithReference(ohmline)` sets:
 
 ```csharp
 // File: src/Ohmline.Node/JournalExtensions.cs @ ch12-s10
@@ -1024,11 +1182,11 @@ var (connectionString, provider) = configuration.GetConnectionString("ohmline") 
         ProviderName.SQLiteMS);
 ```
 
-`ProviderName.PostgreSQL15` selects Linq2Db's PostgreSQL 15 dialect, which PostgreSQL 19 accepts. Both providers keep section 10.7's `autoInitialize: true` and `TagMode.TagTable`, and the node references `Npgsql` 11.0.0 itself, because the plugin does not bring the driver. `src/Ohmline.ServiceDefaults` (on `net11.0`) adds health checks, service discovery and HTTP resilience, with OpenTelemetry left for Chapter 17. Its `/alive` runs only the process's own check; `/health` runs every check, including the one `WithOhmlineCluster` now adds with `WithAkkaClusterReadinessCheck()`, healthy once the node is an `Up` member. That is what `WaitFor(seed)` waits for.
+PostgreSQL 19 accepts Linq2Db's PostgreSQL 15 dialect. The node references `Npgsql` 11.0.0 itself, because the journal plugin does not bring the driver. `src/Ohmline.ServiceDefaults` adds health checks, service discovery and HTTP resilience. `/alive` checks only the process; `/health` runs every check, including the one `WaitFor(seed)` needs: the node is an `Up` member (`WithAkkaClusterReadinessCheck()`).
 
 > **Version note:** up to Aspire 13.6 an AppHost was built on the `Aspire.AppHost.Sdk` MSBuild SDK, which referenced `Aspire.Hosting.AppHost` implicitly (pinning it in `Directory.Packages.props` failed with NU1009), and each project resource was a `ProjectReference` that generated a class for `AddProject<T>`. [Aspire 17](https://aspire.dev/whats-new/aspire-17/) makes that SDK obsolete (warning ASPIRE012) and `AddProject<T>` obsolete in favour of `AddDotnetProject` from `Aspire.Hosting.Dotnet`, and [only the latest Aspire release is supported](https://aspire.dev/support/): 13.6's support ended on 2026-11-18. The AppHost keeps `<AspireUseCliBundle>true</AspireUseCliBundle>`, because a C# AppHost requires the Aspire CLI bundle and [any other value is error ASPIRE013](https://aspire.dev/diagnostics/aspire013/). An older Aspire CLI moves to 17 with `aspire update --self`.
 
-With the cluster up, a charge point registered through `node-3`, reserved through `node-2` and read through `node` answers version 2 with connector 1 reserved, wherever its shard lives, and a tariff published through one node reads back through another. The rows land in PostgreSQL 19:
+A charge point registered through `node-3`, reserved through `node-2` and read through `node` answers version 2, wherever its shard lives. The journal, with a published tariff:
 
 ```text
       persistence_id       | sequence_number |              manifest               | identifier
@@ -1052,9 +1210,7 @@ With the cluster up, a charge point registered through `node-3`, reserved throug
 
 ## 12.11 Integration tests against real Postgres
 
-The claim that matters most to an event-sourced system is that a new process on the same database brings every aggregate back. It deserves a test with real PostgreSQL, real serializers and the real HTTP edge.
-
-`Testcontainers.PostgreSql` 4.17.0 starts a container from a test, and `Testcontainers.XunitV3` makes it an xUnit v3 assembly fixture, one container for every test in `tests/Ohmline.IntegrationTests`:
+These tests check that a new process on the same database brings every aggregate back. `Testcontainers.PostgreSql` 4.17.0 starts a container, and `Testcontainers.XunitV3` shares it as an assembly fixture:
 
 ```csharp
 // File: tests/Ohmline.IntegrationTests/PostgresFixture.cs @ ch12-s11
@@ -1068,7 +1224,7 @@ public sealed class PostgresFixture(IMessageSink sink)
 // ...
 ```
 
-`WebApplicationFactory<Program>` from `Microsoft.AspNetCore.Mvc.Testing` runs the node in memory, as `Program.cs` builds it; the node ends with `public partial class Program;` so that the test can name its top-level-statements class:
+`WebApplicationFactory<Program>` (`Microsoft.AspNetCore.Mvc.Testing`) runs the node in memory; `Program.cs` ends with `public partial class Program;` so that tests can name it:
 
 ```csharp
 // File: tests/Ohmline.IntegrationTests/OhmlineNode.cs @ ch12-s11
@@ -1082,7 +1238,7 @@ public sealed class OhmlineNode(PostgresFixture postgres) : WebApplicationFactor
 }
 ```
 
-Disposing the factory stops the host, which runs coordinated shutdown: the shard hands off its entities, the node leaves its cluster of one, and the actor system terminates. A second factory on the same database is the node after a restart:
+Disposing the factory runs coordinated shutdown; a second factory is the restarted node:
 
 ```csharp
 // File: tests/Ohmline.IntegrationTests/RestartSurvivalTests.cs @ ch12-s11
@@ -1110,9 +1266,9 @@ public async Task Given_a_reservation_when_the_node_restarts_then_it_is_still_th
 }
 ```
 
-A second test sends a reservation with an `Idempotency-Key` before the restart and again after it, and gets the same version both times, because the new incarnation rebuilt its window from PostgreSQL. `ChargePointApiTests` covers a reservation read back, a retried reservation and a 422.
+A second test repeats one `Idempotency-Key` after the restart and gets the same version.
 
-Every class joins one xUnit collection, `PostgresFixture.OneNodeAtATime`, so no two nodes race in `autoInitialize` on the empty database; `DisableTestParallelization` is obsolete as an error in xUnit v3 4.0.3 (CS0619). The classes carry `[Trait("Category", "Integration")]`, which the fast loop of section 9.1 filters out.
+Every class joins one xUnit collection, `PostgresFixture.OneNodeAtATime`, so no two nodes race in `autoInitialize`; `DisableTestParallelization` is an error in xUnit v3 4.0.3 (CS0619). `[Trait("Category", "Integration")]` lets section 9.1's fast loop skip them.
 
 > **Note:** with Podman, set `DOCKER_HOST` to its socket and run `systemctl --user enable --now podman.socket`. Ryuk, Testcontainers' reaper, worked rootless where the sample was verified; the [Testcontainers for .NET documentation](https://dotnet.testcontainers.org/) does not cover Podman, so if Ryuk fails, its [configuration page](https://dotnet.testcontainers.org/custom_configuration/) lists the settings to try (`TESTCONTAINERS_RYUK_DISABLED`, `TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED` and others).
 
@@ -1150,15 +1306,3 @@ Repositories; Factories; Application Services; Idempotency and delivery semantic
 4. **Extend.** Starting from `ch12-s06`, add a test to `IdempotencyTests` for the limit section 12.6 admits: a reservation rejected because another token has reserved the connector, sent again with the same command id after that reservation is cancelled, is accepted. It works when the first answer is a `CommandRejected` and the second a `CommandAccepted`.
 5. **Break it.** At `ch12-s02`, set `EntityMessageExtractor.NumberOfShards` to 50 and run `EntityMessageExtractorTests`. Expect `Given_any_entity_id_then_its_shard_is_one_of_100` to fail, and the pinned shard of `OHM-SLC-0042` to move from `67` to `17` while `OHM-SLC-0043` and `slc-depot` stay put: in a rolling update, some aggregates would live in two places and others would not.
 6. **Break it.** At `ch12-s06`, delete the `_recent.Record(...)` line from `DeciderActor.Replay` and run `IdempotencyTests`. Expect `Given_its_events_in_the_journal_when_sent_again_then_it_changes_nothing` to fail with `CommandAccepted(4)` instead of `CommandAccepted(2)`: the new incarnation has forgotten the id and reserves again. Explain why the snapshot test still passes.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design: Tackling Complexity in the Heart of Software*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (Addison-Wesley, 2003); author's page: [domainlanguage.com/ddd](https://www.domainlanguage.com/ddd/). Chapter 6, "The Life Cycle of a Domain Object", for repositories and factories; chapter 4, "Isolating the Domain" (section "Layered Architecture"), for the thin application layer; chapter 16, "Large-Scale Structure" (section "Knowledge Level"), for the Knowledge Level. His free [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015) summarizes the same patterns.
-- Vaughn Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (Addison-Wesley, 2013). Chapter 12, "Repositories", and chapter 14, "Application", repositories and application services from the object-relational side this chapter departs from; chapter 10, "Aggregates", for the rules of aggregate design, first published as ["Effective Aggregate Design"](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_1.pdf) (2011).
-- Vaughn Vernon, [*Reactive Messaging Patterns with the Actor Model: Applications and Integration in Scala and Akka*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (Addison-Wesley, 2015). The Idempotent Receiver (chapter 9, "Message Endpoints", p. 382) and Guaranteed Delivery (chapter 5, "Messaging Channels", p. 175), with actors.
-- Pat Helland, ["Life beyond Distributed Transactions: an Apostate's Opinion"](https://www.cidrdb.org/cidr2007/papers/cidr07p15.pdf) (CIDR 2007). Entities keyed by a unique value (sections 1 and 2), one atomic writer each, and messages that must be idempotent (section 5, "Activities: Coping with Messy Messages").
-- Akka.NET, [*Cluster Sharding*](https://getakka.net/articles/clustering/cluster-sharding.html) (2026). Regions, shards, the coordinator, passivation, remember-entities and state store modes.
-- Akka.NET, [*Split Brain Resolver*](https://getakka.net/articles/clustering/split-brain-resolver.html) (2026). The strategies, `stable-after`, `down-all-when-unstable` and failover timing.
-- Akka.NET, [*Akka.Hosting*](https://github.com/akkadotnet/Akka.Hosting) (2026). `WithShardRegion`, `WithSingleton`, `IRequiredActor<T>`, dependency injection into actors and the hosting test kit; the singleton methods are documented in the [Akka.Cluster.Hosting README](https://github.com/akkadotnet/Akka.Hosting/blob/dev/src/Akka.Cluster.Hosting/README.md).
-- Aaron Stannard (Petabridge), [*Improving Messaging Safety with Time-to-Live Values (TTLs) and Expiring Messages*](https://petabridge.com/blog/akkadotnet-expiring-messages/) (2026). Why a request whose `Ask` timed out is still waiting in the recipient's mailbox, and a deadline on the message that lets the recipient skip work nobody waits for: the other side of section 12.5's 504.
-- [Testcontainers for .NET](https://dotnet.testcontainers.org/) (2026). Containers as test fixtures, and [the settings for Ryuk](https://dotnet.testcontainers.org/custom_configuration/).

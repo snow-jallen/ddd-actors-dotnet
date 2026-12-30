@@ -1,11 +1,5 @@
 # Chapter 14. CQRS II: Living with Eventual Consistency
 
-At 18:05 a driver at the Salt Lake City depot's public bays taps "Stop charging" in the driver app. The server answers at once: `202 Accepted`, version 3. The app reloads her session and shows "Charging, 7.35 kWh", because the session history has not yet seen the stop. She taps "Stop" again. The session has already ended, so the decider accepts the second stop as a change of nothing, still version 3, and the reloaded screen still says "Charging". For most of a second the app told her something false, and nothing in its design said that could happen.
-
-Upstairs, the duty operator's site live board refreshes every few seconds. Nobody acts on one connector's status within a second, so there the same lag is harmless. A third reader is about to arrive: Chapter 19's phone, on a cellular link in an underground car park, which cannot afford ten requests to draw one screen and will miss every push sent while it was out of signal.
-
-Chapter 13 built read models that trail the journal by design. This chapter makes that trail a designed property instead of a surprise. Every command already returns the aggregate's version, and every read-model row already stores it, so the gap can be measured, waited out, announced or pushed across, screen by screen.
-
 > **In this chapter you will:**
 >
 > - follow a command's `Location` header to a read that waits until the read model shows at least the version the command produced, and that answers an honest 202 when it does not;
@@ -21,27 +15,107 @@ Chapter 13 built read models that trail the journal by design. This chapter make
 > git checkout ch13-s08
 > ```
 
+::: story
+
+## The story: Stop, twice
+
+At 18:05 on Thursday my phone lit up on the desk with Nicole's name on it.
+
+It was the day after the second zero. That afternoon Kevin had written a 1 under it in the box, in his small figures, and now he was at his desk with his sandwich still wrapped beside the keyboard. We had both stayed late. Neither of us was getting anything done, and neither was going to be the one who went home first.
+
+Nicole and I hadn't spoken since January. I let it buzz twice so that I wouldn't seem to have been holding it.
+
+"I pressed Stop," she said, before I had said anything. Behind her I could hear wind, and a van door. "I want to know what your server thinks I did."
+
+She was out at the depot's public bays in the dark, trying the driver prototype against the pilot, on its test connector, which is outside the count. She had tapped "Stop charging". The server had answered at once: `202 Accepted`, version 3. The app had reloaded her session and shown her "Charging, 7.35 kWh". So she had tapped Stop again, as anybody would. The second stop changed nothing. It was still version 3, and the screen still said "Charging".
+
+"It's caught up now. It caught up while I was looking at it. But for most of a second it told me something false, and I believed it."
+
+Nicole had been into the depot office to see whether the pilot's board did any better. It lagged as well, and the evening duty officer couldn't see the difficulty. "Nobody in here does anything about one connector inside a second," she had told Nicole. "It takes me longer than that to put the tea down." The duty officer repeated that to me herself when I met her, and she was still pleased with it.
+
+I put the phone on speaker and said Kevin's name across the room. It was about the fourth word I had said to him that day.
+
+He had the session up before Nicole had finished telling it again. "Emily. It's one session, and it ended once. The second stop changed nothing. The data is right, and nobody is charged twice."
+
+"The screen isn't right," Nicole said. "It said Charging to a person who had stopped charging. I was the person. Make every screen wait until it's true."
+
+Kevin looked at me over the top of his screen. Nicole was a phone lying on a desk, and somehow that was looking at me too. He wanted me to tell her nothing was broken. She wanted a yes. I had one. I could feel where it sat, like keys in a coat pocket. I had given her one in September for nothing, and I was still paying for it.
+
+"Tomorrow at ten," I said. "In here. Bring every screen you have."
+
+"That isn't an answer."
+
+"No."
+
+She hung up.
+
+"Emily." Kevin hadn't moved. "Nothing is broken. What is there to bring?"
+
+"I don't know yet."
+
+He thought about that, and found nothing in it to review. Then he put the sandwich in his bag and his coat on and went home. I had outlasted him. I noticed that I had, and I am not proud of noticing.
+
+Linda's roll of brown paper had stood in the corner since December. "Keep it," she had said. "It's most of a roll." Nobody had moved it and nobody had thrown it out, and I think each of us took it for somebody else's. On Friday morning the box said 1 and Russ's quote was still lying on Janet's desk upstairs. I carried the roll to the middle of the floor. It was heavier than it had looked under her arm. I unrolled a couple of yards, and it tried to roll up again, so I took off my shoes and stood one on each end.
+
+Kevin watched this from his desk and asked nothing, not even about the shoes.
+
+Nicole came at ten exactly, walking fast, with Sam a few steps behind. I was on my knees in my socks, which was not how I had pictured it. She said good morning to Kevin and then to the room, and stood at the far end of the paper with her arms folded. Sam sat down on the floor without being asked. Rachel was on the speaker from the depot office, and I put the phone in the middle of the paper.
+
+I wrote four screens down the edge: the depot board, a driver's session, her history, whether a connector is free.
+
+I knew which question Linda would have asked next. I had tried it myself in the depot office in January, in something like her voice, and it had fit nothing.
+
+"Whose," I said, and stopped. Sam looked up. I started again.
+
+"When the board is a second behind the yard, what does that cost the person looking at it?"
+
+"Nothing," Rachel said. "I don't move a bus on one connector's last second."
+
+Kevin came round his desk and got down by the phone. "Then I need a ruling. The board is always a second late. If late is a disagreement, no day counts."
+
+I heard her put something down. "Late isn't wrong. A board a second behind the yard is not a disagreement. A charger that isn't on it is. Count it that way."
+
+"Then nothing gets rebuilt to hide the second."
+
+"Leave it."
+
+I wrote "nothing" beside the first line. He had put that 1 in the box the afternoon before without knowing whether he was entitled to it, and I watched him find out that he was. He kept his eyes on the phone, and breathed out.
+
+"Mine isn't nothing," Sam said. "A driver who pressed Stop and was told she hadn't presses it again. People press things twice. It's most of my job."
+
+Nicole hadn't unfolded her arms. "So make them all wait. All four. Then nobody gets told anything false."
+
+"Wait for what?" Rachel said. "I didn't press anything."
+
+Nobody answered her. Behind her voice a kettle was coming to a boil.
+
+I went down the four lines with the marker. Only one of them was ever read by the person who had changed it a moment before. Nicole had been that person, at the public bays, the night before. I drew a ring round the second line and sat back on my heels.
+
+Nicole looked at the ring for a while. I looked at her shoes, which were at the edge of Linda's paper and not on it.
+
+"So mine waits," she said, to the ring. "How does it know the history has caught up?"
+
+Kevin still had Thursday's two answers on his screen. He went back and turned it round to face her.
+
+"The server told it what to wait for," he said. "Version 3. Twice."
+
+:::
+
 ## 14.1 Read-your-writes with the version a command returns
 
 ### The stale screen after a stop
 
-Follow the driver's stop. `ChargingSessionActor` persists `SessionEnded` as the session's third event and replies `CommandAccepted(3)` (section 10.4), which the endpoint turns into `202 Accepted` with `{"version":3}`. Some hundreds of milliseconds later `SqlReadJournal` polls, and `SessionHistoryProjection` commits row version 3 with its offset (section 13.5). The receipt, the history list and the home-screen card all read that table, so reading it straight after the 202 is a race the app usually loses.
+A stop answers `202 Accepted` with `{"version":3}`, but the `session_history` row follows some hundreds of milliseconds later (section 13.5), so an immediate read usually finds the old row.
 
 ### A version is a causal token
 
-The way out is already in both halves. The reply says "version 3", and the row says `last_sequence_nr = 3` when it shows that event. So the client can ask a question the read model can answer exactly: show me this session **at least at version 3**. The server has three honest answers:
+The row stores `last_sequence_nr`, so the client can ask for the session **at least at version 3**. If the row stays behind after a brief wait, the server says which version it has and when to ask again.
 
-- the row is at version 3 or later: here it is;
-- it is behind, but will very likely catch up within a moment: wait briefly, then answer;
-- it is still behind after that: say so, with the version it has, and tell the client when to ask again.
-
-Terry and colleagues named this guarantee **read-your-writes** in their [session guarantees for the Bayou system](https://doi.org/10.1109/PDIS.1994.331722) (1994, section 3.1, "Read Your Writes"): a read reflects every write made earlier in the same session. Werner Vogels's ["Eventually Consistent"](https://www.allthingsdistributed.com/2008/12/eventually_consistent.html#:~:text=Read%2Dyour%2Dwrites%20consistency) (2008) lists it among the variations of eventual consistency that are important to consider. It is weaker than strong consistency, since another driver's writes may still be missing, and it is exactly what a person who tapped a button a moment ago expects. The version acts as a **causal token**: a value the server hands out after a write and the client hands back to say "at least this much has happened". Because the aggregate is the single writer of its sequence numbers (section 10.9), the token needs no clock.
-
-The alternative is section 12.6's: ask the aggregate. It is always current, but it answers for one entity at a time and wakes a passivated one to read one status. A minimum-version read costs a few one-row queries, and only while the projection is behind.
+This is **read-your-writes**: a read reflects every write made earlier in the same session ([Terry and colleagues](https://doi.org/10.1109/PDIS.1994.331722), 1994, section 3.1; [Vogels](https://www.allthingsdistributed.com/2008/12/eventually_consistent.html#:~:text=Read%2Dyour%2Dwrites%20consistency), 2008). It is weaker than strong consistency: another driver's writes may be missing. The version is a **causal token**: the server hands it out after a write and the client hands it back to say "at least this much has happened". It needs no clock, because only the aggregate writes its sequence numbers (section 10.9).
 
 ### The flow
 
-The sequence diagram follows a stop that takes a session to version 7, the case `SessionEndpointsTests` pins down; the integration test does the same at version 2. While the endpoint is waiting, the projection commits the row.
+Here a stop produces version 7:
 
 ```mermaid
 sequenceDiagram
@@ -69,11 +143,11 @@ sequenceDiagram
     Q-->>C: 200, ETag "7"
 ```
 
-The client never computes the version; it follows the `Location` the 202 gave it. `SessionEndpoint` owns the HTTP, and `ReadYourWrites` only the waiting. Had the projection not committed within the timeout, `ReadAsync` would return `StillBehind(6)` and the last arrow would be a 202 carrying version 6 and `Retry-After: 1`.
+The client follows `Location` and never computes the version.
 
 ### The command's location carries the version
 
-Tag `ch14-s01` gives `Edge.SendAsync` a second overload whose location is a function of the new version, and the three session commands (start, meter value, stop) pass this:
+At `ch14-s01`, session commands put the new version in `Location`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/SessionEndpoints.cs @ ch14-s01
@@ -85,11 +159,11 @@ public static string SessionLocation(SessionId sessionId, long version) =>
     $"/sessions/{sessionId}?minVersion={version}";
 ```
 
-Charge point and listing commands keep a plain `Location`, because `GET /charge-points/{id}` asks the aggregate and is never behind.
+Charge point and listing commands keep a plain `Location`: `GET /charge-points/{id}` asks the aggregate, which is never behind.
 
 ### Waiting, with a deadline
 
-`ReadYourWrites` does the waiting. It knows nothing about sessions: it takes a function that reads a row and one that extracts its version.
+`ReadYourWrites` polls until a deadline:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Queries/ReadYourWrites.cs @ ch14-s01
@@ -127,7 +201,7 @@ public sealed class ReadYourWrites(TimeProvider clock, IOptions<ReadModelOptions
 }
 ```
 
-A missing row is version 0, since a new session may have no history row yet. Even the delay takes its time from `TimeProvider`, so `ReadYourWritesTests` runs on a fake clock: a projection that never catches up is read 41 times, "at 0 ms, every 50 ms after it, and once more at 2 s", in no real time. The result is a union, because it stays in process and its consumer must handle both outcomes:
+A missing row is version 0; `TimeProvider` lets tests fake the clock. The result is a union, because it stays in process and its consumer must handle both outcomes:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Queries/CatchUp.cs @ ch14-s01
@@ -139,11 +213,11 @@ public sealed record CaughtUp<T>(T Row);
 public sealed record StillBehind(long Version);
 ```
 
-The timeout is `Ohmline:ReadModels:ReadYourWritesTimeout`, 2 s by default, limited to 0 to 10 s and validated when the host starts, so `00:01:00` stops the node instead of letting requests hang for a minute. Its summary gives the rule for choosing it: "a few times the projection's usual lag: long enough that a client almost never sees 202, short enough that a stuck projection does not hold requests open."
+`Ohmline:ReadModels:ReadYourWritesTimeout` defaults to 2 s, limited to 0 to 10 s and validated at host start. Choose a few times the projection's usual lag, so that 202 is rare but a stuck projection does not hold requests open.
 
 ### Two answers on the wire
 
-`SessionEndpoint.GetAsync` maps the union to HTTP. Without `minVersion` it is the plain read of Chapter 13, 200 or 404. With it:
+Without `minVersion`, `SessionEndpoint.GetAsync` is a plain read, 200 or 404. With it:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Queries/SessionEndpoint.cs @ ch14-s01
@@ -178,9 +252,9 @@ private static Accepted<ReadModelBehindResponse> NotYet(
 }
 ```
 
-The 200 carries the version as its `ETag`. The 202 on a GET needs a defence: a 503 would say the server is unwell when it is merely behind, and a 200 with the old row would be the stale screen again. "Accepted, not done yet, ask again here after `Retry-After`" is what 202 means, and the body says how far the read model has got: `{"version":1,"minVersion":2}`.
+A 503 would call a merely late server unwell; a 200 would present the old row as current. A 202 says "not done yet, ask again here", with the body `{"version":1,"minVersion":2}`.
 
-A node at `ch14-s07` against PostgreSQL 19 answered a stop after a start and one meter value like this (`Date` and `Server` headers trimmed):
+Here is a stop at `ch14-s07`, then the read its `Location` names (trimmed):
 
 ```text
 $ curl -i -X POST localhost:5180/sessions/019a5a3e-7c00-7d2a-9b3e-5c0a00000014/stop
@@ -200,11 +274,11 @@ ETag: "3"
 
 ### Forcing the slow path
 
-The integration `ReadYourWritesTests` pauses the session history without touching its code: it opens a database transaction and runs `SELECT last_offset FROM read_models.projection_offsets WHERE projection_id = 'session-history-v1' FOR UPDATE`. The projection's next database transaction writes the history row and then blocks at its offset upsert, uncommitted. PostgreSQL readers do not wait for row locks, so the endpoint keeps reading the committed row at version 1, and after 2 s answers 202 with `Retry-After: 1` and `{version: 1, minVersion: 2}`. Rolling back the test's transaction lets the projection commit, and the same URL then answers 200 with `ended`.
+`ReadYourWritesTests` locks the projection's offset row with `SELECT … FOR UPDATE`, blocking the projection before its commit. PostgreSQL readers do not wait for row locks, so the endpoint reads version 1 until it answers 202.
 
 ### What it costs
 
-While a projection is behind, each minimum-version request holds a connection for up to 2 s and runs up to 41 one-row queries; a stopped projection turns every post-command read into a 2 s wait and a 202, and the client must then do something sensible (section 14.2). The token must also be copied, never computed: a client that sends `minVersion=1000` for a session at version 3 gets 202 for ever, and the server cannot tell it from a lagging projection.
+While a projection is behind or stopped, each such request is held up to 2 s and runs up to 41 one-row queries. An invented `minVersion=1000` gets 202 for ever; the server cannot tell it from lag.
 
 > **Try it**
 >
@@ -221,13 +295,13 @@ While a projection is behind, each minimum-version request holds a connection fo
 
 ### One guarantee does not fit every screen
 
-Section 14.1 cannot be applied everywhere. The operator's live board has no token to send, because the operator did not cause its changes. The connector a driver is about to reserve needs more than read-your-writes: a read model current with her own writes can still show a connector as free that another driver took a second ago.
+The operator did not cause the live board's changes, so has no version to send. A driver about to reserve needs more than read-your-writes: another driver may have just taken the connector.
 
-The useful question is what a wrong answer costs the person looking at the screen. Pat Helland and Dave Campbell's ["Building on Quicksand"](https://www.cidrdb.org/cidr2009/Paper_133.pdf) (CIDR 2009, section 5.7, "Memories, Guesses, and Apologies") argues that a replica acting on the part of the truth it knows is only guessing, and that businesses cope when a guess turns out wrong, with an apology if needed. A screen is a guess shown to a person; some are cheap to get wrong, and some strand a driver at a blocked connector at 23:00.
+A screen over a replica is a guess, and businesses sometimes handle wrong guesses by apology (Helland and Campbell, ["Building on Quicksand"](https://www.cidrdb.org/cidr2009/Paper_133.pdf), 2009, section 5.7).
 
 ### The decision table
 
-Tag `ch14-s02` adds `docs/consistency-per-screen.md`; a new screen gets a row there before it gets an endpoint. Its rule: "Choose by what a wrong answer costs the person looking at the screen." If acting on a stale value strands someone or costs them money, read the aggregate; if they have changed something and will look for it, read at least at the version they caused; otherwise read the read model as it is, and push changes. Its table, with cells shortened:
+Tag `ch14-s02` adds `docs/consistency-per-screen.md`; a new screen gets a row there before an endpoint. Its rule is "Choose by what a wrong answer costs the person looking at the screen." If a stale value could strand someone or cost them money, ask the aggregate; if they have just changed something and will look for it, read at least at that version; otherwise read the read model as it is. The table, shortened:
 
 | Screen | Read source | Guarantee | While stale, the user sees |
 |---|---|---|---|
@@ -239,11 +313,11 @@ Tag `ch14-s02` adds `docs/consistency-per-screen.md`; a new screen gets a row th
 | Driver app: cards and recent sessions | `/app/v1` cards and feed, then pushes | Eventual, pushed, with catch-up | Cards marked "updating…" until the feed catches up |
 | Operations: projection status | `GET /projections/status` | Up to date | Events behind and lag, read from offsets and the journal |
 
-Each row in the file also names an owning team from `docs/context-map.md`. The connector row reads the aggregate because a stale "available" sends a driver walking to a reserved bay, and even then the reservation command checks again and may be rejected: a query never makes a later command safe; the aggregate's invariant does. The receipt row turns lag into a named state rather than an error. And the document admits one gap: the live board's push is "the design, not yet the code", so the operator console polls it for now.
+The aggregate's invariant, never a query, makes a later command safe. The live board's push is designed, not yet coded; the operator console polls for now.
 
 ### Three tools and their costs
 
-Every row uses one of three tools, and the document prices each:
+Every row above uses one of three tools:
 
 | Tool | Guarantee | Cost | Use it for |
 |---|---|---|---|
@@ -251,20 +325,18 @@ Every row uses one of three tools, and the document prices each:
 | Read model at a minimum version | Your own write, or an honest 202 | A few one-row reads every 50 ms while behind; a request held up to 2 s | The screen a user lands on right after a command |
 | Read model as it is | Eventual | One query, however many entities | Lists, boards, history: everything else |
 
-Pushes (sections 14.4 and 14.5) are not a fourth tool. The document says so plainly: a push "does not change the guarantee of the screen it updates. It removes polling. It never replaces the read on (re)connect", because pushes sent while the client was away are gone.
+A push is not a fourth tool: it removes polling but leaves the guarantee unchanged, and never replaces the read on (re)connect, because pushes sent in the client's absence are gone.
 
-Udi Dahan's ["Clarified CQRS"](https://udidahan.com/2009/12/09/clarified-cqrs/#:~:text=once%20data%20has%20been%20shown%20to%20a%20user) (2009) makes the underlying point: once data has been shown to a user, another actor may already have changed it, so it is stale, and the design question is how stale, and with what consequence. Vernon ([*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577), ch. 4 "Architecture", section "Dealing with an Eventually Consistent Query Model") and Khononov ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch08.html), ch. 8 "Architectural Patterns", section "Projecting Read Models") describe query models that trail the command model; this table is where Ohmline decides by how much, per reader.
+Data on a screen may already have changed; ask how stale it may be, with what consequence (Dahan, ["Clarified CQRS"](https://udidahan.com/2009/12/09/clarified-cqrs/#:~:text=once%20data%20has%20been%20shown%20to%20a%20user), 2009). Vernon ([*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577), ch. 4) and Khononov ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch08.html), ch. 8) describe query models that trail the command model.
 
 ### The words on the screen
 
-The last part of the document is about language, because lag is a user-experience problem first:
+The document also sets the wording:
 
-- **Say "updating…", not nothing.** A read that answered 202 shows the last state it has, marked as updating, and asks again after `Retry-After`.
-- **Never fake certainty.** Showing the state the client expects as if the server had confirmed it is a lie that sometimes turns out true. An optimistic value is allowed only with a visible pending mark, removed by the read model rather than by the command's 202 (Chapter 19 builds it).
-- **Show the age when it matters.** A board that has not changed for a while says when it last did, so an operator can tell a quiet site from a stopped projection.
-- **Do not spin for ever.** After a few 202s in a row the screen says the history is late and offers to try again.
-
-The driver in the opening would have seen "Charging, updating…" for half a second, then "Ended, 7.35 kWh", and would not have tapped twice.
+- **Say "updating…", not nothing.** After a 202, mark the last known state as updating and ask again after `Retry-After`.
+- **Never fake certainty.** An optimistic value needs a visible pending mark, removed by the read model, not the command's 202 (Chapter 19).
+- **Show the age when it matters.** A last-change time tells a quiet site from a stopped projection.
+- **Do not spin for ever.** After a few 202s, say the history is late and offer a retry.
 
 > **Try it**
 >
@@ -280,13 +352,11 @@ The driver in the opening would have seen "Charging, updating…" for half a sec
 
 ### Half a second, from two pollers
 
-At `ch13-s08` the node runs Akka.Persistence.Sql's defaults, and the stop in the opening took most of a second to reach the history. That comes from the two pollers of section 13.3: the event poll, `akka.persistence.query.journal.sql.refresh-interval`, and the `JournalSequenceActor`'s search for the highest ordering without gaps, `journal-sequence-retrieval.query-delay`, both [1 s by default](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L363-L400).
-
-An event waits for both: for the sequence poll to move the safe maximum past it, then for the event poll to fetch it. Tune only the event poll to 10 ms and the stream asks a hundred times a second for events it may not yet read; tune only the sequence poll and the maximum is fresh but nobody asks. The default configuration that Akka.Persistence.Sql 1.5.73 ships, [`persistence.conf`](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L390-L400), warns "Tuning only refresh-interval will NOT reduce latency" and gives the numbers: "Default (1s/1s) = 500-1200ms, Optimized (10ms/10ms) = 20-100ms".
+Two pollers (section 13.3) set the lag: the event poll, `akka.persistence.query.journal.sql.refresh-interval`, and the `JournalSequenceActor`'s search for the highest ordering without gaps, `journal-sequence-retrieval.query-delay`. Both default to [1 s](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L363-L400), and an event waits for both: the sequence poll must move past it before the event poll can fetch it, so lowering only one does not help. Akka.Persistence.Sql's [`persistence.conf`](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L390-L400) warns "Tuning only refresh-interval will NOT reduce latency" and gives "Default (1s/1s) = 500-1200ms, Optimized (10ms/10ms) = 20-100ms".
 
 ### Two settings, validated together
 
-Tag `ch14-s03` makes both configuration, under `Ohmline:Projections`:
+Tag `ch14-s03` makes both configurable:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Projections/ProjectionOptions.cs @ ch14-s03
@@ -314,15 +384,13 @@ public sealed class ProjectionOptions
 }
 ```
 
-`AddChargingReadModels(options)` prepends that HOCON, because Akka.NET reads HOCON rather than `IOptions`, and the node also binds the section with `ValidateOnStart()`, so a `RefreshInterval` of 1 ms or a `QueryDelay` of a minute stops it at start.
+`AddChargingReadModels(options)` prepends that HOCON, because Akka.NET does not read `IOptions`; `ValidateOnStart()` stops a node with out-of-range values.
 
-The sample settles for 100 ms rather than 10 ms because each setting is a query on a timer. At 100 ms, the four projection streams of this chapter's end ask for events about forty times a second between them while idle, and each node that runs one adds ten sequence queries a second. At 10 ms that is tenfold, against the database that also holds the journal. The summary of `ProjectionOptions` states the trade: "Lower is possible, at more load on the database."
+Each setting is a timed query against the journal's database. At 100 ms, the four projection streams of this chapter's end make, while idle, about forty event queries a second in all, and each node running one adds ten sequence queries a second; 10 ms makes that tenfold.
 
 ### Measuring instead of guessing
 
-A tuned number nobody measures is a hope. The glossary defines **projection lag** as the time between an event entering the journal and a read model reflecting it, and the runner now records both ends in the offset row it already writes in the read model's database transaction. The start is `EventEnvelope.Timestamp`, which turned out to be the writing node's `DateTime.UtcNow` in ticks, not Unix milliseconds and not the actor's `TimeProvider`; `ProjectionRunner.WrittenAt` turns it into a `DateTimeOffset`.
-
-The end is `updated_at`, which `NpgsqlOffsetStore.SaveAsync` now sets to `clock_timestamp()`, the time of the statement, rather than `now()`, the time the database transaction began. `GET /projections/status` subtracts:
+**Projection lag** is the time between an event entering the journal and a read model reflecting it. The offset row records both ends: `last_event_at` is `EventEnvelope.Timestamp`, the writing node's `DateTime.UtcNow` in ticks (not Unix milliseconds, not the actor's `TimeProvider`); `updated_at` is `clock_timestamp()`, the statement's time, not `now()`, the transaction's start. `GET /projections/status` subtracts:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Queries/ProjectionStatusEndpoint.cs @ ch14-s03
@@ -331,7 +399,7 @@ o.last_event_at,
 round(extract(epoch FROM o.updated_at - o.last_event_at) * 1000)::bigint
 ```
 
-`ProjectionLagTests` times a session's history row from the 202 and asserts under 1 s. Three runs at `ch14-s03` logged "In its history 102 ms after the 202; measured lag 98 ms", then 90 and 90 ms, then 92 and 92 ms; the defaults' 500 to 1,200 ms is the plugin's figure, not re-measured. The manual run at `ch14-s07` reported every stream (trimmed; the live board's `site-energy` stream, which had handled nothing, reported `null`):
+`ProjectionLagTests` measured 98, 90 and 92 ms in three runs; the defaults were not re-measured. A manual run at `ch14-s07` (trimmed; `null` means nothing handled yet):
 
 ```text
 $ curl localhost:5180/projections/status
@@ -340,9 +408,7 @@ $ curl localhost:5180/projections/status
 
 ### What the number does and does not say
 
-Read `lagMs` with three caveats. It describes the **last event a stream handled**, so a stream stopped an hour ago still shows its last good lag; read it beside `eventsBehind` (section 13.7). It subtracts **two clocks**, the writing node's and the database's, so skew shows up as lag. And it ends at the **offset write, not the commit**, although the endpoint's summary says commit. The session history's 179 ms above belongs to the stop that section 14.1's pause held back for about five seconds: `clock_timestamp()` is evaluated when the upsert begins, before it waits for the lock. Normally nothing else locks an offset row and the commit follows within a millisecond, but under contention the number is too low.
-
-Chapter 18 builds the metrics and dashboards around them and leaves turning this lag into a gauge, and an alert that pages someone when the history stops moving, as an exercise.
+`lagMs` describes the **last event a stream handled**, so a stopped stream keeps its last good lag; read it beside `eventsBehind` (section 13.7). It subtracts **two clocks**, the node's and the database's, so skew looks like lag. It ends at the **offset write, not the commit**, before any lock wait, so contention makes it too low: the 179 ms above hides about five seconds behind a lock like section 14.1's.
 
 > **Try it**
 >
@@ -361,11 +427,11 @@ Chapter 18 builds the metrics and dashboards around them and leaves turning this
 
 A driver who scans the QR code on a charger can follow the session in a browser. Polling `GET /sessions/{id}` every second works, mostly to hear "no change"; the page wants to be told.
 
-The aggregate is the wrong announcer. When `ChargingSessionActor` persists version 2, the history may still show version 1, so a browser told "version 2" that reads the history gets the stale screen again, now caused by the push. The **projection** is the right source, and only **after its database transaction commits**: then every pushed version is readable. The push is a notification, not a source of truth, as the summary of `LiveUpdate` says: "what it says can always be read back from the read model, at that version or a newer one."
+The aggregate is the wrong announcer: when it persists version 2, the history may still show version 1. The **projection** announces a change, and only **after its database transaction commits**, so what a push says can always be read back, at that version or a newer one. The push is a notification, not a source of truth.
 
 ### The runner publishes after the commit
 
-Only the runner knows when the commit happens, because it owns the database transaction (section 13.5). So tag `ch14-s04` makes `IProjectionHandler.HandleAsync` return `ImmutableArray<LiveUpdate>`, what changed, and the runner publishes it after the commit:
+At `ch14-s04`, `IProjectionHandler.HandleAsync` returns what changed, and the runner publishes it after the commit:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Projections/ProjectionRunner.cs @ ch14-s04
@@ -389,11 +455,11 @@ private async Task WriteAsync(
 }
 ```
 
-A crash between the commit and the loop loses the notification, never the row: the right way round, and the reason every client in this chapter reads before it listens. `ProjectionRunnerTests` crashes the offset store at offset 2 and finds the published versions are exactly `[1, 2, 3]`: the rolled-back first attempt announced nothing. `SessionHistoryProjection` returns `[]` for a duplicate, and otherwise one `SessionSummaryChanged` with the row's version, status and energy.
+A crash between the commit and the loop loses the notification, never the row. For a duplicate event the handler returns `[]`.
 
 ### DistributedPubSub carries it to the right node
 
-The projection stream runs on the node the sharded daemon process chose (section 13.6); the browser is connected to whichever node the load balancer picked. Akka.NET's [**DistributedPubSub**](https://getakka.net/articles/clustering/distributed-publish-subscribe.html) carries the change between them. Every node runs a mediator actor, subscribers register with their local mediator for a topic, and a `Publish` on any node reaches every subscriber on every node, because the mediators gossip their registries. The node enables it with `.WithDistributedPubSub(ClusterRoles.Charging)`, and `ProjectionDaemon` hands the runner a publish function:
+The projection stream and the browser's connection may be on different nodes, so Akka.NET's [**DistributedPubSub**](https://getakka.net/articles/clustering/distributed-publish-subscribe.html) carries the change. Every node runs a mediator actor, with which local subscribers register for a topic. The mediators gossip their registries, so a `Publish` on any node reaches every subscriber. `ProjectionDaemon` hands the runner a publish function:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/Projections/ProjectionDaemon.cs @ ch14-s04
@@ -402,7 +468,7 @@ var mediator = DistributedPubSub.Get(Context.System).Mediator;
     change => mediator.Tell(new Publish(LiveTopics.Of(change), change)),
 ```
 
-The mediator is fetched in the constructor because the runner calls the function from stream threads, where `Context` is unavailable. The update crosses nodes, so it is a wire message: a `closed record` in `Ohmline.Charging.Contracts/Live` with the manifest `charging.session-summary-changed.v1` and a golden file. `LiveTopics.Of` maps each case to its durable topic, `session-summaries`, in an exhaustive switch.
+The mediator is fetched up front because the runner publishes from stream threads, where `Context` is unavailable. The update, shown below, crosses nodes, so it is a wire message with a manifest and a golden file. `LiveTopics.Of` maps each case to its durable topic, here `session-summaries`, in an exhaustive switch.
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Contracts/Live/LiveUpdate.cs @ ch14-s04
@@ -416,7 +482,7 @@ public sealed record SessionSummaryChanged(
 
 [**Server-Sent Events**](https://html.spec.whatwg.org/multipage/server-sent-events.html) (SSE) is the browser's built-in one-way stream: a long-lived `GET` whose response is a sequence of text events with optional `id:` and `data:` lines. `EventSource` reconnects by itself and sends the last id it saw as [`Last-Event-ID`](https://html.spec.whatwg.org/multipage/server-sent-events.html#the-last-event-id-header). ASP.NET Core 10 [added `TypedResults.ServerSentEvents`](https://learn.microsoft.com/aspnet/core/release-notes/aspnetcore-10.0#:~:text=TypedResults.ServerSentEvents), which writes an `IAsyncEnumerable<SseItem<T>>` in that format.
 
-Between the actor world and that enumerable sits a short-lived actor per request. `SessionSummarySubscriber` subscribes in `PreStart`, writes its own session's changes to a channel, and unsubscribes and completes the channel in `PostStop`:
+One short-lived actor per request writes its session's changes to a channel:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Live/SessionSummarySubscriber.cs @ ch14-s04
@@ -436,7 +502,7 @@ protected override void PostStop()
 }
 ```
 
-The endpoint turns the channel into events; the order of the first statements is the design decision:
+The endpoint turns the channel into events:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Live/SessionEventsEndpoint.cs @ ch14-s04
@@ -476,11 +542,11 @@ finally
 }
 ```
 
-`Select` and `Prepend` are the BCL's own LINQ over `IAsyncEnumerable`, [part of .NET since version 10](https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/10.0/asyncenumerable), so the API project needs no extra package for them.
+LINQ over `IAsyncEnumerable` is [part of .NET since version 10](https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/10.0/asyncenumerable).
 
-Reading the row before subscribing would leave a window in which a commit is in neither the row nor the channel. Subscribing first closes it, at the price of maybe seeing a version twice, which the `seen` check drops. The event id is the version, so a reconnecting browser's `Last-Event-ID: 1` means "I have version 1". When it has already seen `ended`, `GetAsync` answers `204 No Content`, which the [SSE specification](https://html.spec.whatwg.org/multipage/server-sent-events.html#:~:text=a%20client%20can%20be%20told%20to%20stop%20reconnecting) defines as the signal to stop reconnecting. The channel holds 16 summaries with `DropOldest`; each summary is complete, so dropping older ones loses nothing.
+Reading the row before subscribing would miss a commit made in between; subscribing first closes that window, and the `seen` check drops a version seen twice. The event id is the version, so `Last-Event-ID: 1` means "I have version 1". If the browser has already seen `ended`, `GetAsync` answers `204 No Content`, the [SSE specification's](https://html.spec.whatwg.org/multipage/server-sent-events.html#:~:text=a%20client%20can%20be%20told%20to%20stop%20reconnecting) signal to stop reconnecting. The channel holds 16 summaries with `DropOldest`, which loses nothing because each is complete.
 
-The diagram follows one change from the projection's node to a browser on another node; `SessionEventsTests` exercises the same flow on one node:
+This follows one change from the projection's node to a browser on another:
 
 ```mermaid
 sequenceDiagram
@@ -503,7 +569,7 @@ sequenceDiagram
     E-->>B: id 2
 ```
 
-In the manual run at `ch14-s07`, `curl -N` started before the meter value got the row and two pushes, and a reconnect with the last id got 204:
+A run at `ch14-s07` got the row, two pushes and, on reconnecting, a 204:
 
 ```text
 $ curl -N localhost:5180/sessions/019a5a3e-7c00-7d2a-9b3e-5c0a00000014/events
@@ -522,7 +588,7 @@ HTTP/1.1 204 No Content
 
 ### What it costs
 
-DistributedPubSub delivers at most once, like [Akka.NET messaging in general](https://getakka.net/articles/concepts/message-delivery-reliability.html#the-general-rules): a restarting node, a mediator that has not yet heard of a subscriber, or a crash after the commit each loses a notification, which the design accepts because every client can read. The single topic also carries every session's summaries, so every open stream's actor receives every change and discards most; a topic per session would cut that traffic at a larger scale. Each open stream holds an actor, a subscription and an HTTP connection for the length of a session.
+DistributedPubSub delivers at most once, like [Akka.NET messaging in general](https://getakka.net/articles/concepts/message-delivery-reliability.html#the-general-rules): a restarting node, a mediator that has not yet heard of a subscriber, or a crash after the commit loses a notification, so every client must also read. Every stream's actor receives every session's changes and discards most; a topic per session would cut that traffic. Each open stream holds an actor, a subscription and an HTTP connection for the length of a session.
 
 > **Try it**
 >
@@ -539,7 +605,7 @@ DistributedPubSub delivers at most once, like [Akka.NET messaging in general](ht
 
 ### What an app client needs
 
-The driver app of Chapter 19 is a .NET client that shows several sessions at once, loses its network in car parks, and should appear in the server's traces. It wants one connection carrying several subscriptions, reconnection built in, and a traced client. ASP.NET Core [**SignalR**](https://learn.microsoft.com/aspnet/core/signalr/introduction) provides those: a **hub** is a server class that clients reach over WebSockets, SSE or long polling; a [**group**](https://learn.microsoft.com/aspnet/core/signalr/groups) is a named set of connections the server sends to; and the .NET client, `Microsoft.AspNetCore.SignalR.Client`, can [reconnect automatically](https://learn.microsoft.com/aspnet/core/signalr/dotnet-client#automatically-reconnect) and has an [`ActivitySource` for tracing](https://learn.microsoft.com/aspnet/core/signalr/diagnostics#:~:text=SignalR%20has%20an%20ActivitySource).
+ASP.NET Core [**SignalR**](https://learn.microsoft.com/aspnet/core/signalr/introduction) gives the driver app one connection with several subscriptions. A **hub** is a server class that clients reach over WebSockets, SSE or long polling; a [**group**](https://learn.microsoft.com/aspnet/core/signalr/groups) is a named set of connections the server sends to. The .NET client, `Microsoft.AspNetCore.SignalR.Client`, can [reconnect automatically](https://learn.microsoft.com/aspnet/core/signalr/dotnet-client#automatically-reconnect) and has an [`ActivitySource` for tracing](https://learn.microsoft.com/aspnet/core/signalr/diagnostics#:~:text=SignalR%20has%20an%20ActivitySource).
 
 ### The hub: groups per session and per token
 
@@ -564,11 +630,11 @@ public Task JoinToken(string tokenUid) =>
         : throw new HubException(error.Message);
 ```
 
-The hub is an edge, so its arguments pass through the smart constructors (section 6.2), and a `HubException` carries the message to the client: `LiveHubTests` joins `not-a-card` and gets "TokenUid must be 4 to 10 bytes of hexadecimal, like 04A2B3C4, not 'not-a-card'." The hub path, group names and client method names are durable names in ADR 0009, because apps in drivers' pockets are built against them.
+The hub is an edge, so its arguments pass through the smart constructors (section 6.2); a `HubException` carries the message to the client. The hub path, group names and client method names are durable (ADR 0009), because installed apps depend on them.
 
 ### DistributedPubSub is the backplane
 
-A SignalR server knows only its own connections, and a group may have members on every node, which is why [SignalR scale-out](https://learn.microsoft.com/aspnet/core/signalr/scale) normally needs a **backplane** such as Redis or Azure SignalR Service. Ohmline already has one. `LiveUpdatesBridge`, one actor per node, subscribes to the same topic as the SSE streams and sends each update to the group on its own node:
+A SignalR server knows only its own connections, but a group may have members on every node, so [scale-out](https://learn.microsoft.com/aspnet/core/signalr/scale) normally needs a **backplane** such as Redis or Azure SignalR Service. Here it is DistributedPubSub: `LiveUpdatesBridge`, one actor per node, subscribes to the SSE streams' topic and sends each update to its own node's group members:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Api/Live/LiveUpdatesBridge.cs @ ch14-s05
@@ -585,19 +651,17 @@ protected override void PreStart() =>
         .Tell(new Subscribe(LiveTopics.SessionSummaries, Self));
 ```
 
-Every node hears every update and pushes it to its own clients, so no Redis is needed. `ReceiveAsync` handles one update at a time, keeping a session's versions in order. A send that throws restarts the bridge, which subscribes again; that update is lost, and clients catch up by reading. The node starts the bridge with `AddChargingLiveUpdates()` and adds `AddSignalR()` and `MapChargingHub()`.
+`ReceiveAsync` handles one update at a time, keeping a session's versions in order. A send that throws loses that update and restarts the bridge, which resubscribes; clients catch up by reading.
 
 ### No replay, so read after every connect
 
-SignalR keeps nothing for a client that is away. The hub's remarks state the consequence: "a client reads the current state after each (re)connect, as it does on start, and joins its groups again: a reconnect is a new connection, in no group." The [groups documentation](https://learn.microsoft.com/aspnet/core/signalr/groups#:~:text=Group%20membership%20isn) says the same. [`WithAutomaticReconnect()`](https://learn.microsoft.com/aspnet/core/signalr/dotnet-client#automatically-reconnect) retries after 0, 2, 10 and 30 s by default, then gives up. Section 14.6 gives the app a feed to catch up from.
+SignalR keeps nothing for a client that is away, and a reconnect is a new connection, [in no group](https://learn.microsoft.com/aspnet/core/signalr/groups#:~:text=Group%20membership%20isn). So after each (re)connect, the app must rejoin its groups, then read what it missed. [`WithAutomaticReconnect()`](https://learn.microsoft.com/aspnet/core/signalr/dotnet-client#automatically-reconnect) retries after 0, 2, 10 and 30 s by default, then gives up.
 
-`LiveHubTests` connects a real `HubConnection` through `node.Server.CreateHandler()` with long polling, since a WebSocket cannot pass through the test server's HTTP handler, joins a session's group, stops the session, and hears `sessionSummaryChanged` at version 2, `ended`. The server side of SignalR is [part of the ASP.NET Core shared framework](https://learn.microsoft.com/aspnet/core/signalr/hubs#:~:text=SignalR%20server%2Dside%20assemblies), so the hub needs no package; the tag adds only the client, `Microsoft.AspNetCore.SignalR.Client`, to central package management, referenced by `Ohmline.IntegrationTests` now and by the driver app from Chapter 19.
+SignalR's server side is [part of the ASP.NET Core shared framework](https://learn.microsoft.com/aspnet/core/signalr/hubs#:~:text=SignalR%20server%2Dside%20assemblies); only the client needs a package.
 
 > **Version note:** `Microsoft.AspNetCore.SignalR.Client` is pinned at 11.0.0, the release that ships with the SDK (11.0.100). It moves with the SDK on Appendix A's re-pin checklist.
 
 ### SSE or SignalR
-
-Both are fed by the same topic on every node; they differ in what the client gets:
 
 | | Server-Sent Events | SignalR |
 |---|---|---|
@@ -608,7 +672,7 @@ Both are fed by the same topic on every node; they differ in what the client get
 | End of stream | 204 once the session has ended | The client leaves |
 | Tracing | Ordinary HTTP request spans | Client `ActivitySource` per invocation |
 
-Use SSE for a page that follows one thing, and SignalR for an app that holds a connection open and shows many.
+Use SSE for a page that follows one thing, SignalR for an app that shows many.
 
 > **Try it**
 >
@@ -621,15 +685,85 @@ Use SSE for a page that follows one thing, and SignalR for an app that holds a c
 >
 > The diff shows `8 files changed, 194 insertions(+), 1 deletion(-)`. The solution reports `total: 1628`, `failed: 0`; the two new tests are in `LiveHubTests`.
 
+::: story
+
+## The story: Names, not codes
+
+The thaw came over the weekend, and by Tuesday everybody in the building had mud on their shoes. Doug's boots left a trail across the Mobile team's carpet to the whiteboard, where Nicole had told the three of us to be at nine. She looked at the trail and then at Doug. Doug looked at the whiteboard. I stood where I couldn't see my old desk.
+
+She drew the driver prototype's home screen: a card at the top for the session in progress, and under it a column of cards for the last few. Then she counted how it got filled, touching the pen to each card.
+
+"One request for the sessions. Then one more for each charge point, to its listing, to get a name. Ten requests to draw one screen. Underground, on one bar, each of those is a separate chance to fail. I haven't watched it do that. I've counted it." She erased the bottom half of the column with the side of her hand. "That's my reckoning of what a driver ends up holding."
+
+In the top card she wrote `OHM-SLC-0042/1`.
+
+"That's right," Doug said. "It's what it's called."
+
+"By you. No driver has ever said they were parked at `OHM-SLC-0042/1`."
+
+"I have."
+
+She let him have that one. "A driver wants 'Salt Lake bus depot, public bays', which your listing already has. So I want three things. That name on the card. The whole screen in one request. And a way for the app to ask what it missed."
+
+She said it to Kevin. I had been her API for three years, at the desk facing hers, and she said it to Kevin. I couldn't pretend I didn't know why.
+
+"One more read table," he said. "The names I can take from Charging's events. A listing is revised, it says so, I copy the name across."
+
+"It doesn't say so." Doug's keys shifted when he turned. "The listing keeps what's true now and nothing else. You asked me in January who had ever wanted its history."
+
+"I remember who asked."
+
+It took the two of us two days, from opposite ends of the Sessions room, in reviews. His comments on my half still came as whole sentences.
+
+By Wednesday afternoon Nicole had all three. The third was a numbered list of changes: the app gives the last position it saw and asks for whatever came after. We took it back to her corner, and she tried it twice before she said anything.
+
+"Two days." If she was pleased, it made no difference to what came next. "I asked in September. This is February, and what did it was me pressing Stop twice."
+
+I had an answer to that. It had a review in it and two zeros, and I knew what kind of answer it was before any of it got out. Kevin looked at the carpet, where Tuesday's mud had dried.
+
+She opened her notebook, wrote a line inside the front cover, and shut it. I didn't ask to see it. I had a fair idea what was in the column above.
+
+"And when one of these is wrong? You ship a bug and a thousand cards have the wrong energy."
+
+"I empty the table and let it fill again from the journal," Kevin said. "It's only a read table."
+
+I had been reading the numbers down the left side of her screen. "Say her app has read as far as position 1,207. You empty the table overnight. In the morning it asks for what came after 1,207. What does it see?"
+
+He had "it fills again" half said, and stopped. The positions aren't in the journal. The table hands them out as it is written to.
+
+"A list that has been numbered again from the start." He was working it out as he spoke. "Either nothing is there, or something is and it isn't what the app missed. It can't tell which."
+
+"So the table you can throw away," Nicole said. "It's the number you gave me that you can't."
+
+"What tells the app the list has started again?" I asked.
+
+"Nothing does."
+
+He could have left it there. He had been wrong in front of Nicole on two days running, and I would have picked up my laptop and gone. He turned his round on her desk.
+
+"There's one more, and it's mine. The card's rules have thirteen tests, all passing. The events in them are ones I typed, the way I believe the session writes them. If it writes something else, my rule and my test agree with each other and her card is wrong."
+
+I had said "it's mine" to him myself, in Matt's corner, on the first Monday of January. He had asked me one question and gone back to his desk.
+
+"Does it?" I asked.
+
+"I don't know. I have only ever asked myself."
+
+Late that afternoon, back in the Sessions room, Rachel's line came in from the depot. He read it, went to the box, and wrote 5 at the bottom of the column. That number he trusts, because he didn't make it up. Then he sat down and opened the thirteen tests again.
+
+It was five weeks since he had said anything to me that wasn't about the work, and five weeks since I had wanted to say anything to him that wasn't. I stood behind his chair with my coat on. On his screen the first of the thirteen was open, and he was reading his own event a field at a time, as he would have read one of mine. What I had to say was short, and I had it ready.
+
+I went home without saying it.
+
+:::
+
 ## 14.6 Many read models from one stream, including one for the driver app
 
 ### A screen on a cellular link
 
-The driver app's home screen shows the active session and the last few, each with the charge point's display name, "Salt Lake bus depot, public bays", not `OHM-SLC-0042/1`. From the generic API that is `GET /tokens/{uid}/sessions` plus one listing request per charge point: several round trips of a few hundred milliseconds on a weak cellular link, each a chance to leave the screen half drawn.
+The driver app's home screen shows recent sessions with their charge points' display names. The generic API needs one request for the sessions plus one per charge point, and on a weak link any failure can leave the screen half drawn.
 
-A read model is cheap to add. Khononov's case for CQRS is that a single model can rarely serve all of a system's needs, and that a read model can be wiped and regenerated from scratch ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch08.html), ch. 8 "Architectural Patterns", sections "Polyglot Modeling" and "Projecting Read Models"). Tag `ch14-s06` adds one shaped for exactly this screen, with the name already joined in, "so a phone on a cellular link makes one request, not one per charge point", as the summary of `DriverAppCard` puts it.
-
-The `charging-session` tag now feeds two read models, and the charge point events feed a third:
+A single model can rarely serve all of a system's needs, and a read model can be wiped and regenerated (Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch08.html), ch. 8). Tag `ch14-s06` adds one shaped for this screen, with the name joined in, so the phone makes one request. The diagram shows what feeds each read model:
 
 ```mermaid
 flowchart LR
@@ -646,11 +780,11 @@ flowchart LR
     D -. driver-app-cards .-> P
 ```
 
-Each projection has its own id, offsets, failure policy and rebuild story. The session history stops after five retries, because a driver's bill must never be quietly wrong (section 13.7); the driver app records and skips, because "Cards that stop moving for every driver are worse than one card that misses an event: the session's next event corrects it." One can stall while the others carry on.
+Each projection has its own id, offsets, failure policy and rebuild story, and one can stall while the others carry on. The session history stops after five retries, because a driver's bill must never be quietly wrong (section 13.7). The driver app records and skips: one card missing an event until the session's next one is better than cards that stop for every driver.
 
 ### The display name, from the listing's current view
 
-The display name belongs to the state-sourced listing of section 11.7. Section 13.2 named this projection as one that also reads the listing's events from the `charging` tag, but it cannot: the listing deletes its events as soon as its snapshot is saved, and the tag query skips deleted rows, so a `ChargePointListingRevised` never reaches a projection, as section 11.7 warned. So `driver-app-v1` reads only `charging-session` and asks the listing actor, through an `IChargePointNames` port, when it makes a card. A projection is constructed before the actor system exists, so a new default interface member lets it pick up what it needs when it runs:
+The display name belongs to the state-sourced listing (section 11.7). A projection cannot read it from events, because the listing deletes its events once its snapshot is saved, and the tag query skips deleted rows. So `driver-app-v1` asks the listing actor, through an `IChargePointNames` port, when it makes a card. A projection is constructed before the actor system exists, so it receives the system when it runs:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/DriverApp/DriverAppProjection.cs @ ch14-s06
@@ -659,7 +793,7 @@ public IProjectionHandler RunningIn(ActorSystem system) =>
     new DriverAppProjection(new ListingDisplayNames(system));
 ```
 
-`RunningIn` returns `this` by default, and `ProjectionDaemon` passes `projection.RunningIn(Context.System)` to the runner. `ListingDisplayNames` asks the listing region with a 3 s timeout and returns `null` on a timeout rather than failing the event. The handler has the session history's shape, with two writes and one more question:
+`ListingDisplayNames` asks with a 3 s timeout, then returns `null` rather than failing the event. The handler:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/DriverApp/DriverAppProjection.cs @ ch14-s06
@@ -683,11 +817,11 @@ var position =
 return [Changed(next, position)];
 ```
 
-The name is asked when the card is made, and again only while the card has none. `DriverAppCard.Apply` keeps the first name, so a card shows the name the charge point had when the session started, like a printed receipt; `DriverAppCardTests` renames the listing and checks that the card does not change. Denormalising means choosing whose truth a copy keeps, and here the choice is written in a test. Note where the question is asked: inside the open database transaction, so a listing that takes its full 3 s holds the whole stream for 3 s. That happens once per session start, and again on that session's later events only while a timed-out question has left the card without a name; a busier system would cache the names.
+`DriverAppCard.Apply` keeps the first name, the one the charge point had when the session started. The question is asked inside the open database transaction, so a slow listing holds the whole stream for up to 3 s per event until the card has a name; a busier system would cache the names.
 
 ### A change feed for catch-up
 
-A phone back from an underground car park has missed pushes that SignalR will not replay. A per-token **change feed** lets it catch up cheaply: every new version of a card is also appended to `read_models.driver_app_feed` with a `bigserial` position, and the app asks for what came after the last position it saw.
+A per-token **change feed** lets a phone catch up on missed pushes: every new card version is also appended to `driver_app_feed` with a `bigserial` position.
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.ReadModels/DriverApp/DriverAppTables.cs @ ch14-s06
@@ -715,7 +849,7 @@ public static async Task<long> AppendToFeedAsync(
 }
 ```
 
-A sequence is safe here, unlike in the journal (section 13.3), because the feed has exactly one writer, the projection stream. Positions come from one sequence for all tokens, so a token's positions have gaps and a client cannot count them to notice a missed push; only reading the feed after its stored position finds one. `GET /app/v1/tokens/{uid}/cards` returns the active card, up to ten recent ones and the feed position, read in one `REPEATABLE READ` database transaction so the position matches the cards. `GET .../feed?after={position}&limit={n}` returns entries oldest first, 100 by default, at most 500. After the manual run's two sessions at `ch14-s07` (trimmed):
+A sequence is safe here, unlike in the journal (section 13.3), because the feed has one writer. All tokens share it, so a token's positions have gaps, and a client can find a missed push only by reading the feed after its stored position. `GET /app/v1/tokens/{uid}/cards` returns the active card, up to ten recent ones and the feed position, read in one `REPEATABLE READ` database transaction so that they match. `GET .../feed?after={position}&limit={n}` returns entries oldest first, 100 by default, at most 500. At `ch14-s07` (trimmed):
 
 ```text
 $ curl localhost:5180/app/v1/tokens/04A2B3C4D5E6F7/cards
@@ -724,11 +858,11 @@ $ curl "localhost:5180/app/v1/tokens/04A2B3C4D5E6F7/feed?after=0&limit=2"
 {"entries":[{"position":1,"card":{...,"version":1}},{"position":2,"card":{...}}],"position":2}
 ```
 
-Each card carries `"chargePointDisplayName":"Salt Lake bus depot, public bays"`. The projection also returns a `DriverCardChanged` for the topic `driver-app-cards`, which `LiveUpdatesBridge` pushes to the group `token-{uid}` as `driverCardChanged`, shaped like a feed entry, so the app applies both alike.
+The projection also returns a `DriverCardChanged`, which `LiveUpdatesBridge` pushes to the group `token-{uid}`. It is shaped like a feed entry, so the app applies both alike.
 
 ### The server still owns the contract
 
-A screen-shaped API is not the app's model on the server. It is part of Charging's Open Host Service (OHS), under a durable prefix, `/app/v1`, where a breaking change becomes `/app/v2` beside it. The driver app is a downstream customer that can ask for changes, such as this feed. Its DTOs live in `Ohmline.Charging.Api/App/Dtos` for now; Chapter 19 extracts them into a Published Language. `DriverAppTests` checks the path end to end: one session produces a row in all three read models, and an app in the token's group hears the stop as an entry equal to the feed's last.
+This API is still part of Charging's Open Host Service (OHS), under a durable prefix, `/app/v1`; a breaking change becomes `/app/v2` beside it. The driver app is a downstream customer that can ask for changes. Chapter 19 extracts the DTOs into a Published Language.
 
 > **Try it**
 >
@@ -745,9 +879,9 @@ A screen-shaped API is not the app's model on the server. It is part of Charging
 
 ### Pure rules, over the events the actors really write
 
-Every projection in the sample keeps its rules in a pure function, in the spirit of the functional core (section 1.6): `SessionHistoryRow.Apply` (section 13.5), `ConnectorStatusChange.Of` (section 13.8) and now `DriverAppCard.Apply`, with thirteen cases in `DriverAppCardTests`. Those tests construct events by hand. That is their strength and their blind spot: if `ChargingSessionActor` wrote a `MeterValueRecorded` with a different register than the test assumes, both would pass.
+Every projection keeps its rules in a pure function, such as `SessionHistoryRow.Apply` and `DriverAppCard.Apply`. Unit tests with hand-made events leave a blind spot: they still pass if the actor writes its events differently.
 
-Tag `ch14-s07` closes the gap without a database. `Akka.Persistence.Query.InMemory` (1.5.76) is the read side of Akka.NET's in-memory journal. `MemoryJournal`, a test helper, starts a host with `.WithInMemoryJournal(journal => journal.AddChargingTagger())`, so events are tagged exactly as the node tags them, and sets the in-memory read journal's `refresh-interval` to 50 ms instead of its [default 3 s](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11). `ProjectionRulesTests` then drives Charging's real actors, reads their events back with `CurrentEventsByTag`, and folds them through the rules with each projection's version check in front:
+Tag `ch14-s07` closes the gap without a database, using `Akka.Persistence.Query.InMemory` (1.5.76), the read side of Akka.NET's in-memory journal. `MemoryJournal`, a test helper, tags events exactly as the node does and sets the read journal's `refresh-interval` to 50 ms instead of its [default 3 s](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/persistence/Akka.Persistence.Query.InMemory/reference.conf#L11). `ProjectionRulesTests` then drives Charging's real actors, reads their events back with `CurrentEventsByTag`, and folds them through the rules with each projection's version check in front:
 
 ```csharp
 // File: tests/Ohmline.Charging.ReadModels.Tests/Projections/ProjectionRulesTests.cs @ ch14-s07
@@ -771,17 +905,15 @@ private static SessionHistoryRow? ApplyToHistory(SessionHistoryRow? row, EventEn
         : SessionHistoryRow.Apply(row, (SessionEvent)next.Event, next.SequenceNr);
 ```
 
-A projection is a left fold over its events, and `Aggregate` says so in one word. The other tests in the class fold a half-hour session (start, a reading of 1,211,000 Wh, stop) into an `ended` row and card of 11 kWh at version 3, and a charge point's registration and reservation into the board's two connectors. Each runs in milliseconds with no container, so they belong to the fast loop.
+A projection is a left fold over its events, which is LINQ's `Aggregate`.
 
 > **Note:** the in-memory read journal numbers a tag's events from 0, while Akka.Persistence.Sql's offsets are the journal's global ordering from 1, and it reads `Offset.Sequence(0)` as "from the start". The runner stores 0 for "nothing handled yet", so on the in-memory journal a restarted runner gets the first event again. An idempotent projection does not notice; a test that expects exact offsets does.
 
 ### The runner, and replaying everything
 
-The runner's purpose is one database transaction for rows and offset, so `InMemoryRunnerTests` still needs PostgreSQL, from the Testcontainers fixture of section 12.11, for the read model and carries the `Integration` trait. It is fast in a different sense: events come from memory, with no journal file and no cluster, and the test resumes from a stored offset, keeps up with an event written while it runs, and finishes in about 645 ms.
+`InMemoryRunnerTests` takes its events from memory but still needs PostgreSQL, because the runner's purpose is one database transaction for rows and offset.
 
-The strongest test is the plainest. `ReplayTests` in `Ohmline.IntegrationTests` runs a node that registers a listed charge point, plugs in a car, and charges, meters and stops a session. It records the test's rows in `session_history`, `site_live_board` and `driver_app_cards` as JSON, the feed's length and every stream's offset, and stops the node. Then it runs `UPDATE read_models.projection_offsets SET last_offset = 0` for the three projection ids, starts a new node, waits until every stream is back at its offset, and compares. The rows and the feed length are identical.
-
-They are identical because every row's version guard skipped every replayed event. Section 13.5 argued that guard from first principles; this test shows it on the whole pipeline, with all three projections and both kinds of guard (the live board's two halves included). It is also the first half of a rebuild, which section 14.8 takes further.
+`ReplayTests` runs a session, records the rows of all three read models and the feed's length, stops the node, sets the projections' `last_offset` to 0, and lets a new node replay everything. The rows and the feed length are identical, because every row's version guard (section 13.5) skipped every replayed event.
 
 > **Try it**
 >
@@ -796,17 +928,13 @@ They are identical because every row's version guard skipped every replayed even
 
 ## 14.8 Rebuilding a read model: a preview
 
-Because the journal keeps every event, no read model is precious. Finance will one day want the session history with the tariff's name in each row, or a bug will have written wrong energy into a thousand cards. Either way the answer is the same: build the read model again from the journal.
+A read model that needs a new column or holds wrong values can be rebuilt from the journal. Resetting a projection's offsets to 0 replays every event into the **same** tables, but repairs nothing, because the version guards skip every event a row has already seen. A real change gets a **new projection id**, such as `session-history-v2`, with its own table and its own offsets from 0. That is why `ProjectionId` is durable.
 
-There are two ways to start. Resetting a projection's offsets to 0 replays every event into the **same** tables, which is what `ReplayTests` did; it repairs nothing that the version guards protect, because they skip every event a row has already seen. A real change of shape gets a **new projection id**, such as `session-history-v2`, with its own table and its own offsets from 0. That is why `ProjectionId` is durable and why the comment on each projection's id says "A new table shape gets a new id."
+Build the new version **side by side**; do not truncate the live table. A rebuild takes time proportional to the number of events, read from the live journal in batches of `max-buffer-size` ([500 by default](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L358-L361)), and truncating `session_history` would show every driver an empty history for that whole time. Instead the old table serves until the new projection's events behind reach zero, and then readers move.
 
-The new version is built **side by side**, not by truncating the live table. A rebuild takes time proportional to the number of events, all read from the journal that commands are writing to, in batches of the SQL read journal's `max-buffer-size` ([500 by default](https://github.com/akkadotnet/Akka.Persistence.Sql/blob/1.5.73/src/Akka.Persistence.Sql/persistence.conf#L358-L361)). Truncating `session_history` first would show every driver an empty history for that whole time. Built beside it, the new table catches up while the old one serves, and readers move when the new projection's events behind reach zero.
+Every row's version is the source aggregate's sequence number, so it survives a rebuild: a client holding "version 3" compares correctly against old and new tables alike. The feed's `position` does not: it is a `bigserial` local to one projection run. A `driver-app-v2` would number its feed from 1 again, and an app holding position 1,207 would ask for entries that do not exist, or are different ones. Clients **must** detect that the feed has been renumbered, a new **epoch**, and start again from `GET /cards`. The sample does not yet: the feed's DTO has no epoch field. Treat every number you hand a client as part of a contract.
 
-What survives a rebuild depends on where a number came from. Every row's version is the source aggregate's sequence number, so a rebuilt card for a session at version 3 says version 3 again, and a client holding "version 3" from a 202 or a cache compares correctly against old and new tables alike. The feed's `position` is different: a `bigserial` of one table, local to one projection run. A `driver-app-v2` would number its feed from 1 again, and an app holding position 1,207 would ask for entries after 1,207 in a feed where they do not exist, or are different ones. Clients **must** detect a new feed epoch and start again from `GET /cards`. Nothing in the sample does that yet: the feed's DTO has no epoch field.
-
-A driver-app rebuild also asks every listing for its name again, so rebuilt cards carry the names of the day the rebuild ran, not the day each session started. Whether that matters is the kind of question section 14.2's table exists to answer. Section 20.9 completes the story with `SessionHistoryV2`, the projection version kept in the offset store, and a configuration switch that moves reads to the new table.
-
-The practical takeaway: treat every read model as disposable, and every number you hand a client as part of a contract. Versions taken from the journal survive a rebuild; positions a projection invents do not, unless you version them too.
+Rebuilt driver cards also carry the names of the day the rebuild ran, not the day each session started. Section 20.9 completes the rebuild.
 
 ## Summary
 
@@ -831,15 +959,3 @@ CQRS; Eventual consistency and UX; Projections via Persistence Query; Idempotenc
 4. **Extend.** Starting from `ch14-s07`, give the driver app's feed an epoch: a value that changes whenever the feed is rebuilt, returned by `/cards` and `/feed`, with `/feed` answering 409 when a client sends an epoch that is not the current one. Start at `DriverAppFeedDto` and `GetFeedAsync`; it works when a test that empties `driver_app_feed` and resets the projection's offsets sees the old epoch rejected.
 5. **Break it.** At `ch14-s04`, move the `foreach (var change in changes)` loop in `ProjectionRunner.WriteAsync` above `offsets.SaveAsync`. Run `ProjectionRunnerTests`. Expect `Given_a_crash_before_the_commit_then_the_change_is_published_once_after` to fail: version 2 is now published by the first attempt, whose transaction was rolled back, and again by the retry, so a client was told about a row that did not yet exist.
 6. **Break it.** At `ch14-s06`, add a new case `public sealed record SiteBoardChanged(string SiteId, long Version) : LiveUpdate;` to `LiveUpdate.cs` and build. Expect `error CS8509` in `LiveTopics.cs`, naming the new record as not covered: a live update without a topic cannot ship, because the topic name is durable and must be chosen on purpose.
-
-## Further reading
-
-- Werner Vogels, [*Eventually Consistent*](https://www.allthingsdistributed.com/2008/12/eventually_consistent.html) (2008; on All Things Distributed as "Eventually Consistent - Revisited"), the author's revision for *ACM Queue*. The client's view of eventual consistency and its variations, read-your-writes among them.
-- Douglas B. Terry, Alan J. Demers, Karin Petersen, Mike J. Spreitzer, Marvin M. Theimer and Brent B. Welch, [*Session Guarantees for Weakly Consistent Replicated Data*](https://doi.org/10.1109/PDIS.1994.331722) (PDIS 1994), pp. 140–149. Section 3.1 defines Read Your Writes.
-- Pat Helland and Dave Campbell, [*Building on Quicksand*](https://arxiv.org/abs/0909.1788) (CIDR 2009; [PDF](https://www.cidrdb.org/cidr2009/Paper_133.pdf)). Section 5.7, "Memories, Guesses, and Apologies": why a system that answers before it knows for certain is normal, not broken.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/ch08.html) (O'Reilly, 2021). Chapter 8, "Architectural Patterns", section "Command-Query Responsibility Segregation": polyglot modeling and projecting read models.
-- Vaughn Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (Addison-Wesley, 2013). Chapter 4, "Architecture", section "Dealing with an Eventually Consistent Query Model".
-- Udi Dahan, [*Clarified CQRS*](https://udidahan.com/2009/12/09/clarified-cqrs/) (2009). Staleness as one of the two forces behind CQRS, and a UI that acknowledges a command before it has been processed.
-- Akka.NET, [*Distributed Publish Subscribe in Cluster*](https://getakka.net/articles/clustering/distributed-publish-subscribe.html) (2026). The mediator, its gossiped registry, topics and the Publish and Send modes used for live updates; delivery is at most once, as in [*Message Delivery Reliability*](https://getakka.net/articles/concepts/message-delivery-reliability.html).
-- Microsoft, [*ASP.NET Core SignalR .NET client*](https://learn.microsoft.com/aspnet/core/signalr/dotnet-client) (2026). Automatic reconnect and its default delays; [*Manage users and groups in SignalR*](https://learn.microsoft.com/aspnet/core/signalr/groups) explains why groups must be joined again after a reconnect.
-- WHATWG, [*HTML Living Standard: Server-sent events*](https://html.spec.whatwg.org/multipage/server-sent-events.html) (2026). The event-stream format, `Last-Event-ID`, and the 204 that stops reconnection.

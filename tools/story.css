@@ -1,0 +1,18 @@
+/* Story track: passages written as fenced divs (::: story … :::) are set like a novel, so the
+   reader can tell at a glance whether a page is story or build. Used by tools/build-book.sh for
+   the HTML, the EPUB and the PDF. */
+@import url("https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap");
+section.story, div.story {
+  font-family: "Literata", "Liberation Serif", "Times New Roman", serif;
+  font-size: 1.06em; line-height: 1.55;
+  margin: 2em 0 2.4em; padding: 0.2em 1.6em 0.2em 1.2em;
+  border-left: 3px solid #2140A8;
+}
+.story h2 {
+  font-family: inherit; font-style: italic; font-weight: 400; font-size: 1.45em;
+  color: #2140A8; margin: 0 0 0.9em;
+}
+.story p { margin: 0; text-indent: 1.5em; hyphens: auto; }
+.story h2 + p { text-indent: 0; }
+.story h2 + p::first-line { font-variant-caps: small-caps; letter-spacing: 0.03em; }
+.story code { font-size: 0.82em; }

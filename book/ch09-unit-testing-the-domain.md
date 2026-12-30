@@ -1,11 +1,5 @@
 # Chapter 9. Unit Testing the Domain
 
-A driver reserves connector 1 at the bus depot at 07:52. Traffic is bad, and at 08:10, three minutes after the reservation ran out, she taps *Reserve* again in the driver app. The answer is "nothing changed", so she drives on, sure that the connector is hers. At 08:11 a public driver reserves the same connector, and the charge point, seeing an expired reservation, gives it to him.
-
-None of the 662 tests at `ch08-s07` failed, because none of them asked. They run in seconds and test the decision tables row by row, but in the developers' language: `Decide(With("reserved"), ...)` over a state built by hand. The operations lead who owns the reservation rules cannot check whether her sentence, "a lapsed reservation is gone, whoever asks", is in there, and two test projects have each grown their own helper for checking a decision.
-
-Chapter 7 put the rules in pure functions so that they could be tested as values. This chapter builds the tests that make that pay: a harness that speaks in events, tables the experts can read, properties that hold whatever happens, a clock the test controls, and the habits that make domain tests lie.
-
 > **In this chapter you will:**
 >
 > - place every kind of Ohmline test on a layer of the pyramid and run the fast loop with xUnit v3 on Microsoft.Testing.Platform;
@@ -21,15 +15,113 @@ Chapter 7 put the rules in pure functions so that they could be tested as values
 > git checkout ch08-s07
 > ```
 
-## 9.1 The test pyramid for a functional core and an actor shell
+::: story
 
-From Chapter 10 on, every decider lives inside an actor, and it will be tempting to test a reservation rule by sending `ReserveConnector` to a `ChargePointActor` and waiting for the reply. That test would need an actor system, a journal and a timeout to check one row of a switch expression. Before the shell exists, the sample needs a rule for which test goes where.
+## The story: Nothing changed
+
+Rachel had said come at two, which was when her shift ended, so on the Wednesday before Thanksgiving I drove Kevin and Linda out to the depot through what was left of Tuesday's snow and parked on the street side of the fence.
+
+The depot office was warm and smelled of the kettle. Tomorrow's shift sheet was already pinned up by the door. Tomorrow was the holiday, and the early shift had one name on it.
+
+Linda took the chair by the kettle and laid her roll of brown paper across her knees without opening it. "This one's yours," she said to me. "My twelve weeks end a week on Friday. Rachel's rules don't."
+
+I had watched her do this since September, in one room after another, and would have said I knew how it went: she asked for something small, and then she waited, and people told her things they hadn't known they knew. I sat down across the desk from Rachel, opened my laptop, and typed "Rules" at the top of a page. In October I had put two pages headed "Requirements" on that same desk, and Linda had turned them face down in front of Doug.
+
+I deleted the word. "Give me a morning," I said. "One morning."
+
+"One that happened?"
+
+"One you'd expect."
+
+Rachel thought about it with her reading glasses in her hand. It took her a while, and I let it, which is harder than it looks from the chair by the kettle.
+
+"Your new system lets a driver hold a connector from her own phone," she said. "Today dispatch does it, so this one hasn't happened yet." She nodded at the laptop. "A driver reserves connector 1 here at 07:52."
+
+I typed it into a scratch test and ran it. "Accepted. Held until 08:07."
+
+"Traffic's bad. Ten past eight she's still on the road, and she taps Reserve again."
+
+I ran that. "Nothing changed."
+
+"So she drives on, sure it's hers. Who told her it ran out?"
+
+"Nobody," Kevin said.
+
+"On a switch she'd have heard the line drop," Linda said, from beside the kettle.
+
+"She's driving a bus," Rachel said. "She hears the bus. 08:11. A public driver reserves the same connector."
+
+I ran it. The charge point looked at a reservation that had run out, and gave the connector to him.
+
+"Quarter past, there's a car on connector 1 and two people whose phones say they're right. And I tell her the system did what it was built to do."
+
+Kevin ran the tests. I think he wanted something to stand on. "662. All passing."
+
+"Is her morning in there?" I asked.
+
+He searched, and I could have saved him the trouble, because the row was mine. No test had the driver ask again once her own reservation had run out. None had failed, because none had asked.
+
+"I wrote that row," I said. "Asking twice for something you already have ought to be harmless."
+
+"While it's held, yes. At ten past she has nothing. A lapsed reservation is gone, whoever asks." Rachel put the glasses on. "Where is that tested?"
+
+I turned the laptop round. She went down the screen slowly and read one line twice: `Decide(With("reserved"), ...)`.
+
+"With what reserved? By whom? Until when?"
+
+"It's a helper," Kevin said. "We type in what the charge point would remember."
+
+"Nobody reserved it. Somebody typed that it was." She slid the laptop back across the desk. "If I want to know whether my sentence is in your 662, I have to ask one of you."
+
+She said it the way she would tell a driver which bay was free. Neither of us had an answer. Kevin went looking for the place her sentence would go, and found two helpers that did the same typing, in two test projects. He had written one of them. He had never seen the other.
+
+It was after four by then. The yard lights had come on over the snow, and Rachel had been off shift for two hours. I asked her for more mornings, as many as she would give a new duty officer.
+
+"I'm in tomorrow," she said. "Holidays are quiet."
+
+"Whatever you write, you'll be able to read it when it comes back."
+
+I had no idea how. Linda picked up her roll of paper, which nobody had needed, and didn't tell me whether that had been the right thing to promise.
+
+The building turns the heating off for Thanksgiving. I hadn't known that, never having been in it on one. I had told my mother I had to work, so I went to work, and by ten on Thursday I was alone on the second floor in my coat. The lights on our side go out if nobody moves for a while. I found that out as well. I was trying to type Rachel's morning as a table: a time, what happens, what the answer should be. Twenty minutes west of me she had a depot to herself. By noon I had three rows that I would have been willing to show her, and nothing on my machine that could read them.
+
+At noon I phoned Vernal, because that was when they would be sitting down. It rang for a long time. I could see him getting up, and going round the table to the wall.
+
+"It's me," I said.
+
+"It's Thursday," my father said.
+
+"It's Thanksgiving."
+
+"That too."
+
+Behind him I could hear the table: chairs, a serving spoon against a dish, my mother telling somebody where to put something down. He didn't say a word about my not being at it. He asked if I was at that outfit, and I said I was, and he asked if they had the heat on.
+
+"No."
+
+He let that sit. At the table somebody laughed, at something I hadn't heard. "Who's got the depot today."
+
+"Rachel."
+
+"The one with the cone."
+
+"Yes."
+
+"She got people?"
+
+I looked at my three rows. I knew what Rachel did when a van and a hold arrived in the same minute. I knew she kept her glasses on a cord.
+
+"I don't know," I said. I had sat in that woman's office for two hours the day before.
+
+:::
+
+## 9.1 The test pyramid for a functional core and an actor shell
 
 ### The idea: the shape of the test suite follows the shape of the code
 
-Mike Cohn's **test pyramid** ([*Succeeding with Agile*](https://www.informit.com/store/succeeding-with-agile-software-development-using-scrum-9780321579362), 2009, ch. 16 "Quality", section "Automate at Different Levels", pp. 311–313) asks for many fast, isolated tests at the bottom and fewer slow, integrated ones at the top. Khononov ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/), 2021, ch. 10 "Design Heuristics", section "Testing Strategy") ties the shape to the business-logic pattern of section 4.8: a domain model gets a pyramid because its rules can be tested in isolation, while a transaction script pushes the tests upwards. Ohmline's core is an event-sourced domain model of pure functions, so its pyramid has a wide base: a domain test calls a function with values and compares the values that come back.
+In Mike Cohn's **test pyramid** ([*Succeeding with Agile*](https://www.informit.com/store/succeeding-with-agile-software-development-using-scrum-9780321579362), 2009, ch. 16 "Quality", section "Automate at Different Levels", pp. 311–313), many fast, isolated tests sit below fewer slow, integrated ones. A domain model suits it because its rules can be tested in isolation; a transaction script pushes tests upwards (Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/), 2021, ch. 10 "Design Heuristics", section "Testing Strategy").
 
-Tag `ch09-s01` writes the strategy down in `docs/testing-strategy.md`. Its layer table, condensed:
+Tag `ch09-s01` adds `docs/testing-strategy.md`, condensed here, bottom layer first:
 
 | Layer | What it proves | Tools | From |
 |---|---|---|---|
@@ -40,7 +132,7 @@ Tag `ch09-s01` writes the strategy down in `docs/testing-strategy.md`. Its layer
 | Integration | HTTP, Akka.NET and a real PostgreSQL journal | Testcontainers | Chapter 12 |
 | System | The whole application, end to end | Aspire.Hosting.Testing | Chapter 16 |
 
-The rows run from the bottom of the pyramid to the top: each layer is slower to run than the one before and has fewer tests. This chapter fills the bottom layer; Chapters 10 to 16 add the others. Multi-process cluster tests with `Akka.MultiNode.TestAdapter` are an advanced topic the sample leaves out. The strategy gives three rules for choosing a layer:
+This chapter fills the bottom layer; the sample omits multi-process cluster tests (`Akka.MultiNode.TestAdapter`). Three rules choose the layer:
 
 *File: docs/testing-strategy.md @ ch09-s01*
 
@@ -54,23 +146,23 @@ The rows run from the bottom of the pyramid to the top: each layer is slower to 
 
 ### xUnit v3 on Microsoft.Testing.Platform
 
-The test projects use xUnit v3 4.0.3 on Microsoft.Testing.Platform (MTP), the runner that `global.json` selected in section 1.7. Four consequences matter:
+The test projects use xUnit v3 4.0.3 on Microsoft.Testing.Platform (MTP):
 
-- **A test project is a program.** `tests/Directory.Build.props` sets `OutputType` to `Exe`, and xUnit generates `Main`. Top-level statements in a test project become the entry point instead (CS7022), and no test runs.
-- **`global.json` selects the runner.** Without its `test` section, `dotnet test` on the .NET 11 SDK refuses xUnit v3 4.x projects.
-- **`dotnet test` needs a target**, `--solution` or `--project`; options after `--` go to the test programs, and filters are xUnit's own.
-- **`dotnet new xunit` still creates an xUnit v2 project for VSTest by default.** Its new `--xunit-version v3` option creates an xUnit v3 project on MTP, but with `xunit.v3.mtp-v2` 3.2.2, older than the sample's 4.x. Run `dotnet new install xunit.v3.templates`, or copy an existing test project.
+- **A test project is a program** (`OutputType` `Exe`): xUnit generates `Main`. Top-level statements replace it (CS7022), and no test runs.
+- **`global.json` selects the runner** in its `test` section (section 1.7).
+- **`dotnet test` needs `--solution` or `--project`**; options after `--` go to the test programs.
+- **`dotnet new xunit` creates an xUnit v2 project for VSTest by default**, or v3 3.2.2 with `--xunit-version v3`. Run `dotnet new install xunit.v3.templates`, or copy an existing test project.
 
 > **Version note:** These points hold for SDK 11.0.100 and xUnit v3 4.0.3. Without the `global.json` setting, the build fails with "[Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later](https://github.com/microsoft/testfx/blob/df9b675dd7b49b6bbd18775d013e05bc5af8a89a/src/Platform/Microsoft.Testing.Platform.MSBuild/buildMultiTargeting/Microsoft.Testing.Platform.MSBuild.targets#L395)", an error defined in Microsoft.Testing.Platform's MSBuild targets. The released SDK [adds](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/sdk) a `DOTNET_TEST_RUNNER` environment variable, which overrides `global.json` for one session, and two options that apply to the whole run, `--timeout` and `--maximum-failed-tests`.
 
-The fast loop leaves out the two traits that need containers:
+Tests that need containers carry a trait, a label the runner can filter on. The fast loop skips them:
 
 ```bash
 dotnet test --solution Ohmline.slnx -- --filter-not-trait "Category=Integration" \
                                        --filter-not-trait "Category=System"
 ```
 
-At this tag it runs all 662 tests, because nothing carries either trait yet. A test program in which no test runs fails with exit code 8:
+A test program that runs no test fails with exit code 8:
 
 ```text
 $ dotnet test --project tests/Ohmline.Tariffs.Domain.Tests -- --filter-trait "Category=Integration"
@@ -80,11 +172,11 @@ Test run summary: Zero tests ran
 Test run completed with non-success exit code: 8. No tests ran. ...
 ```
 
-Over a whole solution, an empty project does not fail the run as long as some test ran elsewhere; for a single project, pass `--ignore-exit-code 8`. Tests that wait, from Chapter 10 on, pass `TestContext.Current.CancellationToken` to every API that takes a token, so that a cancelled run stops at once, and the xUnit analyzers flag calls that do not; domain tests never wait.
+A solution run passes if any test ran; for one project, pass `--ignore-exit-code 8`. Domain tests never wait. Tests that do must pass `TestContext.Current.CancellationToken` to every API that takes a token, so that a cancelled run stops at once; the xUnit analyzers flag omissions.
 
 ### Names and the things not to test
 
-Test names are sentences in glossary words: `Given_<state>_when_<command>_then_<outcome>` for deciders and services, `Whenever_<event>_then_<intents>` for policies, as the lilac stickies of section 4.3 read, and a plain sentence for a property. If a test cannot be named in the language, it is probably testing the implementation. The "What not to test" list rules out the framework, private helpers, the wall clock, and three habits section 9.6 returns to. Every new test starts with one question: which layer is the lowest one that can show this?
+Name tests in glossary words: `Given_<state>_when_<command>_then_<outcome>` for deciders and services, `Whenever_<event>_then_<intents>` for policies, a plain sentence for a property. A test you cannot name this way probably tests the implementation. Do not test the framework, private helpers or the wall clock.
 
 > **Try it**
 >
@@ -100,15 +192,13 @@ Test names are sentences in glossary words: `Given_<state>_when_<command>_then_<
 
 ## 9.2 A Given-When-Then harness for deciders
 
-At `ch09-s01`, `ChargePointDecideTests` writes the state down: `With("reserved")` builds a `Registered` record with a `Reserved` connector inside it. That test knows the aggregate's private shape and must change whenever the shape does, even if no rule changed. Charging and Site Energy also have a `DecisionAssertions` helper each, and a failing one prints little more than "the decision was a rejection".
-
 ### The idea: the history is the arrangement
 
-Dan North's behaviour-driven development ("[Introducing BDD](https://dannorth.net/blog/introducing-bdd/#atm-example)", 2006, section "BDD provides a 'ubiquitous language' for analysis") gave tests the sentence shape *Given* a context, *When* something happens, *Then* this outcome. For an event-sourced aggregate each part has an exact meaning: *Given* is the events the aggregate has recorded, *When* is one command, and *Then* is the events it records or the reason it refuses. [Greg Young's event-sourcing tests](https://gist.github.com/gregoryyoung/adcf117cbd809ffe08c365f1043b5c69) used this shape, and [Chassaing's Decider](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider#:~:text=rebuilding%20the%20current%20State) (2021, section "Fold") explains why it fits: the state is a fold of the events, so giving events arranges the aggregate the way recovery will (Chapter 11). Such a test never names a state, and because every decider implements `IDecider` (section 7.6), one harness serves them all.
+Dan North ("[Introducing BDD](https://dannorth.net/blog/introducing-bdd/#atm-example)", 2006, section "BDD provides a 'ubiquitous language' for analysis") gave tests the shape Given, When, Then. For an event-sourced aggregate, *Given* is the recorded events, *When* one command, and *Then* the new events or the refusal, as in [Greg Young's event-sourcing tests](https://gist.github.com/gregoryyoung/adcf117cbd809ffe08c365f1043b5c69). The state is a fold of the events ([Chassaing's Decider](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider#:~:text=rebuilding%20the%20current%20State), 2021, section "Fold"), so a test never names a state and survives a change to the state's shape. One harness serves every `IDecider` (section 7.6).
 
 ### The code: `DeciderSpec`
 
-Tag `ch09-s02` adds `tests/Ohmline.Testing`, a class library that test projects share. `tests/Directory.Build.props` makes every project under `tests/` an xUnit test program, so this one takes that back:
+Tag `ch09-s02` adds a shared class library, `tests/Ohmline.Testing`, which undoes the test-program settings of `tests/Directory.Build.props`:
 
 ```xml
 <!-- File: tests/Ohmline.Testing/Ohmline.Testing.csproj @ ch09-s02 -->
@@ -127,7 +217,7 @@ Tag `ch09-s02` adds `tests/Ohmline.Testing`, a class library that test projects 
   </ItemGroup>
 ```
 
-It references the shared kernel and no bounded context, and keeps Shouldly from the nested props, so a failure is a `ShouldAssertException` that any test framework reports. The harness:
+The harness folds the history into a state with section 7.6's `Decider.Fold`, then calls `Decide`:
 
 ```csharp
 // File: tests/Ohmline.Testing/DeciderSpec.cs @ ch09-s02
@@ -158,9 +248,9 @@ public sealed class DeciderSpec<TDecider, TState, TCommand, TEvent, TError>
     }
 ```
 
-`When` folds the history with section 7.6's `Decider.Fold` and calls `Decide`. Between `Given` and `When` sits a step the classic shape lacks: every decision needs a moment, because it stamps its events (section 8.1) and reservations expire relative to it. There is no default time, because a hidden default would let a test pass by accident.
+`At` sets the decision's moment, which stamps events (section 8.1) and expires reservations. It has no default, which could let a test pass by accident.
 
-The nested `Decision` holds the answer and the assertions on it:
+The nested `Decision` holds the assertions:
 
 ```csharp
 // File: tests/Ohmline.Testing/DeciderSpec.cs @ ch09-s02
@@ -190,11 +280,11 @@ The nested `Decision` holds the answer and the assertions on it:
         }
 ```
 
-`Then` demands exactly these events in this order. `ThenRejects(TError)` compares a whole error, and `ThenRejects<TReason>()` accepts any refusal of one case and returns it, so a test can check one detail. Both compare the case inside the union: the internal `Show.CaseOf` unwraps `IUnion.Value`, recursively, because `SitePowerBudgetError` holds the kernel's `ValidationError` union. A union's own `ToString` prints only the union's name, so `Show` also prints the case for failure messages, with list items and times to the tick.
+`Then` demands exactly these events in this order. `ThenRejects(TError)` compares a whole error; `ThenRejects<TReason>()` accepts any refusal of one case and returns it for further checks. `Show` prints the case inside a union, whose own `ToString` prints only the union's name.
 
 ### Closing the harness over each decider
 
-Each test project closes the five type arguments once with global using aliases (fully qualified, as aliases require):
+Each test project closes the five type arguments once, with global using aliases, which must be fully qualified:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/Specs.cs @ ch09-s02
@@ -208,7 +298,7 @@ global using ChargePointSpec = Ohmline.Testing.DeciderSpec<
 // ...
 ```
 
-The charge point tests now put connector 1 in a state with the event that puts it there:
+The charge point tests arrange connector 1 with events:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/ChargePoints/ChargePointDecideTests.cs @ ch09-s02
@@ -238,7 +328,7 @@ The charge point tests now put connector 1 in a state with the event that puts i
     }
 ```
 
-A second private `Given` adds `.At(Morning)`, so a test states its moment only when it matters. A failure prints the whole scenario; here one test was changed on purpose to expect an occupation:
+A second private `Given` adds `.At(Morning)`. A failure, here deliberate, prints the whole scenario:
 
 ```text
 Shouldly.ShouldAssertException :
@@ -253,13 +343,13 @@ But it refused
     ReservedForAnotherToken { ConnectorNumber = 1, Until = 2026-11-04T08:07:00.0000000+00:00 }
 ```
 
-The given events carry a zero `CommandId` and the year 1 as `OccurredAt`, because the charge point's `Evolve` never reads the stamp. Expected events must be stamped, with `.At(Morning)` from section 8.1's `Stamps.cs`, because the stamp is part of the fact. The harness cannot stamp for the test: the stamp lives on each context's own event base record, and the shared kernel has no common interface for it.
+Given events need no stamp: the charge point's `Evolve` never reads it. Expected events do (`.At(Morning)`, from `Stamps.cs`), as part of the fact.
 
-Site Energy's private `Given` takes commands instead and decides them into a `Journal`, because writing `AllocationsRebalanced` tables by hand would repeat the allocator's arithmetic in the test. Its `Then`s are still exact events: four cars charging, a fifth request, and an allocation rebalance that gives all five 38 kW of the depot's 190 kW.
+Site Energy's private `Given` decides commands into events, because a handwritten `AllocationsRebalanced` would repeat the allocator's arithmetic.
 
 ### Consequences
 
-`DecisionAssertions` is gone. Tests of `Evolve` and `Fold` still assert state, because state is what they produce. The harness is code other tests trust, so `DeciderSpecTests` tests it on Chapter 7's `EnergyTally` and pins the whole failure message. Its price is one more project and a generic signature that only the aliases make readable.
+Tests of `Evolve` and `Fold` still assert state, because state is what they produce. The harness costs one more project and a signature that only the aliases make readable.
 
 > **Try it**
 >
@@ -272,17 +362,109 @@ Site Energy's private `Given` takes commands instead and decides them into a `Jo
 >
 > The diff shows `15 files changed, 679 insertions(+), 297 deletions(-)`. The test run reports `total: 668`, `failed: 0`; the six new tests are in `DeciderSpecTests`.
 
-## 9.3 Specification by example: scenario tables in the ubiquitous language
+::: story
 
-The operations lead explains reservations with examples: "Someone else asks at 08:06, they're told it's held until 08:07. They ask at 08:07, it's theirs until 08:22." Each sentence is a test, but `ChargePointDecideTests` scatters her rules among its 37 test methods, and Chapter 7's Exercise 1 left one open: is "nothing changes" right for a driver who reserves again after their own reservation lapsed?
+## The story: Nineteen lines
+
+On Monday morning there was a shift sheet face down on my desk. It had come over from the depot with the weekend's paper, and I took the way it was lying for carelessness until I had turned it over and then back.
+
+The front was Thanksgiving, and nothing had happened on the front. The back had nineteen numbered lines in blue ballpoint, each with a time, what happens at it, and what the answer should be. Someone else asks at 08:06, they're told it's held until 08:07. They ask at 08:07, it's theirs until 08:22. Rachel had written nineteen of those on a holiday shift, twenty minutes from where I had sat in my coat and managed three.
+
+I typed her lines as the rows of a table, in her words, and Kevin wrote the code that reads them. I left my own row alone. I thought I knew what her line about the driver in the traffic would say about it, and I wanted her line to be the one that said so.
+
+Rachel came over after her shift, with snow still on her shoes, and sat beside me. At ten past four I ran it. One row failed, and before I could read it to her she had read it to me.
+
+"Driver reserves at 08:10. Should be 'expired; reserved for driver until 08:25'. But was 'nothing changes'." She didn't sound surprised. "That's my driver in the traffic."
+
+A test had failed on my screen, and the woman who runs the yard had said what was wrong with it, without help, because the words were hers. I had promised her that on Wednesday with no idea how. I hadn't thought about what she would be reading out.
+
+"That's my row," I said. "It needs a condition."
+
+I opened `ChargePoint.Decide` to write one, and the condition was already there. I had written a row for a reservation that has run out, on the same Thursday as the rest, and it was right, and it was the second of two. At 08:10 her driver fit both: it was her own token, and her hold had expired. The table took the first row that fit.
+
+"Which is first?" Rachel asked.
+
+"Same token."
+
+"Since when?"
+
+"Since the Thursday I wrote all forty-five."
+
+"And I read all forty-five." Kevin had come to stand behind us. "I checked each one was right. I never checked which came first."
+
+It had been in that order for two and a half weeks, under every test we had. Until ten past four I would have shown Northgate that table as the part that was finished, give or take one row. I swapped the two myself. It was four lines. I ran it again, and nineteen passed.
+
+I would have liked her to be sharp about it. Kevin would have been, and I'd have known where to stand.
+
+"Then it's found on a Monday," Rachel said, and turned back to the screen to watch her own nineteen lines go by. She didn't say which other day she had in mind.
+
+She stopped at the door on her way out. "Is anything else in the wrong order?"
+
+"Nothing you gave us a line for," Kevin said.
+
+"And the things I didn't?"
+
+He looked across at his own screen, where the site's power rule had its tests. "Those nobody has asked about."
+
+So on Tuesday we wrote something that writes mornings, a thousand of them, longer and stranger than anyone at the depot would think to write down, and ran the rule through every one. None failed. Kevin doesn't trust a thing that has never failed, so he broke the rule on purpose, and one test stopped and handed him back a morning of five commands. By then twelve more tests carried Amy's names, from a file of charges priced by hand that she keeps herself. "I am not learning C#," she had told him. "I didn't say you should." "You were about to." He was.
+
+On Wednesday Janet booked a meeting room and sat where a visitor would, on the far side of the table with her back to the window. I put Rachel's table in front of her and explained nothing. She read all nineteen rows, and it took her about as long as it takes to read nineteen lines.
+
+"Who wrote this?"
+
+"Rachel. On the back of a shift sheet, on Thanksgiving."
+
+"I can read it."
+
+"So can she. That was what she asked us for."
+
+"How many tests?"
+
+"809," Kevin said.
+
+"How many can Rachel read?"
+
+"Nineteen."
+
+Janet wrote on her legal pad and turned it round so that he could see which number she had kept. "Nineteen is the number I'll use. And the thousand mornings. Can I say it has never failed?"
+
+"Say it held in a thousand mornings we generated. And that when I broke it on purpose, the test showed me in five commands."
+
+"I'll say both. The second is the half I'd believe." She turned the pad back. "Now the one I expect. Where does it run?"
+
+"On a laptop," I said. I had made sure it would be me who said it.
+
+"On a laptop," Janet said. She didn't write that down. Kevin looked at the table. He had said what he had to say about that two weeks before, and he left it said.
+
+Doug had stood by the door through all of it. She asked him whether the sites' numbers could be trusted.
+
+"AssetTrack has corrected five of the sixteen. Eleven left. One still has its priority as `Flet`."
+
+"It obviously means Fleet."
+
+"It obviously meant Fleet three weeks ago. It's still `Flet`. They correct it. We don't guess."
+
+"It's a row in the tests now," Kevin said. "`Flet`, rejected."
+
+"Good. Don't teach it to spell."
+
+Linda had sat through the hour at the end of the table with her hands in her lap, and said nothing. I had gotten used to that, and thought I had stopped looking over. She waited until the others had gone and the door had shut.
+
+"Who runs the next workshop?" she said. "After Friday I won't be here to ask."
+
+I opened my notebook to write down the answer. When I looked at the page I had written the question. The review was at ten the next morning.
+
+:::
+
+## 9.3 Specification by example: scenario tables in the ubiquitous language
 
 ### The idea: the expert's examples are the specification
 
-Gojko Adzic calls the practice **specification by example** ([*Specification by Example*](https://www.manning.com/books/specification-by-example), 2011; ch. 3 "Living documentation"): the team and the experts agree on concrete examples, which, automated, become both the tests and the documentation. Ward Cunningham's [FIT framework](http://fit.c2.com/wiki.cgi?IntroductionToFit) (2002) ran such examples as tables that business people wrote. A table reads across, one row per situation, in the glossary's words (section 4.5), and it makes gaps visible: a long list of methods hides a missing case, while a grid invites the question about the row that is not there.
+In **specification by example** (Gojko Adzic, [*Specification by Example*](https://www.manning.com/books/specification-by-example), 2011; ch. 3 "Living documentation"), the team and the experts agree on examples that, automated, become both tests and documentation. Ward Cunningham's [FIT framework](http://fit.c2.com/wiki.cgi?IntroductionToFit) (2002) ran them as tables. One row per situation, in the glossary's words, shows a missing case that a list of methods hides.
 
 ### The code: a reservation table
 
-Tag `ch09-s03` adds `ReservationScenarioTests`. Its rows are strings, aligned as a table:
+Tag `ch09-s03` adds `ReservationScenarioTests`:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/ChargePoints/ReservationScenarioTests.cs @ ch09-s03
@@ -318,11 +500,11 @@ Tag `ch09-s03` adds `ReservationScenarioTests`. Its rows are strings, aligned as
     }
 ```
 
-Private helpers translate both ways: `History` gives the events behind each connector state, `Happening` parses "other plugs in at 08:10" into a command and a moment, and `Describe` turns the decision into the table's words, using the `Result` property that `DeciderSpec.Decision` gains at this tag.
+Private helpers parse the strings and describe the decision.
 
 ### The table finds a rule in the wrong order
 
-The row "driver reserves at 08:10" is the operations lead's answer to the open question: a lapsed reservation is gone, and asking again starts a new one. Its first run failed:
+The row "driver reserves at 08:10" (a lapsed reservation is gone; asking again starts a new one) first failed:
 
 ```text
 failed ...A_reservation_holds_a_connector_for_one_token_until_it_expires(...)
@@ -333,7 +515,7 @@ failed ...A_reservation_holds_a_connector_for_one_token_until_it_expires(...)
   "nothing changes"
 ```
 
-This is the bug from the chapter's opening. Since `ch07-s04` the decision table checked "same token" before "expired", so the holder of a lapsed reservation got `NoChange` and the lapsed reservation stayed, ready to be taken by the next driver who asked. Both rows match the same patterns and only their `when` guards differ, so the compiler cannot help: only an example finds a row in the wrong place. The fix swaps them:
+The decision table checked "same token" before "expired". Only the `when` guards differ, so an example, not the compiler, finds the wrong order. The fix:
 
 ```diff
 # git diff ch09-s02 ch09-s03 -- src/Charging/Ohmline.Charging.Domain/ChargePoints/ChargePoint.cs
@@ -352,11 +534,11 @@ This is the bug from the chapter's opening. Since `ch07-s04` the decision table 
              (Faulted fault, ReserveConnector) => Reject(Broken(command, fault)),
 ```
 
-Section 7.4's listing shows the old order. For plugging in, the table records the opposite decision: a driver whose reservation lapsed may still plug in while nobody else has taken the connector. A second table, `SessionStopScenarioTests`, states in seven rows that a session ends once, with the energy it delivered, whatever it was doing.
+Section 7.4 shows the old order. Plugging in differs: a driver whose reservation lapsed may still plug in while nobody else has the connector. A second table, `SessionStopScenarioTests`, says a session ends once, with the energy it delivered.
 
 ### The pricing analyst's file
 
-The pricing analyst's twelve examples stay in her spreadsheet's format, a CSV file beside the tests:
+The pricing analyst's twelve examples stay in a CSV file:
 
 *File: tests/Ohmline.Tariffs.Domain.Tests/pricing-examples.csv @ ch09-s03*
 
@@ -372,7 +554,7 @@ A charge inside the peak,peak,17:00,18:00,30,18:10,19.00,energy (peak) 18.00; se
 ...
 ```
 
-Times are the depot's wall clock on 2026-11-04; a time earlier than the one before it is on the next day. The test project copies the file to its output, and `PriceCalculatorExampleTests` reads it:
+Times are the depot's wall clock on 2026-11-04; one earlier than its predecessor is on the next day. `PriceCalculatorExampleTests` reads the file:
 
 ```csharp
 // File: tests/Ohmline.Tariffs.Domain.Tests/Pricing/PriceCalculatorExampleTests.cs @ ch09-s03
@@ -391,11 +573,11 @@ Times are the depot's wall clock on 2026-11-04; a time earlier than the one befo
     }
 ```
 
-The theory's data is the example's name, so the runner lists "Fractions of a cent" as its own test, and the calculator must agree with the analyst line by line, not only on the total. A second test checks that every tariff the file names is defined. Daylight-saving nights are left to section 9.5.
+The theory's data is the example's name, so the runner lists each example by name. The calculator must match every line of the breakdown, not only the total. A second test checks that every tariff named is defined.
 
 ### Consequences
 
-String tables trade compile-time checking for readability: a typo in "driver resrves" fails the test, not the build, and the parsers need maintaining. In return an expert can review the table in a pull request, and each serializable `TheoryData` row reports as its own test case. The CSV costs a parser and earns a file the analyst extends without touching C#.
+An expert can review string tables, but a typo fails the test, not the build, and the parsers need maintaining. Each serializable `TheoryData` row reports as its own test case. The analyst can extend the CSV without C#.
 
 > **Try it**
 >
@@ -410,24 +592,22 @@ String tables trade compile-time checking for readability: a typo in "driver res
 
 ## 9.4 Model-based property tests for invariants
 
-Section 7.8 ended with a test that runs one busy morning at the depot, seventeen commands, and checks after each decision that the allocations fit. That morning is one ordering out of an astronomical number, and the allocator's bugs live in the orderings nobody writes: a curtailment between a release and a request, a latecomer asking for a held connector, a request for 0 kW.
-
 ### The idea: generate the history, check the rule after every step
 
-Section 6.8 used CsCheck 5.0.2 to check laws of values. The idea scales to aggregates: a generator writes a random **script** of commands, the test runs it through `Decide` and `Evolve` as the shell will, and checks a property after every decision. This is the stateful, or model-based, style that John Hughes and colleagues developed with QuickCheck, which they [extended "with state machine formalisms"](https://www.cs.utexas.edu/~hunt/FMCAD/fmcad11/papers/inv8.pdf) (Hughes, "Specification Based Testing with QuickCheck", FMCAD 2011). In its full form a small model predicts every outcome; here the model is lighter, statements true of every state, which is what an aggregate's invariants are. When a script breaks a property, the library **shrinks** it, removing and simplifying commands while it still fails, until a short script remains that a person can read.
+A CsCheck 5.0.2 generator (section 6.8) writes a random **script** of commands; the test runs it through `Decide` and `Evolve`, checking a property after every decision. This is QuickCheck's stateful, or model-based, style, [extended "with state machine formalisms"](https://www.cs.utexas.edu/~hunt/FMCAD/fmcad11/papers/inv8.pdf) (Hughes, "Specification Based Testing with QuickCheck", FMCAD 2011). In full, a small model predicts every outcome; here the model is only the aggregate's invariants. When a script breaks a property, the library **shrinks** it, removing and simplifying commands while it still fails, until a person can read it.
 
-Four properties apply to every decider:
+Every decider gets four properties:
 
 - **Evolve is total**: it accepts every event `Decide` produces, in every state a script reaches (section 7.5).
-- **Decide never records an event that Evolve ignores**: an event that changes nothing is either a fact kept only for the journal or a bug in `Evolve`.
+- **Decide never records an event that Evolve ignores**, unless the fact is kept only for the journal.
 - **The invariant holds** after every decision.
-- **A measure is monotonic**: the energy a session has delivered never goes down.
+- **A measure is monotonic**: a session's delivered energy never goes down.
 
-The third property needs the invariant written as code. Evans's supple-design pattern **Assertions** reads, in the [*DDD Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015, Part III "Supple Design", "Assertions", p. 22): "State post-conditions of operations and invariants of classes and aggregates. If assertions cannot be coded directly in your programming language, write automated unit tests for them." Ohmline does both: the invariant becomes a named member of the state, and the property tests evaluate it.
+The third is Evans's **Assertions** pattern ([*DDD Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf), 2015, Part III "Supple Design", "Assertions", p. 22): "State post-conditions of operations and invariants of classes and aggregates. If assertions cannot be coded directly in your programming language, write automated unit tests for them." Ohmline does both.
 
 ### The code: the shell's loop without the actor
 
-Tag `ch09-s04` adds `DeciderProperties` to `Ohmline.Testing`, which now references CsCheck too. Its heart is `Run`, the actor shell's loop of Chapter 10 without the actor:
+Tag `ch09-s04` adds `DeciderProperties`, built on `Run`, the loop that Chapter 10's actor shell will perform:
 
 ```csharp
 // File: tests/Ohmline.Testing/DeciderProperties.cs @ ch09-s04
@@ -453,7 +633,7 @@ Tag `ch09-s04` adds `DeciderProperties` to `Ohmline.Testing`, which now referenc
     }
 ```
 
-Each `Timed` pairs a command with how long the clock runs before it, so reservations can expire mid-script. Every property builds on one method that samples scripts and names the failing decision:
+Each `Timed` pairs a command with the wait before it, so reservations can expire mid-script. Every property uses one method:
 
 ```csharp
 // File: tests/Ohmline.Testing/DeciderProperties.cs @ ch09-s04
@@ -484,13 +664,13 @@ Each `Timed` pairs a command with how long the clock runs before it, so reservat
             print: Print);
 ```
 
-`EvolveIsTotal` passes a property that does nothing, because running the script is the test. `EveryEventChangesTheState` fails if `Equals(next, state)`, which works on the state unions because a union compares the case it holds. `Invariant` takes a predicate and a sentence to print, and `Monotonic` takes any measure with comparison operators, such as `Energy` (section 3.6).
+`EvolveIsTotal` passes an empty property: running the script is the test. `EveryEventChangesTheState` fails if `Equals(next, state)`, which compares the cases the unions hold. `Invariant` takes a predicate and a sentence to print, `Monotonic` any comparable measure.
 
-CsCheck keeps sampling while it shrinks, so more scripts give a shorter counterexample: with its [default of 100 iterations](https://github.com/AnthonyLloyd/CsCheck#:~:text=The%20default%20sample%20size%20is%20100%20iterations) a planted bug shrank to 15 decisions, with 1,000 to 5. Hence `ScriptsPerProperty`.
+CsCheck keeps sampling while it shrinks, so more scripts give a shorter counterexample: a planted bug shrank to 15 decisions with the [default of 100 iterations](https://github.com/AnthonyLloyd/CsCheck#:~:text=The%20default%20sample%20size%20is%20100%20iterations), to 5 with 1,000.
 
 ### The invariant as an assertion
 
-The only production change in this section is the budget's invariant, stated once on the `Configured` state:
+The budget's invariant becomes a member of the `Configured` state:
 
 ```csharp
 // File: src/SiteEnergy/Ohmline.SiteEnergy.Domain/Budgets/SitePowerBudgetState.cs @ ch09-s04
@@ -511,7 +691,7 @@ The only production change in this section is the budget's invariant, stated onc
             && allocation.Power <= request.MaxPower);
 ```
 
-The property test's `Commands` generator picks requests of 0 to 60 kW, releases, a latecomer's request for a held connector, curtailments of 0 to 200 kW and their end. Scripts configure the depot with up to six fleet connectors first:
+The `Commands` generator picks requests of 0 to 60 kW (some for a held connector), releases, and curtailments of 0 to 200 kW and their end:
 
 ```csharp
 // File: tests/Ohmline.SiteEnergy.Domain.Tests/Budgets/SitePowerBudgetProperties.cs @ ch09-s04
@@ -531,7 +711,7 @@ The property test's `Commands` generator picks requests of 0 to 60 kW, releases,
     }
 ```
 
-`SitePowerBudgetChecks` is another alias in `Specs.cs`. To see a failure, `Evolve` was made to ignore `AllocationsRebalanced`, and CsCheck shrank a failing script to five commands:
+With `Evolve` made to ignore `AllocationsRebalanced`, the second property failed, and CsCheck shrank the script to five commands (`SitePowerBudgetChecks` is an alias in `Specs.cs`):
 
 ```text
 CsCheck.CsCheckException : Set seed: "bxNWyR17oznb" ... (7 shrinks, 946 skipped, 1,000 total).
@@ -544,13 +724,13 @@ CsCheck.CsCheckException : Set seed: "bxNWyR17oznb" ... (7 shrinks, 946 skipped,
 ---- Shouldly.ShouldAssertException : After decision 5 of 5, RequestAllocation { ... }: ...
 ```
 
-The message ends `AllocationsRebalanced { ... } changed nothing in Configured { ... }`: the second request forced an allocation rebalance under a 159 kW curtailment, and the state never heard of it. CsCheck also prints a seed for replaying the run, which the sample has not tried under MTP.
+The message ends `AllocationsRebalanced { ... } changed nothing in Configured { ... }`: the second request forced a rebalance, and the state never heard of it. The seed is for replaying the run, which the sample has not tried under MTP.
 
 ### Consequences
 
-`ChargingSessionProperties` generates readings that go backwards and arrive late and checks `The_energy_delivered_never_goes_down`; its "every event changes the state" property exempts the journal-only `MeterAnomalyDetected` and `SpendCapReached`. `ChargePointProperties` checks that a reservation never holds a connector longer than `ChargePoint.ReservationHold`.
+`ChargingSessionProperties` generates backward and late readings, and exempts the journal-only `MeterAnomalyDetected` and `SpendCapReached` from the second property. `ChargePointProperties` checks that no reservation outlasts `ChargePoint.ReservationHold`.
 
-A property is only as good as its generator: a throwaway probe confirmed that 1,000 scripts reach every Charging event type. An assertion that is always true makes every property pass, so `Given_allocations_that_break_the_rules_then_the_assertion_is_false` feeds `AllocationsFit` four wrong states and one right one. And a second planted bug, rounding shares up, never reached `AllocationsFit`: `Power`'s own guard from section 6.2 threw "Power is never negative" first, because value objects are assertions too. The eight Charging properties take about 2 s, using every core.
+A property is only as good as its generator: check that the scripts reach every event type. An always-true assertion makes every property pass, so `Given_allocations_that_break_the_rules_then_the_assertion_is_false` feeds `AllocationsFit` four wrong states and one right one. Value objects assert too: a planted bug that rounded shares up hit `Power`'s guard (section 6.2) first. The eight Charging properties take about 2 s, using every core.
 
 > **Try it**
 >
@@ -565,15 +745,13 @@ A property is only as good as its generator: a throwaway probe confirmed that 1,
 
 ## 9.5 Testing time
 
-A reservation lasts fifteen minutes, an idle fee starts fifteen minutes after the car stops charging, and a night band runs from 22:00 to 06:00 on a wall clock that jumps twice a year. A test that reads `DateTime.UtcNow` passes at 10:00, fails at 23:55, and never reaches the night the clocks go back.
-
 ### The idea: the test plays the shell's clock
 
-No decider reads a clock: the shell reads its `TimeProvider` once per command and passes the reading in a `DecisionContext` (section 7.4). A test plays that part with a `FakeTimeProvider` from `Microsoft.Extensions.TimeProvider.Testing`, building each context with `DecisionContext.From(clock)` and moving the clock with `Advance`. The instants worth testing are the boundaries: the last second before a deadline, the deadline, midnight, and the hour that happens twice or never.
+A test that reads `DateTime.UtcNow` can pass at 10:00 and fail at 23:55. The shell reads its `TimeProvider` once per command into a `DecisionContext` (section 7.4); a test does so from a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`). Test the boundaries: the last second before a deadline, the deadline, midnight, and the hour that happens twice or never.
 
 ### The code: fifteen real minutes
 
-Tag `ch09-s05` adds `ReservationExpiryTests`, whose private `Given` builds the context from the fake clock:
+Tag `ch09-s05` adds `ReservationExpiryTests`:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/ChargePoints/ReservationExpiryTests.cs @ ch09-s05
@@ -598,15 +776,15 @@ Tag `ch09-s05` adds `ReservationExpiryTests`, whose private `Given` builds the c
         ChargePointSpec.Given([Registration, .. history]).With(DecisionContext.From(clock));
 ```
 
-A driver who reserves at 01:50 daylight time holds the connector until 01:05 standard time: earlier on the wall, and exactly fifteen real minutes later. The decider works in instants, and the wall clock is derived from them (section 8.7), so the rule needs no special case. The class's other tests walk the plain boundaries: another driver is refused at 14 minutes 59 seconds and succeeds at 15 minutes, an early timer changes nothing, and a replay a day later keeps the recorded expiry.
+The decider works in instants (section 8.7), so the reservation lasts fifteen real minutes, to 01:05 standard time. In other tests another driver is refused at 14 minutes 59 seconds and succeeds at 15 minutes.
 
-The test starts a new clock rather than setting the old one, because `FakeTimeProvider.SetUtcNow` [refuses to go backwards](https://github.com/dotnet/extensions/blob/5635a6ed7499739e2411f8288e1bd2b340c2c0e2/src/Libraries/Microsoft.Extensions.TimeProvider.Testing/FakeTimeProvider.cs#L104) with an `ArgumentOutOfRangeException`: "Cannot go back in time. Current time is 11/4/2026 7:52:00 AM +00:00."
+The test starts a new clock because `FakeTimeProvider.SetUtcNow` [refuses to go backwards](https://github.com/dotnet/extensions/blob/5635a6ed7499739e2411f8288e1bd2b340c2c0e2/src/Libraries/Microsoft.Extensions.TimeProvider.Testing/FakeTimeProvider.cs#L104) (`ArgumentOutOfRangeException`).
 
-`IdleFeeGraceTests` does the same for sessions: section 8.4's `IdleFeeApplies` is false 14 minutes 59 seconds after the car stops charging and true at 15, never applies when the charge point paused the charge, and agrees to the tick with the moment `IdleFeePolicy`'s warning names.
+`IdleFeeGraceTests` checks the same boundary for `IdleFeeApplies` (section 8.4), which is never true when the charge point paused the charge.
 
 ### Time-of-use boundaries
 
-Pricing has no decider, so `TouBoundaryTests` uses the fake clock to time meter readings from a 60 kW charge point, 1 kWh a minute. A ten-row theory checks single minutes either side of 16:00, 21:00, 22:00, midnight and 06:00, and three facts check whole nights:
+Pricing has no decider: in `TouBoundaryTests` the fake clock times readings from a 60 kW charge point, 1 kWh a minute. The tests check single minutes either side of 16:00, 21:00, 22:00, midnight and 06:00, and whole nights of the 22:00 to 06:00 night band:
 
 ```csharp
 // File: tests/Ohmline.Tariffs.Domain.Tests/Pricing/TouBoundaryTests.cs @ ch09-s05
@@ -624,11 +802,11 @@ Pricing has no decider, so `TouBoundaryTests` uses the fake clock to time meter 
     }
 ```
 
-From 22:00 daylight time to 06:00 standard time is nine real hours, 540 kWh; on the March night the clocks go forward, the same band lasts seven real hours, 420 kWh.
+When the clocks go forward, the night band lasts seven real hours, 420 kWh.
 
 ### Consequences
 
-The expected numbers are worked out by hand, not by the code under test. A fixed-instant test cannot find a bug on a date nobody named, which is why the DST nights are explicit, and these tests depend on the time zone data of the machine that runs them.
+Work out expected numbers by hand. Fixed instants miss bugs on dates nobody named, so name the daylight-saving nights. These tests depend on the machine's time zone data.
 
 > **Try it**
 >
@@ -642,15 +820,13 @@ The expected numbers are worked out by hand, not by the code under test. A fixed
 
 ## 9.6 Testing translators and policies; DDD test smells
 
-Two kinds of pure function remain: the AssetTrack translator of section 6.7, an Anticorruption Layer (ACL) that turns a messy legacy CSV row into a site configuration or a rejection, and the policies of section 8.5. Both have many small cases that are easiest to review side by side.
-
 ### The idea: a mapping is best tested as a mapping
 
-A translator has no history and no moment: it maps one language to another, so its specification is a dictionary from what the foreign system says to what the model reads. A policy maps an event to intents, so its specification is a grid of every policy against every event. As tables, both put the odd unit, the misspelling and the event a policy must ignore where a missing row shows.
+The specification of the AssetTrack translator, an Anticorruption Layer (ACL, section 6.7), is a dictionary from the foreign system's words to the model's. A policy (section 8.5) maps an event to intents, so its specification is a grid of policies against events.
 
 ### The code: the ACL as a table
 
-Tag `ch09-s06` adds `AssetTrackTranslationTableTests`. The left column speaks AssetTrack, with its own column names, and the right column speaks Site Energy:
+Tag `ch09-s06` adds `AssetTrackTranslationTableTests`:
 
 ```csharp
 // File: tests/Ohmline.SiteEnergy.Acl.AssetRegistry.Tests/AssetTrackTranslationTableTests.cs @ ch09-s06
@@ -673,9 +849,9 @@ Tag `ch09-s06` adds `AssetTrackTranslationTableTests`. The left column speaks As
     };
 ```
 
-Each row changes one column of a clean row, so the table reads as the ACL's rules: a bare `11` is 11 W, too small for a connector's minimum; a Windows time zone id is not an IANA one; a misspelt priority is refused, not guessed. All 37 rows passed on their first run, so the translator matches `docs/acl/assettrack.md`.
+Each row changes one column of a clean row: a bare `11` is 11 W, too small for a connector's minimum; a Windows time zone id is not an IANA one; a misspelt priority is refused, not guessed.
 
-`PolicyTableTests` crosses every policy with every kind of session event, 24 rows of *Policy*, *Whenever* and *Then*. Most cells say "nothing", which is the point: a policy reacts only to its own event. Such a table goes stale as the model grows, so a guard finds the policies and events by reflection:
+`PolicyTableTests` crosses every policy with every kind of session event; each policy reacts only to its own. A guard test finds the policies and events by reflection, and fails until a new one has rows:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/Policies/PolicyTableTests.cs @ ch09-s06
@@ -698,19 +874,17 @@ Each row changes one column of a clean row, so the table reads as the ACL's rule
     }
 ```
 
-In xUnit v3 a `TheoryData` enumerates `TheoryDataRow` values whose `Data` is a tuple, hence `row.Data.Item1`. When a later chapter adds a policy, this guard fails until its row is written.
+An xUnit v3 `TheoryData` yields `TheoryDataRow` values whose `Data` is a tuple, hence `row.Data.Item1`.
 
 ### Smells
 
-Gerard Meszaros [cataloged **test smells**](http://xunitpatterns.com/Test%20Smells.html) in [*xUnit Test Patterns*](https://www.informit.com/store/xunit-test-patterns-refactoring-test-code-9780131495050) (2007, Part II "The Test Smells", chapters 15 to 17): tests that break when nothing is wrong, his [Fragile Test](http://xunitpatterns.com/Fragile%20Test.html) (ch. 16 "Behavior Smells", p. 239), or let bugs through, his [Production Bugs](http://xunitpatterns.com/Production%20Bugs.html) (ch. 17 "Project Smells", p. 268). The new `tests/README.md` lists three that a functional core in an actor shell invites:
+Gerard Meszaros [cataloged **test smells**](http://xunitpatterns.com/Test%20Smells.html) in [*xUnit Test Patterns*](https://www.informit.com/store/xunit-test-patterns-refactoring-test-code-9780131495050) (2007, Part II "The Test Smells", chapters 15 to 17): tests that break when nothing is wrong ([Fragile Test](http://xunitpatterns.com/Fragile%20Test.html), ch. 16 "Behavior Smells", p. 239) or let bugs through ([Production Bugs](http://xunitpatterns.com/Production%20Bugs.html), ch. 17 "Project Smells", p. 268). Three threaten this design:
 
-- **Asserting state instead of events.** A test that checks a field of the folded state passes when `Decide` records the wrong event but `Evolve` lands in the same place, and breaks when the state is refactored. Assert events with `Then`; assert state only in tests of `Evolve`.
-- **Mocking a repository that does not exist.** An `IChargePointRepository` mock tests a design Ohmline does not have: an aggregate is the fold of its events, and the shard region of Chapter 12 plays the repository's role. Give the history as events.
-- **Testing through actors what belongs in the core.** An actor test per decision-table row needs an actor system and a timeout to check a pure function, and its failure does not say whether the rule or the shell is wrong.
+- **Asserting state instead of events.** Such a test misses a wrong event from `Decide` when `Evolve` lands in the same place, and breaks when the state is refactored. Assert state only in tests of `Evolve`.
+- **Mocking a repository that does not exist.** Give the history as events; the shard region (Chapter 12) plays the repository's role.
+- **Testing through actors what belongs in the core.** Test the rule by calling the decider (rule 1, section 9.1).
 
-Four smaller ones follow: an expected value computed with the production formula (write `16.59`, not `27.6m * 0.42m + ...`), the wall clock, names in the code's language, and a property that cannot fail.
-
-Two of the three larger smells arrive with the shell: once Chapters 10 and 12 put deciders in actors behind a shard region, a mock and an actor test will both look natural, and those chapters' tests cover only the protocol around a rule. The takeaway for every new test: name it in the glossary's words, put it on the lowest layer that can show the rule, and expect a value an expert wrote down.
+Also avoid expected values computed with the production formula (write `16.59`, not `27.6m * 0.42m + ...`), the wall clock, names in the code's language, and properties that cannot fail.
 
 > **Try it**
 >
@@ -742,13 +916,3 @@ Ubiquitous Language; Invariants; Supple design: Assertions; Supple design: Side-
 3. **Extend.** Starting from `ch09-s03`, add a row to `pricing-examples.csv` for a car unplugged two minutes after the grace period: standard tariff, 09:00 to 09:30, 10 kWh, unplugged at 09:47. Work out the breakdown by hand first. Expect `energy 4.20; session fee 1.00; idle fee 0.80` and USD 6.00, and one more test case in the runner.
 4. **Break it.** At `ch09-s03`, swap the two `ReserveConnector` rows of `ChargePoint.Decide` back to their Chapter 7 order and run the Charging tests. Expect the reservation row "driver reserves at 08:10" to fail with `"nothing changes"`, together with `Given_the_drivers_expired_reservation_when_reserved_again_then_a_new_one_starts`.
 5. **Break it.** At `ch09-s04`, make `AllocationsFit` return `true` and run the Site Energy tests. Expect `Allocations_never_exceed_the_effective_capacity` to stay green and `Given_allocations_that_break_the_rules_then_the_assertion_is_false` to fail.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design Reference*](https://domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015). Part III "Supple Design", "Assertions" (p. 22): the definition that section 9.4 turns into code.
-- Jérémie Chassaing, ["Functional Event Sourcing Decider"](https://thinkbeforecoding.com/post/2021/12/17/functional-event-sourcing-decider) (2021). The "Fold" section shows why a test can give events instead of a state.
-- Microsoft, [*Testing with 'dotnet test'*](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test) (2026). The section "MTP mode of `dotnet test`" covers the Microsoft.Testing.Platform mode and the `global.json` runner setting.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (O'Reilly, 2021). Chapter 10 "Design Heuristics", section "Testing Strategy", matches the shape of the test suite to the business-logic pattern.
-- Gojko Adzic, [*Specification by Example*](https://gojko.net/books/specification-by-example/) (Manning, 2011). Chapter 3 "Living documentation": how teams turn experts' examples into living documentation.
-- Gerard Meszaros, [*xUnit Test Patterns*](http://xunitpatterns.com/) (Addison-Wesley, 2007). Part II "The Test Smells", chapters 15 to 17: the catalog of test smells that section 9.6 extends.
-- Anthony Lloyd, [*CsCheck*](https://github.com/AnthonyLloyd/CsCheck). Generators, shrinking and seeds, in the library the sample uses.

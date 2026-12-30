@@ -1,11 +1,5 @@
 # Chapter 8. Domain Events, Services, Policies and Supple Design
 
-On 2026-11-05 a support ticket reaches the Charging team. A fleet driver plugged in at the bus depot at 07:52 the day before, and her receipt shows 45 minutes of idle fees. She says she was never idle: at 08:15 Northgate Grid asked the depot to shed load, and the charge point paused her car until the curtailment ended. She also asks why she paid USD 0.42 per kWh when the depot's sign has shown USD 0.45 since 08:00 that morning.
-
-To answer her, the support agent needs four facts: which tariff version the session used, when the charge was paused, who paused it, and which command caused each step. The decider of Chapter 7 records none of them reliably. `SessionStarted` holds a tariff id and one price, some events carry a timestamp and others none, and a suspension does not say who suspended. The rules the ticket is about have no home either. Pricing belongs to neither the session nor the tariff, "whenever charging pauses, warn the driver" is a reaction rather than an invariant, and the bands on the sign are in the depot's wall-clock time, which jumps twice a year.
-
-Aggregates protect invariants. This chapter gives the other rules a place, with the rest of Evans's tactical patterns.
-
 > **In this chapter you will:**
 >
 > - stamp every event with the command that caused it and the time it was decided, in one place per decider;
@@ -21,21 +15,99 @@ Aggregates protect invariants. This chapter gives the other rules a place, with 
 > git checkout ch07-s08
 > ```
 
-## 8.1 Domain events as facts experts care about
+::: story
 
-In the session's events, `SessionStarted` has a `StartedAt` and `SessionEnded` an `EndedAt`, but `SpendCapReached` has no time at all, and no event records why it happened. If the gateway retried a `SuspendCharging` after a timeout, nothing tells the agent whether the two attempts were one request or two.
+## The story: Dated the fifth
+
+Sam keeps the tickets nobody can answer on the left. That goes for the screens and for the paper, and by the Thursday before Thanksgiving the one at the top of the left-hand screen had been there two weeks.
+
+I had its twin. A printed copy had been pinned to the whiteboard in our room since early in the month, the last of three pieces of paper, and I had been taking them down in the order they went up, which was also the order that made sense to me: the receipt from the west garage, then Rachel's shift sheet, then this. I was pleased with that order. It was cold that week, in the way November is before it has made up its mind to snow, and Kevin and I carried the third piece of paper along to the support desk. He brought his laptop, which was where the new system lived.
+
+He read the top line standing up. "Dated the fifth. The fifth of what?"
+
+"It says the fifth," Sam said. "It doesn't say of what."
+
+A fleet driver had plugged in at the depot at 07:52 on the day before she wrote, and her receipt showed forty-five minutes of idle fees. She said she had never been idle. At 08:15, she wrote, Northgate had asked the depot to shed load, and the charge point had paused her car until it was over. And while she had our attention: why had she paid USD 0.42 a kilowatt-hour, when the sign at the depot had said USD 0.45 since 08:00 that morning?
+
+That second question was against her own interest, and she had asked it anyway. I have never met her. She is the kind of person who reads the sign and then reads the receipt.
+
+Sam had four things written down the margin in pen. "Before I answer her I need these. Which tariff version her session used. When the charge was paused. Who paused it. And which command caused each step."
+
+Kevin had the old system's log open before Sam reached the fourth. "It has her at 08:15. 'Status changed.' That's the whole line." To the old system a car that had stopped charging and was still plugged in was idle: fifteen minutes' grace, and then USD 0.40 a minute. He ran that against her receipt with his lips moving. "The arithmetic's right."
+
+"She didn't say it was wrong," Sam said. "She said she wasn't idle."
+
+So I phoned the depot from Sam's desk, standing, with the ticket in my other hand, and read it to Rachel.
+
+"Northgate wanted forty back for an hour, and I paused cars. Hers will have been one."
+
+"Do you know which others?"
+
+"I didn't write it down."
+
+"She was billed forty-five minutes for it."
+
+The line went quiet. I could hear the kettle in the depot office, and then I heard it click off.
+
+"Then she paid for my morning," Rachel said. "And when the next notice comes I'll do the same. We stayed under."
+
+In October I had stood in her yard and told her I was sorry about a bus, and made a poor job of it, and I had gone on assuming since that sorry was the least a person owed when somebody else had paid. Rachel didn't seem to be looking for the word. She had kept the depot under its limit by walking the yard, and a driver had been charged for it, and she had said both in the same breath and stopped. I had nothing to put after that. I said thank you. She said there was a bus due and hung up.
+
+Sam had been typing while I listened. "'Duty officer, by hand.' That's who." The cursor blinked after it. "I can't attach a phone call."
+
+"Try the new one," I said. I was still a little proud of the new one, that week. On Tuesday I had written a name after "Owner:" on our whiteboard, and I had not finished enjoying it.
+
+Kevin put the laptop on the corner of Sam's desk and gave the driver's morning to the session code he had finished on Monday: plugged in at 07:52, stopped at 08:15. What came back was tidy. Some of it had a time on it and some didn't. None of it said who had stopped her car, or what had asked for that.
+
+Sam read it off the screen and then looked at the margin. "That's none of my four."
+
+I finished enjoying it about then.
+
+That left the sign, and Sam had asked Amy to come about the sign. She came with her laptop open on her forearm and a spreadsheet on it, the way other people arrive with coffee.
+
+"The sign is mine. It went to 0.45 at 08:00. She plugged in at 07:52. A session keeps the price it started with."
+
+"So 0.42 is right." Sam typed it.
+
+"It is right. The 0.45 was a ticket. I file one every time a price moves, and then I wait for a release."
+
+"And the next one of these I get. Is there anything I can look in that tells me what the price was at 07:52 on some morning? Apart from you."
+
+"No," Amy said. "I would like not to be the only thing in the building that can."
+
+Sam wrote back to the driver while the three of us stood there, and read it out before sending it. "'We have requested a refund of the idle fees on your session.'"
+
+"That's all?" I said.
+
+"That's all I can stand behind."
+
+It gave no reason. Somebody in Finance would have to make it true, which meant Paula. Sam sent it and moved the ticket to the right-hand screen, where it didn't look any more answered than it had on the left.
+
+Kevin had turned the printed copy over and was writing down the back of it with his mechanical pencil, a column of names.
+
+"Every event has to say when. And what asked for it."
+
+"Which events?"
+
+"That's the trouble. Every one we have. And every test that builds one."
+
+I asked how many that was. He had started to count.
+
+:::
+
+## 8.1 Domain events as facts experts care about
 
 ### The idea: a fact, its inputs, its cause and its time
 
-Evans's [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=20) (2015, "Domain Events", p. 13) added **domain events** to the patterns of the 2003 book, marked as a term new since it: "Something happened that domain experts care about." The name is in the past tense and in the ubiquitous language (`ChargingSuspended`, never `SessionUpdated`), because it states a fact the business already recognizes and cannot refuse.
+Evans's [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=20) (2015, "Domain Events", p. 13) defines **domain events**: "Something happened that domain experts care about." Its name is past tense and in the ubiquitous language (`ChargingSuspended`, never `SessionUpdated`): a fact cannot be refused.
 
-An event carries the *inputs of the decision*, not a dump of the state after it. `SessionEnded` names the site, connector and token so that whoever reacts needs nothing else (section 8.5), and `AllocationsRebalanced` records the table the allocator computed (section 7.8). A `SessionUpdated` holding the whole state does neither: every consumer must diff two states to learn what happened and is coupled to the aggregate's private shape. Granularity follows the experts' sentences. "The car stopped charging" is a fact; "the spend-cap check passed" is not one anybody cares about, and "the session changed" is too coarse to act on.
+An event carries the *inputs of the decision*, not the resulting state, which would make consumers diff states and couple them to the aggregate's private shape. Granularity follows the experts' sentences: "the car stopped charging" is a fact, "the spend-cap check passed" interests nobody, "the session changed" is too coarse to act on.
 
-Two pieces of metadata belong on every event. [Vernon](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (*Implementing Domain-Driven Design*, 2013, ch. 8 "Domain Events") gives each event the time it occurred, the `occurredOn()` of the [`DomainEvent` interface](https://github.com/VaughnVernon/IDDD_Samples/blob/master/iddd_common/src/main/java/com/saasovation/common/domain/model/DomainEvent.java) in the book's samples; in a functional core that time comes from the `DecisionContext` (section 7.4), never from a clock read. The second is the **causation**, the id of the command that caused the event. A **command id** is a version 7 Guid that the *sender* creates, so a retry after a timeout carries the same id as the first attempt, which section 12.6 uses to recognize duplicates.
+Every event also records its time and its cause. [Vernon](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (*Implementing Domain-Driven Design*, 2013, ch. 8 "Domain Events") gives each event an occurrence time, the `occurredOn()` of the [`DomainEvent` interface](https://github.com/VaughnVernon/IDDD_Samples/blob/master/iddd_common/src/main/java/com/saasovation/common/domain/model/DomainEvent.java) in his samples; here it comes from the `DecisionContext`, never a clock read. The **causation** is the id of the command that caused the event. The *sender* creates this **command id**, a version 7 Guid, so a retry carries the same id and can be recognized (section 12.6).
 
 ### The code: stamp once, after the table
 
-Tag `ch08-s01` adds `CommandId` to the shared kernel, with the same version-7 guard as `SessionId`. Every command base takes it as its first positional member, so no command exists without one: `public closed record SessionCommand(CommandId CommandId, SessionId SessionId);`. Event bases get a body:
+Tag `ch08-s01` adds `CommandId` to the shared kernel as the first positional member of every command base. Event bases get a body:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Sessions/SessionEvent.cs @ ch08-s01
@@ -49,7 +121,7 @@ public closed record SessionEvent(SessionId SessionId)
 }
 ```
 
-The deciders set both in one place, so no row of a decision table can forget them. Each public `Decide` became a wrapper around the old table, now called `DecisionTable`:
+So that no row can forget them, each public `Decide` wraps the old table, now `DecisionTable`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Sessions/ChargingSession.cs @ ch08-s01
@@ -63,11 +135,11 @@ private static ImmutableArray<SessionEvent> Stamp(
         @event with { CommandId = command.CommandId, OccurredAt = context.Now })];
 ```
 
-The table says what happened; the stamp says why and when. `with` on the closed base keeps the leaf type, so a stamped `SessionEnded` is still a `SessionEnded`. `ChargePoint` and `SitePowerBudget` got the same wrapper. The per-event times are gone and `Evolve` reads `OccurredAt` instead. Two times stayed, because they are not "when it happened": `MeterValueRecorded.MeasuredAt` is when the *charge point* measured, and `ConnectorReserved.ExpiresAt` is a decision about the future.
+`with` on the closed base keeps the leaf type. `OccurredAt` replaces every per-event time except `MeterValueRecorded.MeasuredAt`, when the *charge point* measured, and `ConnectorReserved.ExpiresAt`, a decision about the future.
 
 ### Consequences
 
-Determinism is now a tested property: `Given_the_same_command_in_the_same_state_and_context_then_the_events_are_equal` decides twice and compares. In the tests, a C# 14 extension block adds `At(time)` to every event, so an expected event reads `new ChargingResumed(Session).At(Later)`.
+`Given_the_same_command_in_the_same_state_and_context_then_the_events_are_equal` tests determinism by deciding twice.
 
 > **Note:** this section changed the shape of every event. That is free only because nothing has been written to a journal yet; from Chapter 10 on, such a change is a schema evolution (Chapter 20).
 
@@ -84,17 +156,17 @@ Determinism is now a tested property: `Given_the_same_command_in_the_same_state_
 
 ## 8.2 Tariffs as a Knowledge Level
 
-The pricing analyst wants the depot's prices to follow the grid: USD 0.60 per kWh from 16:00 to 21:00, USD 0.25 at night, USD 0.42 the rest of the time, and a cap of USD 60 per session. She does not want a release each time the bands move, and the driver from the opening must keep the price that applied when she plugged in, as the analyst settled during EventStorming (hotspot H9, section 4.2).
+Prices must change without a release, yet a driver keeps the price that applied at plug-in (hotspot H9).
 
 ### The idea: rules as data, one level up
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 16 "Large-Scale Structure", section "Knowledge Level") borrows the **Knowledge Level** from Martin Fowler's [*Analysis Patterns*](https://martinfowler.com/books/ap.html) (1997; see ch. 2 "Accountability", section "Accountability Knowledge Level"). The [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=58) (p. 51) defines it as "A group of objects that describe how another group of objects should behave." A model splits into an *operational level*, the things that happen, and a *knowledge level* that describes how the operational level may behave, held as data that people edit. Section 4.7 kept Tariffs a supporting context because "the volatility is in the *data*, not in the model". A new band is new data; a new *kind* of rule is a code change.
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 16 "Large-Scale Structure", section "Knowledge Level") borrows the **Knowledge Level** from Martin Fowler's [*Analysis Patterns*](https://martinfowler.com/books/ap.html) (1997; see ch. 2 "Accountability", section "Accountability Knowledge Level"). The [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=58) (p. 51) defines it as "A group of objects that describe how another group of objects should behave." The *operational level* is what happens; the *knowledge level* is editable data about how it may behave. A new band is new data; a new *kind* of rule is a code change.
 
-So a tariff is a list of **tariff components**, and it is versioned: a published version never changes, a revision makes the next one, and a session copies the version in force when it starts, its **tariff snapshot**. A closed set of cases suggests a union, but the components form a closed record hierarchy, because a tariff is persisted inside `SessionStarted` and, from section 12.8, by the tariff book; ADR 0003 and section 7.2's `PersistedShapeTests` keep unions out of anything persisted. A switch over a closed hierarchy is equally exhaustive.
+A tariff is a versioned list of **tariff components**: a published version never changes, a revision makes the next one, and a session copies the version in force when it starts, its **tariff snapshot**. The components form a closed record hierarchy, not a union: a tariff is persisted inside `SessionStarted`, and ADR 0003 keeps unions out of anything persisted. A switch over the hierarchy is just as exhaustive.
 
 ### The code: components, versions and the snapshot
 
-Tag `ch08-s02` fills the Tariffs projects:
+Tag `ch08-s02` adds the component types:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Contracts/TariffComponent.cs @ ch08-s02
@@ -119,9 +191,9 @@ public sealed record SessionFee(Money Amount) : TariffComponent;
 public sealed record IdleFee(Money PricePerMinute, TimeSpan GracePeriod) : TariffComponent;
 ```
 
-A **time-of-use (TOU) band** is a named window of the site's wall-clock time, `TimeOfUseBand(string Name, TimeOnly From, TimeOnly Until)`. Its `Contains` delegates to `TimeOnly.IsBetween`, which already treats a band that ends before it starts as running past midnight, so 22:00 to 06:00 is the night.
+A **time-of-use (TOU) band** is a named window of the site's wall-clock time. A band that ends before it starts, such as 22:00 to 06:00, runs past midnight.
 
-`Tariff` is a `sealed record` with a private constructor and a `TryCreate` returning `Result<Tariff, ValidationError>`, the smart constructor of section 6.2. Its rules are the analyst's: every amount in the tariff's currency and not negative, at most one session fee and one idle fee, a time zone that exists, and "every moment has at most one rate of a kind", so no two overlapping energy bands. Versions and snapshots are two short members:
+`Tariff.TryCreate` requires non-negative amounts in the tariff's currency, at most one session fee and one idle fee, a time zone that exists, and no overlapping bands for one kind of rate. Two members make versions and snapshots:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Domain/Tariff.cs @ ch08-s02
@@ -135,7 +207,7 @@ public TariffSnapshot Snapshot() =>
     new(TariffId, Version, Currency, Components, PriceCap, Rounding, TimeZoneId);
 ```
 
-`TariffSnapshot` holds everything pricing needs. `StartSession` and `SessionStarted` replace Chapter 7's placeholder (`TariffId`, `TariffVersion`, `PricePerKwh`) with one `TariffSnapshot Tariff`. The flow between the two levels:
+`StartSession` and `SessionStarted` now carry a snapshot:
 
 ```mermaid
 flowchart LR
@@ -150,17 +222,17 @@ flowchart LR
     Started -- "at the end" --> Price["PriceCalculator (8.3)"]
 ```
 
-The analyst edits the left side. Nothing she publishes reaches a session after `SessionStarted` is recorded, because the session holds a copy, not a reference.
+The session holds a copy, not a reference, so no later version reaches it.
 
 ### Where the types live
 
-The component types and the snapshot live in `Ohmline.Tariffs.Contracts`, because `StartSession` in `Charging.Contracts` carries a snapshot and a context reaches another only through its contracts. So `ContractsPurityTests` now lets a contracts project reference another context's contracts, as the Customer/Supplier line from Tariffs to Charging on the context map implies (section 5.4).
+The component types and the snapshot live in `Ohmline.Tariffs.Contracts`, because a context reaches another only through its contracts. A contracts project may therefore reference another context's contracts.
 
-Charging cannot call the price calculator, which lives in `Tariffs.Domain`, yet the spend cap of section 7.7 needs a cost after every reading. `SessionTerms.CostOf` therefore estimates high: every kWh at the snapshot's highest energy rate, plus the session fee. It leaves out time rates and idle fees, so a session can still cost more than its hold; policy P6 then records a debt (hotspot H3).
+So Charging cannot call the price calculator of section 8.3, which lives in `Tariffs.Domain`. For the spend cap, `SessionTerms.CostOf` estimates high instead: every kWh at the snapshot's highest energy rate, plus the session fee. It omits time rates and idle fees, so a session can still cost more than its hold; policy P6 of the settle-session board (section 4.3) then records a debt.
 
 ### Consequences
 
-`SessionStarted` is now a large event, with a whole tariff in every session. That is the price of a session that can be priced and audited years later without asking the tariff book what version 3 said.
+`SessionStarted` is now large; in return, a session can be priced and audited years later without asking Tariffs for the old version.
 
 > **Try it**
 >
@@ -175,17 +247,17 @@ Charging cannot call the price calculator, which lives in `Tariffs.Domain`, yet 
 
 ## 8.3 Domain services: the price calculator
 
-Step 10 of the domain primer prices the primer's charge: 27.6 kWh at USD 0.42 is USD 11.59 after rounding, plus the USD 1.00 session fee, plus ten idle minutes at USD 0.40, for USD 16.59. The session knows the energy but not the bands; the tariff knows the rules but has never seen a meter.
+The domain primer's charge costs USD 16.59: 27.6 kWh at USD 0.42 (USD 11.59 rounded), a USD 1.00 session fee and ten idle minutes at USD 0.40. The session lacks the rules, and the tariff lacks the readings, so pricing belongs to neither.
 
 ### The idea: an operation that belongs to no object
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 5 "A Model Expressed in Software", section "Services") calls such an operation a **domain service** and gives it three marks: it is a concept of the domain that is "not a natural responsibility of an entity or value object" ([*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=21), "Services", p. 14), its interface is defined in terms of other model elements, and it is stateless. "Price a session" is in the analyst's vocabulary and takes and returns domain objects. Section 5.8 also named it a Cohesive Mechanism.
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 5 "A Model Expressed in Software", section "Services") calls such an operation a **domain service**: it is a domain concept that is "not a natural responsibility of an entity or value object" ([*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=21), "Services", p. 14), its interface is defined in terms of other model elements, and it is stateless. Pricing is also a Cohesive Mechanism (section 5.8).
 
-In a functional core a domain service is a pure function, which gives a sharp rule: *decide with the data you were given*. A "service" that does I/O, such as asking TallyPay whether a card is good, is not a domain service. It belongs in the shell as a port (section 15.4), and its result enters the model as a command or an event. An aggregate actor with an injected HTTP client waits on the network mid-decision, and a "service actor" that every aggregate asks becomes a god object.
+In a functional core it is a pure function that *decides with the data it was given*. Anything that does I/O, such as a TallyPay card check, is not a domain service: it belongs in the shell as a port (section 15.4), and its result enters as a command or event. An aggregate actor with an injected HTTP client waits on the network mid-decision; a "service actor" that every aggregate asks becomes a god object.
 
 ### The code: one line per component
 
-Tag `ch08-s03` adds `Tariffs.Domain/Pricing`. `SessionUsage` holds the metered intervals between consecutive readings and the idle time. The entry point:
+At tag `ch08-s03`, `SessionUsage` holds the idle time and the metered intervals between readings. The entry point is `Price`:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Domain/Pricing/PriceCalculator.cs @ ch08-s03
@@ -217,7 +289,7 @@ public static class PriceCalculator
     }
 ```
 
-`Portions` cuts every interval at each whole UTC minute, places each piece in the bands of its local time, and shares the interval's energy in proportion to time. Each component then becomes at most one line of the receipt:
+`Portions` cuts intervals at whole UTC minutes, assigns each piece to the bands of its local time, and shares energy in proportion to time. Each component yields at most one line:
 
 ```csharp
 // File: src/Tariffs/Ohmline.Tariffs.Domain/Pricing/PriceCalculator.cs @ ch08-s03
@@ -243,13 +315,11 @@ private static IEnumerable<PriceLine> Lines(
     };
 ```
 
-The switch has no discard, so a new kind of component stops this file compiling until someone decides how to price it. Idle minutes are whole minutes after the grace period: 15.9 minutes under a 15-minute grace period cost nothing, 16 minutes cost one. Each line is rounded once with the tariff's `RoundingPolicy` (section 6.3); rounding the lines rather than only the total is what lets the printed lines add up to the printed total. A cap that the total passes appears as a negative `PriceCapApplied` line. `PriceBreakdown` never stores its total: `Total` is the sum of the lines, so a receipt that does not add up cannot be represented. The first test reproduces the primer's receipt line by line: USD 11.59 for 27.6 kWh, the USD 1.00 fee and USD 4.00 for ten idle minutes.
+The switch has no discard, so a new kind of component stops compilation. Only whole idle minutes after the grace period count: with 15 minutes' grace, 15.9 minutes cost nothing and 16 cost one minute's fee. Each line is rounded, not the total; a cap that takes effect is a negative `PriceCapApplied` line. `PriceBreakdown.Total` is computed from the lines, so receipts always add up.
 
 ### Consequences
 
-Because the calculator is pure, its properties can be checked over many random sessions. `PriceCalculatorProperties` uses CsCheck (section 6.8) to show that splitting across bands neither loses nor invents energy, within 10⁻⁹ kWh, that every line is in whole cents, and that the total never passes the cap.
-
-Who runs the calculator, and when, is the charging journey's business (Chapters 15 and 16).
+CsCheck properties confirm that band splitting conserves energy within 10⁻⁹ kWh, lines are whole cents, and the total never passes the cap.
 
 > **Try it**
 >
@@ -262,19 +332,87 @@ Who runs the calculator, and when, is the charging journey's business (Chapters 
 >
 > The diff shows `10 files changed, 441 insertions(+), 8 deletions(-)`. The test run reports `total: 616`, `failed: 0`; `Given_the_primers_charge_then_it_costs_16_dollars_59` is among the new tests.
 
+::: story
+
+## The story: Suspended by whom
+
+It snowed in the valley on the Tuesday of Thanksgiving week, the first of the winter, and by the middle of the morning the window by Kevin's desk had gone white and the room was quieter than usual. He kept a photograph of the October wall on his second screen: Linda's brown paper, the orange stickies, the questions in magenta. On Friday he had searched the old system for the number fifteen and found that he had written the idle-fee rule three times, and that two of the three disagreed about the fifteenth minute. He had been looking at the photograph a good deal since.
+
+Paula came down with a form. She doesn't come down as a rule. Things go up to her. Stapled to one corner of the form was a strip torn off her calculator's paper roll, and she put the whole thing on his desk between us.
+
+"Sam's driver," she said. "Forty-five minutes, returned by hand. It's gone through." She turned the form so that we could read the box. "It wants a reason, and 'we paused her' isn't on its list. I put goodwill, for something we owed."
+
+Then she saw the screen. She bent toward it, and I watched her find her own handwriting: a magenta sticky on the corner of "Charging suspended". Suspended by whom? If we paused it, no idle fee is due.
+
+"Six votes," Paula said. "The most on the wall. That was six weeks ago." She straightened. "What did you build instead?"
+
+I started to tell her. I got as far as the budget, and the review, and she let me get that far and then held out a folded sheet from under the form. It was the ticket, a clean copy, without Kevin's column on the back.
+
+"Read it out."
+
+"I've read it."
+
+"I know you have. I signed a form this morning with a word on it that isn't true. I'd like to hear the true one once, in here. Out loud, please, and all of it. You'd better stand."
+
+I was standing. I think she said it so that Kevin would stop turning his chair back to his screen, and he did stop, and sat very straight with his hands off the keyboard.
+
+So I read it to the room, which was the two of them and a whiteboard with nothing pinned to it any more. I held the sheet in both hands, like somebody at a school assembly. It began with the date, which was the fifth. The depot, 07:52. The receipt, forty-five minutes. The sign, 0.42 and 0.45. I had passed those sentences every morning for ten days on the way to my desk, the way you pass a fire notice, and I'd have said I knew them. Aloud they had somebody in them. Her car had been stopped, by us, and she had waited for it, and we had sent her a bill for the waiting that was correct to the minute. She wrote in whole sentences and she didn't once call us a name. She had put her last line by itself at the bottom. I was never idle. My voice did something on "never" that I hadn't arranged, and I got to the end of the line a beat after it should have ended.
+
+Nobody said anything. The snow was coming down past the window in no hurry, and my ears were hot.
+
+I had looked at Kevin once, in the middle. He was looking at the photograph. There was nothing he could have said for me. He hadn't put her question fourth on a list in October. I had, in my own handwriting, and thought well of the list.
+
+"The order of the work was mine," I said. "I'm sorry."
+
+"I can't enter that anywhere." Paula took the ticket back and turned the form over, as if there might be a box for it on the other side. Then she was done with me. "How many others? Rachel didn't pause one car."
+
+"I can't tell you." Kevin said it to her and not to the screen. "The charger knows which it was. It sends `SuspendedEV` when the car stops taking power, and `SuspendedEVSE` when the charger stops giving it. Six years ago I mapped both to one value."
+
+"So nobody is ever going to know."
+
+"No."
+
+"So I refund the ones who write in. And keep the money of the ones who don't."
+
+Somewhere in the valley there were drivers who had looked at a receipt that month, thought it seemed a lot for one morning, and paid it. They were not going to write in. They didn't know there was anything to write about.
+
+That was a silence I should have left where it was. "It's a flag," I said. "One flag on the suspended state, to say who. We can have it today, and keep `ChargingSuspended` as it is, for compatibility."
+
+"Compatible with what?" Kevin said. "It's eight days old. It's never been saved anywhere."
+
+"With the tests. With what we've..."
+
+"They aren't one thing with a box to tick." Paula hadn't raised her voice. She had only not waited for me. "One is a driver who's left a car on a connector somebody else wants. I bill that. The other is us, keeping our word to Northgate with her car. She owes nothing until we let her go."
+
+It took me longer than it should have. "Two events," I said. "Two states."
+
+"And no plain one," Kevin said.
+
+He deleted the old name and built. The errors ran off the bottom of his screen and kept coming.
+
+Paula watched them go by. "Each of those is somewhere that would have guessed?"
+
+"Somewhere that used the old name."
+
+"Tell me when it's empty."
+
+She picked up the form from his desk. It had one name on it. Neither Kevin nor I could have told her how many it should have had.
+
+:::
+
 ## 8.4 Specifications: as classes and as patterns
 
-Two rules keep coming up in the operations team's sentences. "The idle fee applies once the car has been suspended for the whole grace period." "A session needs a hold on the driver's card unless its tariff charges nothing." The first is needed inside the domain, by any screen that shows whose idle fee starts soon, and by whatever warns the driver. Written as an `if` in each place, the copies will drift.
+Take the rule "A session needs a hold on the driver's card unless its tariff charges nothing." Copied as an `if` wherever it is needed, it drifts.
 
 ### The idea: a predicate with a name
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 9 "Making Implicit Concepts Explicit", section "Specification") introduces the **Specification**, developed with Martin Fowler in their [1997 paper *Specifications*](https://martinfowler.com/apsupp/spec.pdf): a predicate object that says whether a candidate satisfies a business rule. The paper names three uses, *selection*, *validation* and *building to order*; Ohmline needs the first two. Specifications combine with `And`, `Or` and `Not` (the paper's Composite Specification; Evans, ch. 10, "Extending Specifications in a Declarative Style"), so a composite rule reads like the expert's sentence.
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 9 "Making Implicit Concepts Explicit", section "Specification") introduces the **Specification**, developed with Martin Fowler in their [1997 paper *Specifications*](https://martinfowler.com/apsupp/spec.pdf): a predicate object that says whether a candidate satisfies a business rule. Its uses are *selection*, *validation* and *building to order*; Ohmline needs the first two. Specifications combine with `And`, `Or` and `Not` (the paper's Composite Specification; Evans, ch. 10, "Extending Specifications in a Declarative Style").
 
-C# changes the cost of the idea. A property or list pattern in a static method is already a named, type-checked predicate, with no object to build or pass around. An `ISpecification<T>` object earns its place only when the rule must be a *value*: passed to a projection or a router, combined at run time, logged or compared.
+In C#, a pattern in a static method is already a named, type-checked predicate. Add an `ISpecification<T>` object only when the rule must be a *value*: passed along, combined at run time, logged or compared.
 
 ### The code: the rule once, two forms
 
-Tag `ch08-s04` adds `ISpecification<in T>`, with one member `IsSatisfiedBy`, and three `sealed record` combinators to the shared kernel; as records, combined rules compare by value and print readably. One C# 14 extension block gives every specification the combinators:
+Tag `ch08-s04` adds `ISpecification<in T>`, with one member, `IsSatisfiedBy`, and three combinators, records that compare by value and print readably:
 
 ```csharp
 // File: src/Ohmline.SharedKernel/Specifications/Specification.cs @ ch08-s04
@@ -293,7 +431,7 @@ public static class Specification
 }
 ```
 
-In Charging, each rule is written once, as a pattern:
+Each rule is written once, as a pattern:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Sessions/Specifications.cs @ ch08-s04
@@ -319,9 +457,9 @@ public static class SessionPredicates
 }
 ```
 
-`IdleFeeApplies` nests property patterns in a type pattern on a union case; `RequiresPreAuthorization` combines `not` and `or` over the closed `TariffComponent` hierarchy. `EndedWithoutEnergy` is a list pattern over a history, the settle-session board's policy P7: a session that delivered nothing has its hold voided rather than captured. A list pattern allows one slice (`CS8980` otherwise), so it can test the ends of a history but not search its middle.
+`EndedWithoutEnergy` serves policy P7: a session that delivered nothing has its hold voided, not captured. A list pattern allows one slice (`CS8980` otherwise), so it tests a history's ends, not its middle.
 
-The specification classes, `IdleFeeApplies(DateTimeOffset At)` and `RequiresPreAuthorization`, are records whose `IsSatisfiedBy` calls these predicates. They pay off where a rule is assembled at run time, as in a router that finds the sessions whose idle fee starts within five minutes:
+The specification records `IdleFeeApplies(DateTimeOffset At)` and `RequiresPreAuthorization` wrap these predicates and combine at run time, here to find idle fees that start within five minutes:
 
 ```csharp
 // File: tests/Ohmline.Charging.Domain.Tests/Sessions/SpecificationTests.cs @ ch08-s04
@@ -353,11 +491,11 @@ public void Given_sessions_at_the_depot_then_a_router_finds_those_whose_idle_fee
 | Logging or comparing the rule | No | Yes |
 | Exhaustiveness checking | Only in a switch expression | No |
 
-The last row is a trap that section 8.6 walks into. An `is` pattern is not checked for exhaustiveness: if the state union gains a case, `session is Suspended {...}` still compiles and answers `false` for it.
+An `is` pattern is not checked for exhaustiveness: if the state union gains a case, `session is Suspended {...}` still compiles and answers `false` for it.
 
 ### Consequences
 
-`ISpecification<in T>` is contravariant, so a rule about every `SessionEvent` applies to each kind of event. The tests run both forms against the same theory rows.
+`ISpecification<in T>` is contravariant, so a rule about every `SessionEvent` applies to each kind of event.
 
 > **Try it**
 >
@@ -372,13 +510,13 @@ The last row is a trap that section 8.6 walks into. An `is` pattern is not check
 
 ## 8.5 Policies: 'whenever X then Y' as pure reactions
 
-The settle-session board of section 4.3 has lilac stickies that no aggregate owns: whenever a session ends, release its power allocation (P1) and unlock its token (P5). Chapter 7 left two more open. `SpendCapReached` is recorded, but nothing stops the charger, and a suspended car starts the grace period without anyone telling the driver.
+Some reactions belong to no aggregate: when a session ends, release its power (P1) and unlock its token (P5).
 
 ### The idea: an event in, intents out
 
-Brandolini's EventStorming writes a **policy** as ["Whenever \[Event\] then \[Command\]"](https://speakerdeck.com/ziobrando/1-million-orange-stickies-later-devoxx-poland-2024?slide=62) (talk *1 Million Orange Stickies Later*, Devoxx Poland 2024, slide 62; see also [*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming), ch. 14 "Process Modeling Building Blocks", "Policies"). It is not an invariant: a session that has ended and an allocation not yet released can coexist for a second, which is [Vernon's test](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_2.pdf#page=3) from section 7.1 for keeping a rule outside the boundary ("Effective Aggregate Design", Part II, "Ask Whose Job It Is"). [Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 12 "Relating Design Patterns to the Model", section "Strategy (A.K.A. Policy)") relates the Strategy design pattern to the model under the name **Policy**, a family of interchangeable rules behind one interface. Both meanings fit: each policy is a pure function `React(event) -> intents`, and the shell runs whichever policies apply without knowing which they are.
+Brandolini's EventStorming writes a **policy** as ["Whenever \[Event\] then \[Command\]"](https://speakerdeck.com/ziobrando/1-million-orange-stickies-later-devoxx-poland-2024?slide=62) (talk *1 Million Orange Stickies Later*, Devoxx Poland 2024, slide 62; see also [*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming), ch. 14 "Process Modeling Building Blocks", "Policies"). A policy is not an invariant: an ended session and its unreleased allocation can briefly coexist, which is [Vernon's test](https://www.dddcommunity.org/wp-content/uploads/files/pdf_articles/Vernon_2011_2.pdf#page=3) for keeping a rule outside the boundary ("Effective Aggregate Design", Part II, "Ask Whose Job It Is"). [Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 12 "Relating Design Patterns to the Model", section "Strategy (A.K.A. Policy)") also names the Strategy pattern **Policy**: interchangeable rules behind one interface, here `ISessionPolicy`. Both meanings fit a pure function `React(event) -> intents`.
 
-What a policy returns needs care. Charging's domain does not know Site Energy's or Driver Accounts' commands, and should not: their commands may need fields Charging does not have, and every policy would change whenever another team's contract does. So a policy returns **intents**, records in Charging's own words, and the shell translates each into the other context's command (section 15.1). Intents are never persisted, so they form a union.
+Another context's commands may need fields Charging lacks, and change with that team's contract. So policies return **intents**, records in Charging's own words that the shell translates into commands (section 15.1). Intents are never persisted, so they can form a union.
 
 ### The code: four intents, three policies
 
@@ -408,7 +546,7 @@ public union ChargingIntent(
 }
 ```
 
-`ReleaseSiteAllocation` and `UnlockToken` carry the session id, because the site power budget releases an allocation only for the session that holds it (section 7.8). The simplest policy needs nothing but the event:
+The simplest policy needs only the event:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Policies/ReleaseOnSessionEnded.cs @ ch08-s05
@@ -427,7 +565,7 @@ public sealed class ReleaseOnSessionEnded : ISessionPolicy
 }
 ```
 
-`SpendCapPolicy` turns `SpendCapReached` into `StopCharging`. `IdleFeePolicy(IdleFee Fee)` is configured by the Knowledge Level: on `ChargingSuspended` it warns that the fee starts at the event's `OccurredAt` plus the grace period, which works only because section 8.1 put a time on every event. Combining policies gives a policy:
+`SpendCapPolicy` turns `SpendCapReached` into `StopCharging`. On `ChargingSuspended`, `IdleFeePolicy(IdleFee Fee)`, configured by the tariff, warns that the fee starts at `OccurredAt` plus the grace period. `SessionPolicies` is a policy made of policies:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Policies/SessionPolicies.cs @ ch08-s05
@@ -442,7 +580,7 @@ public ImmutableArray<ChargingIntent> React(SessionEvent @event) =>
     [.. policies.SelectMany(policy => policy.React(@event))];
 ```
 
-Where the pieces will run once the shell exists:
+This is where each part runs:
 
 ```mermaid
 flowchart LR
@@ -454,11 +592,11 @@ flowchart LR
     Intents -. "shell (15, 16)" .-> GW["Device Gateway: remote stop"]
 ```
 
-Solid arrows are pure functions in `Charging.Domain`; dotted arrows are the shell's work in later chapters. Policies react to persisted events, never inside `Decide`, so a failed release cannot undo the end of a session.
+Solid arrows are pure functions; dotted ones, the shell's work. Policies react to persisted events, never inside `Decide`, so a failed release cannot undo a session's end.
 
 ### Consequences
 
-This prepares both styles of coordination in Chapter 15. A policy that needs one event can run in a subscriber that reads the journal: choreography. A chain with memory and deadlines, from "token locked" to "payment captured", becomes the charging journey, a process manager. A subscriber may see an event twice after a restart, so the receivers of translated intents must be idempotent (section 15.6); the session id in each intent makes that possible.
+A one-event policy can run in a journal subscriber: choreography. A chain with memory and deadlines needs a process manager (Chapter 15). A restarted subscriber may see an event twice, so receivers must be idempotent, using each intent's session id.
 
 > **Try it**
 >
@@ -473,17 +611,17 @@ This prepares both styles of coordination in Chapter 15. A policy that needs one
 
 ## 8.6 Refactoring toward deeper insight: who suspended the charge?
 
-Back to the ticket from the opening. At `ch08-s05` the model treats every pause alike: when a curtailment makes the charge point stop the fleet driver's car, the session goes to `Suspended`, `IdleFeePolicy` warns her, and `IdleFeeApplies` turns true fifteen minutes later. Operations raised it as hotspot H2 in section 4.2, the most-voted question on the board: no idle fee is due when Ohmline paused the charge.
+At `ch08-s05` a curtailment pause wrongly starts the idle fee (hotspot H2).
 
 ### The idea: a split along the domain's contour
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) devotes Part III of his book to **Refactoring Toward Deeper Insight**: refactorings driven not by code smells but by a better understanding of the domain (in the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=15)'s words, p. 8, "Refactoring can also be motivated by an insight into the domain"), often triggered by a phrase the experts use that the model cannot say (ch. 9, "Listen to Language"). Here the phrase is "suspended by the EV" versus "suspended by the charger". Charge points already report the difference; in the style of OCPP 1.6J they are the statuses `SuspendedEV` and `SuspendedEVSE` of a [`StatusNotification`](https://github.com/mobilityhouse/ocpp/blob/master/ocpp/v16/schemas/StatusNotification.json).
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) devotes Part III to **Refactoring Toward Deeper Insight**: refactorings driven by better understanding of the domain, not code smells (in the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=15)'s words, p. 8, "Refactoring can also be motivated by an insight into the domain"), often triggered by an expert's phrase that the model cannot say (ch. 9, "Listen to Language"). Here it is "suspended by the EV" versus "suspended by the charger", which charge points already report, in the style of OCPP 1.6J, as the statuses `SuspendedEV` and `SuspendedEVSE` of a [`StatusNotification`](https://github.com/mobilityhouse/ocpp/blob/master/ocpp/v16/schemas/StatusNotification.json).
 
-A flag inside `Suspended` would make every rule remember to read it. The two pauses differ in what is billable, so they are different states. [Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) calls this following the **Conceptual Contours** (2003, ch. 10 "Supple Design", section "Conceptual Contours"): the model's seams should run where the domain's concepts divide, so that a business change touches one part instead of many. The contour here is who is idle.
+With a flag inside `Suspended`, every rule must remember to read it. The pauses differ in what is billable, so they are different states. [Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) calls this following the **Conceptual Contours** (2003, ch. 10 "Supple Design", section "Conceptual Contours"): the model divides where the domain divides, so a business change touches one part.
 
 ### The code: the diff is the lesson
 
-`SuspendCharging` gains a `SuspendedBy By` field, a closed hierarchy with the cases `ByEv` and `ByCharger`, shaped like `PriorityClass` from section 7.8. The event `ChargingSuspended` splits into `ChargingSuspendedByEv` and `ChargingSuspendedByCharger`, and the state union splits its case:
+`SuspendCharging` gains a `SuspendedBy By` field, a closed hierarchy of `ByEv` and `ByCharger`. The event `ChargingSuspended` and the state each split in two:
 
 ```diff
 # git diff ch08-s05 ch08-s06 -- src/Charging/Ohmline.Charging.Domain/Sessions/SessionState.cs
@@ -519,7 +657,7 @@ A flag inside `Suspended` would make every rule remember to read it. The two pau
  public sealed record Ended(SessionTerms Terms, Energy EnergyDelivered, DateTimeOffset EndedAt);
 ```
 
-The suspension rows of the decision table now read as the operations team's rules:
+The suspension rows of the decision table become:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Sessions/ChargingSession.cs @ ch08-s06
@@ -533,7 +671,7 @@ The suspension rows of the decision table now read as the operations team's rule
     Accept(new ChargingResumed(resume.SessionId)),
 ```
 
-The latest report says who. A curtailment that pauses an idle car turns it into `SuspendedByCharger`, and a car found full when the curtailment ends becomes `SuspendedByEv` from that moment, so its grace period starts then. Nested property patterns over the closed `SuspendedBy` count as exhaustive. The state machine after the split:
+The latest report wins: a car found full when a curtailment ends becomes `SuspendedByEv`, and its grace period starts, at that moment. Nested property patterns over the closed `SuspendedBy` count as exhaustive. The state machine is now:
 
 ```mermaid
 stateDiagram-v2
@@ -550,13 +688,13 @@ stateDiagram-v2
     SuspendedByCharger --> Ended: SessionEnded
 ```
 
-Every arrow is a row of `Evolve`, and the two arrows between the suspended states are the new insight. `IdleFeeApplies` now matches `SuspendedByEv` only, and `IdleFeePolicy` reacts to `ChargingSuspendedByEv` only.
+`IdleFeeApplies` and `IdleFeePolicy` now concern EV suspension only.
 
 ### How the compiler guided the change
 
-The change was made in two steps. First, the two new cases were added to the union while `Suspended` still existed. The build failed with exactly two `CS8509` errors, at the decision table and at `Evolve`, each naming `(SuspendedByEv, _)` as not covered. It found both switches over the state and nothing else: `IdleFeeApplies` is an `is` pattern and `IdleFeePolicy` ends in `_ => []`, and neither is checked (section 8.4).
+First, adding the two cases beside `Suspended` produced two `CS8509` compiler errors, at the decision table and `Evolve`. The compiler ignored `IdleFeeApplies`, an `is` pattern, and `IdleFeePolicy`, which ends in `_ => []`.
 
-Second, `Suspended` and `ChargingSuspended` were deleted, and 19 errors (`CS0246`, `CS8121`) pointed at the old rows in `ChargingSession.cs` and into `IdleFeePolicy.cs` and `Specifications.cs`. Exhaustiveness finds the switches; *deleting* the old case, rather than keeping it "for compatibility", finds the rest. The sample keeps the first kind of error reproducible inside `#if DEMO_COMPILE_ERRORS`, a `Describe(SessionState)` switch that knows only one suspended state:
+Second, deleting `Suspended` and `ChargingSuspended` gave 19 errors (`CS0246`, `CS8121`) covering every remaining use. Exhaustiveness finds the switches; *deleting* the old case, not keeping it "for compatibility", finds the rest. `#if DEMO_COMPILE_ERRORS` reproduces the first kind of error:
 
 ```text
 $ dotnet build tests/Ohmline.Charging.Domain.Tests -p:DefineConstants=DEMO_COMPILE_ERRORS
@@ -564,7 +702,7 @@ $ dotnet build tests/Ohmline.Charging.Domain.Tests -p:DefineConstants=DEMO_COMPI
 ...(14,64): error CS8509: ... the pattern '...SuspendedByCharger' is not covered.
 ```
 
-One place the compiler could not help is the catch-all row at the end of the session's `Evolve` (section 7.7). New events without rows of their own would have fallen into it and changed nothing; `Given_a_curtailment_and_then_a_full_car_then_the_driver_is_idle_from_when_full` is the test that guards it.
+The compiler cannot help with `Evolve`'s catch-all row: a new event without its own row changes nothing. `Given_a_curtailment_and_then_a_full_car_then_the_driver_is_idle_from_when_full` guards it.
 
 ### Consequences
 
@@ -584,13 +722,13 @@ One place the compiler could not help is the catch-all row at the end of the ses
 
 ## 8.7 Time in the domain: site-local time, time-of-use and DST
 
-The depot's tariff has a cheap band from 01:00 to 03:00 on the wall clock. In the depot's time zone, `America/Denver`, on 2026-03-08 the clocks jump from 02:00 to 03:00, and on 2026-11-01 they fall back from 02:00 to 01:00. A bus that charges from midnight to 04:00 on the wall clock charges for three real hours in March and five in November. A pricing rule that is vague about time either bills an hour that never happened or loses one that happened twice.
+In `America/Denver`, the depot's time zone, the clocks jump from 02:00 to 03:00 on 2026-03-08 and fall back from 02:00 to 01:00 on 2026-11-01.
 
 ### The idea: the instant is the truth
 
-**Site-local time** is the time on the wall at a site, in the site's IANA time zone such as `America/Denver`. What keeps it safe is direction. Converting an *instant* to a wall-clock time is a function: every instant has exactly one local time. The reverse is not: on the spring-forward night 02:30 never happens, and on the fall-back night 01:30 happens twice. So durations are measured between instants, money is charged for real minutes, and the wall clock is consulted only to ask which band an instant falls in.
+**Site-local time** is the wall-clock time in a site's IANA time zone. Every *instant* has exactly one local time; the reverse is not true: in spring 02:30 never happens, and in fall 01:30 happens twice. So durations are measured between instants, real minutes are charged, and the wall clock decides only which band an instant falls in.
 
-The deciders follow the same discipline. No clock is read in `Decide` or `Evolve`: time arrives as `DecisionContext.Now`, is stamped as `OccurredAt` (section 8.1), and `Evolve` reads it back from the event, so replay gives the same state anywhere, at any time.
+`Decide` reads `DecisionContext.Now` and `Evolve` reads `OccurredAt`, never a clock, so replay is repeatable.
 
 ### The code: one conversion, in the kernel
 
@@ -622,9 +760,9 @@ public readonly record struct SiteLocalTime
 }
 ```
 
-It is built with `TryCreate(instant, timeZoneId)`, which returns a `ValidationError` for a missing or unknown zone, or with `Of`, which throws, for a zone that a valid tariff already checked. There is no API for the dangerous direction. The calculator's private conversion is gone; `Portions` now asks `SiteLocalTime.Of(minute.Start, tariff.TimeZoneId).TimeOfDay`. The calculator of section 8.3 was already right, because it only converted instants; this section names the rule and proves it.
+`TryCreate(instant, timeZoneId)` returns a `ValidationError` for a missing or unknown zone; `Of` throws, for zones a valid tariff already checked. There is no API for the reverse direction. `Portions` now uses this type; its prices were already right, because it only converted instants.
 
-The tests use `FakeTimeProvider` in two roles: as a clock that plays the charge point, reading 0.5 kWh every minute through the night, and, with `SetLocalTimeZone`, as an independent oracle that every `SiteLocalTime` must agree with.
+The tests use `FakeTimeProvider` as the charge point's clock, reading 0.5 kWh every minute, and as an independent oracle for `SiteLocalTime`. This one covers the March night:
 
 ```csharp
 // File: tests/Ohmline.Tariffs.Domain.Tests/Pricing/DaylightSavingTests.cs @ ch08-s07
@@ -653,11 +791,11 @@ The two nights, with a base rate of USD 0.42, the 01:00 to 03:00 band at USD 0.1
 | 8 March | 00:00 to 04:00 | 3 h | 60 kWh | 30 kWh | USD 1.80 |
 | 1 November | 00:00 to 03:00 | 4 h | 30 kWh | 90 kWh | USD 2.40 |
 
-In March the band holds only 01:00 to 02:00, because 02:00 to 03:00 never happens. In November it holds the 01:00 hour twice and then 02:00 to 03:00.
+In March the band loses 02:00 to 03:00, which never happens; in November it holds 01:00 to 02:00 twice.
 
 ### Consequences
 
-`TimeZoneInfo.TryFindSystemTimeZoneById` finds IANA ids on Linux, where the sample runs; the [.NET documentation for `FindSystemTimeZoneById`](https://learn.microsoft.com/en-us/dotnet/api/system.timezoneinfo.findsystemtimezonebyid#:~:text=Starting%20with%20.NET%206%2C%20Windows%20systems%20also%20support%20IANA%20time%20zone%20identifiers) states that Windows accepts them too from .NET 6 on, unless NLS or globalization-invariant mode is enabled, which the sample has not tested. Governments change clock rules, so keep the server's time zone data current, or band boundaries move to the wrong instant.
+`TimeZoneInfo.TryFindSystemTimeZoneById` finds IANA ids on Linux, where the sample runs; the [.NET documentation for `FindSystemTimeZoneById`](https://learn.microsoft.com/en-us/dotnet/api/system.timezoneinfo.findsystemtimezonebyid#:~:text=Starting%20with%20.NET%206%2C%20Windows%20systems%20also%20support%20IANA%20time%20zone%20identifiers) states that Windows accepts them from .NET 6 on, unless NLS or globalization-invariant mode is enabled (not tested here). Keep the server's time zone data current, or band boundaries move to the wrong instant.
 
 > **Try it**
 >
@@ -672,7 +810,7 @@ In March the band holds only 01:00 to 02:00, because 02:00 to 03:00 never happen
 
 ## 8.8 The supple design checklist
 
-[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 10 "Supple Design") calls a design **supple** when it is, in the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=26)'s words (p. 19), "a pleasure to work with, inviting to change", for the developer who uses it as much as for the one who changes it, and names the habits that make it so. At `ch08-s07` each appears in Ohmline:
+[Evans](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (2003, ch. 10 "Supple Design") calls a design **supple** when it is, in the [*DDD Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=26)'s words (p. 19), "a pleasure to work with, inviting to change". Its patterns, as they appear at `ch08-s07`:
 
 | Pattern | What it asks | Where it is in Ohmline |
 |---|---|---|
@@ -685,13 +823,11 @@ In March the band holds only 01:00 to 02:00, because 02:00 to 03:00 never happen
 | Declarative Design | Say what, not how | Decision tables, a tariff as a list of components, composed specifications |
 | Drawing on Established Formalisms | Reuse proven mathematics | State machines over unions, Boolean algebra of specifications, water-filling, IANA time zones |
 
-**Side-Effect-Free Functions** are this book's whole stance, and two tests check them directly by running the same input twice: `Given_the_same_snapshot_and_usage_then_the_price_is_the_same_every_time` and its decider twin from section 8.1.
+**Side-Effect-Free Functions** are tested by running the same input twice, as in `Given_the_same_snapshot_and_usage_then_the_price_is_the_same_every_time`.
 
-**Assertions**, in [Evans's sense](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=29) (*DDD Reference*, p. 22), state "post-conditions of operations and invariants of classes and aggregates." Ohmline makes some of them structural, so they cannot be violated: a breakdown has no stored total to disagree with its lines, and an invalid `Tariff` cannot be constructed. The rest become property tests (section 9.4).
+**Assertions**, in [Evans's sense](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf#page=29) (*DDD Reference*, p. 22), state "post-conditions of operations and invariants of classes and aggregates." Some are structural: a breakdown stores no total to disagree with its lines, and an invalid `Tariff` cannot exist. The rest become property tests.
 
-**Closure of Operations** lets small parts combine: `SessionPolicies` is a policy made of policies, so the shell holds one policy whatever the tariff, and `And`, `Or` and `Not` turn specifications into specifications.
-
-Supple design has a cost: a model that follows the domain's contours must be refactored whenever the domain teaches you something, which event sourcing makes more expensive (Chapter 20). The practical takeaway: when a change feels harder than the business change behind it, look for the row of this table that the code is missing.
+The cost of supple design is refactoring whenever the domain teaches you something, which event sourcing makes more expensive (Chapter 20).
 
 ## Summary
 
@@ -715,14 +851,3 @@ Domain Events; Large-scale structure (Knowledge Level); Domain Services; Distill
 3. **Extend.** Starting from `ch08-s03`, add `Given_a_charge_across_midnight_then_the_night_band_applies_on_both_sides` to `PriceCalculatorTests`: 18 kWh from `Local(21, 30)` to `Local(6, 30).AddDays(1)` under `BaseRate` and an energy rate in the `Night` band. Expect 16 kWh in the night band and 2 kWh at the base rate, which shows that `TimeOfUseBand.Contains` handles a band past midnight.
 4. **Break it.** At `ch08-s03`, add `public sealed record ParkingFee(Money PricePerHour) : TariffComponent;` to `TariffComponent.cs` and build. Expect `error CS8509` in `Tariff.cs` and in `PriceCalculator.cs`, each naming `ParkingFee` as not covered. Repeat at `ch08-s04` and build `src/Charging/Ohmline.Charging.Domain` on its own: it compiles, because `RequiresPreAuthorization` uses an `is not` pattern, and it treats every parking fee as a charge, even a free one.
 5. **Break it.** At `ch08-s01`, make `ChargingSession.Decide` return `DecisionTable(state, command, context)` without the `Map`, and run the tests. Expect `Given_a_session_that_ends_then_the_event_carries_what_its_reactions_need` and most of `ChargingSessionTests` to fail, because their expected events carry a command id and a time that nothing sets any more.
-
-## Further reading
-
-- Eric Evans, [*Domain-Driven Design: Tackling Complexity in the Heart of Software*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217) (Addison-Wesley, 2003), with resources at [domainlanguage.com](https://www.domainlanguage.com/ddd/). Chapters 5 "A Model Expressed in Software" (services), 9 "Making Implicit Concepts Explicit" (specifications), 10 "Supple Design", 12 "Relating Design Patterns to the Model" (Strategy as Policy) and 16 "Large-Scale Structure" (Knowledge Level), and Part III, "Refactoring Toward Deeper Insight".
-- Eric Evans, [*Domain-Driven Design Reference*](https://www.domainlanguage.com/wp-content/uploads/2016/05/DDD_Reference_2015-03.pdf) (2015). Short definitions, including domain events (p. 13), marked as new since the original book.
-- Eric Evans and Martin Fowler, [*Specifications*](https://martinfowler.com/apsupp/spec.pdf) (PLoP 1997). The paper behind section 8.4, including composite specifications.
-- Martin Fowler, [*Analysis Patterns: Reusable Object Models*](https://martinfowler.com/books/ap.html) (Addison-Wesley, 1997). Where the knowledge and operational levels come from; see ch. 2 "Accountability", section "Accountability Knowledge Level".
-- Vaughn Vernon, [*Implementing Domain-Driven Design*](https://www.informit.com/store/implementing-domain-driven-design-9780321834577) (Addison-Wesley, 2013). Chapter 8, "Domain Events": names, time and consumers.
-- Alberto Brandolini, [*Introducing EventStorming*](https://leanpub.com/introducing_eventstorming) (Leanpub), ch. 14 "Process Modeling Building Blocks", "Policies", with [eventstorming.com](https://www.eventstorming.com/) and his talk [*1 Million Orange Stickies Later*](https://speakerdeck.com/ziobrando/1-million-orange-stickies-later-devoxx-poland-2024?slide=62) (Devoxx Poland 2024), whose slide 62 gives the lilac policy sticky its "Whenever \[Event\] then \[Command\]" grammar.
-- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018). Workflows as pure functions with I/O at the edges, the stance behind sections 8.3 and 8.5; see the chapters "Modeling Workflows as Pipelines" and "Persistence" ("Pushing Persistence to the Edges").
-- IANA, [*Time Zone Database*](https://www.iana.org/time-zones). The source of `America/Denver` and its daylight-saving rules.

@@ -1,11 +1,5 @@
 # Interlude F. Shipping It
 
-It is the Wednesday of week 15, two days before the final, where your team demos a signed release build on a physical phone. The driver prototype has run on every phone in the room, always from the IDE, in Debug, signed with a key the SDK made on someone's laptop. Someone builds Release the night before and installs it with `adb`. It installs, and then *Find a charger* spins for ever, because the Release package has no `INTERNET` permission: Debug had been adding it quietly all term.
-
-The same evening, the course's Azure sponsorship balance is lower than expected: the Interlude D cluster ran through the Thanksgiving break, and the subscription has no Cost analysis to say which resource spent it.
-
-Both problems have one cure: treat shipping as engineering. A release build is a different program, a signing key is an identity, a version only goes up, and a credit balance is telemetry that arrives late, so you predict it.
-
 > **In this interlude you will:**
 >
 > - Build a Release APK and App Bundle, and name what trimming, ReadyToRun and R8 changed.
@@ -22,9 +16,73 @@ Both problems have one cure: treat shipping as engineering. A release build is a
 > dotnet build learn/IntF.Shipping/IntF.slnx -warnaserror
 > ```
 
+::: story
+
+## The story: A different program
+
+I was in another part of the building for all of this, the part with a long wall. I have it from Nicole, who told it to me on Thursday over lunch, and the lunch was her idea.
+
+Late on Tuesday the drawer of test phones in the Mobile corner stood open, and she had the floor to herself. Every phone in that drawer had run the driver prototype, and every one had been given it the same way: from Nicole's laptop, in Debug, down a cable. The trial drivers' phones had gotten their builds by cable too. On Friday she was to show the board and the delivery firm a signed release build on a real phone. So that night, with three days in hand, she built Release for the first time and installed it with `adb`.
+
+It installed, and it opened. "Find a charger" showed a circle, and the circle went on turning.
+
+She gave it a full minute before she believed it. She had changed no line between the two builds, so the difference had to be in the packages, and she asked each of them what it was allowed to do. Debug's answer had a line that Release's lacked: `android.permission.INTERNET`. Debug had been adding it for her all year and had never mentioned it.
+
+"Release is a different program with the same icon," she told me, and pointed her fork at me as if I'd had a hand in it.
+
+By midday on Wednesday the manifest had the line, and a second Release build was waiting for the key she had made that morning. The key was one file and one password, on her laptop and nowhere else. Sam was at Nicole's desk by then. Sam plays the driver on Friday, and had come to rehearse asking questions, which Sam does not need to rehearse.
+
+"Who builds it if Nicole is ill?"
+
+"Kevin," Nicole said. "As of ten minutes ago."
+
+Kevin was at the next desk with a JDK on his laptop at last. He hadn't taken her word that it built, she said. He had built it, and then he believed her. I told her that sounded like him. I admit I felt something as well, hearing about the two of them at one desk, and I ate some bread until it passed.
+
+"Put the key in the shared folder," he said. "Password in a note beside it." Then, according to Nicole, he stopped with the next word already in his mouth, and it was some time before he used it.
+
+"Twenty months ago I committed a vendor's key in a settings file. It was for a service that was temporary. Matt found it and asked me who had a copy. I got to five names and couldn't finish the list. Changing it took two forms and an afternoon."
+
+"Who does Nicole phone to change hers?" Sam asked.
+
+She had no name to give. She had made the thing herself, before her first coffee.
+
+"Then find that out before there's a second copy," Kevin said. "I did it in the other order."
+
+Sam picked a phone out of the drawer and turned it over. "Which version am I holding?"
+
+"1.0. Since September of last year. The template typed it."
+
+"It's held up well." Sam set the phone down on the desk. "Who decides what comes after it?"
+
+Nicole says she looked at Kevin, and Kevin looked into the drawer.
+
+After that she went to Matt's corner for a spare cable, and stayed because of his whiteboard. There were two figures on it with a gap between them: what he had expected the cloud balance to say, and what it said. Under them he had listed everything the account runs, and he had stopped at one line.
+
+"This one I'd forgotten I owned." It was a small cluster with one node, at USD 0.096 an hour. "The prototype's on it."
+
+He meant Kevin's, the depot's old charger status service, the one that was built to last a few weeks.
+
+"Doug unplugged that last week. It was on your runbook."
+
+"He unplugged the part with a plug."
+
+Since November of last year it had run there as two pods. Through the holiday it had served nobody, at the same price an hour. Nicole told him to delete it. Matt finished his coffee and stopped it, and did not delete it. A week ago, he said, he'd have told her that nobody was running it.
+
+Low on the board was an old line of his: somebody has to stop this on the day the rebuild takes over the depot. He had written his own name after "somebody". Where the date should have been there was one word, in Kevin's capitals. TEMPORARY.
+
+"There was never a day," Matt said, when he saw her reading it.
+
+He left the old line where it was and wrote a new one beneath it. The balance is read every Monday, by Matt.
+
+"Who else can sign in and read it?" Nicole asked.
+
+She had finished her lunch by this point in the story, and most of mine, and I had let her. I couldn't have said when the two of us had last sat over one. She says he looked at the board for a long moment. Then he wrote "and" after his own name, and left a blank.
+
+:::
+
 ## F.1 What a release build changes
 
-Release is optimized for the phone, and the toolchain rewrites the app. `dotnet msbuild -getProperty:...` on the head shows its values:
+`dotnet msbuild -getProperty:...`, run on the head, shows the Release values. An ABI is the native-code format of one processor type:
 
 | Property | Release value | Effect |
 |---|---|---|
@@ -35,11 +93,11 @@ Release is optimized for the phone, and the toolchain rewrites the app. `dotnet 
 | `DebugSymbols` | `false` | Not debuggable |
 | `AndroidLinkTool` | empty | R8, the Java shrinker, is off |
 
-Release uses composite ReadyToRun with MAUI's startup profiles ([runtimes and compilation](https://learn.microsoft.com/en-us/dotnet/maui/deployment/runtimes-compilation)); full NativeAOT (`PublishAot`) is still experimental for Android ([build properties](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties)), and section 19.10 explains why the driver app avoids it.
+ReadyToRun compiles the app and framework together, guided by MAUI's startup profiles ([runtimes and compilation](https://learn.microsoft.com/en-us/dotnet/maui/deployment/runtimes-compilation)). NativeAOT (`PublishAot`) is experimental on Android ([build properties](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties); section 19.10).
 
-**Trimming** keeps what it sees referenced, and reflection hides references, so a reflection-based serializer can lose framework members it needs at run time; section 19.2 generates serializers at compile time partly for that reason. The publish warns: `Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing.`
+**Trimming** removes unreferenced code, including framework members that serializers reach only by reflection (section 19.2). Test after publishing.
 
-**R8** does for Java bytecode (DEX) what the trimmer does for IL. From February 2027, Google Play expects at least 25% optimization, shrinking and obfuscation in apps with more than 10 MB of DEX ([MAUI's Play guide](https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/publish-google-play)). This one-page app has 17.6 MB without R8, so the head turns it on:
+**R8** does the same for Java bytecode (DEX). From February 2027, Google Play expects at least 25% optimization, shrinking and obfuscation above 10 MB of DEX ([MAUI's Play guide](https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/publish-google-play)); this app has 17.6 MB, so turn R8 on:
 
 ```xml
 <!-- File: learn/IntF.Shipping/IntF.Shipping.App/IntF.Shipping.App.csproj @ int-f -->
@@ -48,9 +106,9 @@ Release uses composite ReadyToRun with MAUI's startup profiles ([runtimes and co
   </PropertyGroup>
 ```
 
-With it, `classes.dex` fell to 5.2 MB and the default build's APK from 27.8 MB to 23.4 MB. R8 renames private Java members and writes `mapping.txt`; keep it with each release, together with the `.pdb` files that stay in `bin/`. Without them, a Release crash report has no line numbers.
+The DEX fell to 5.2 MB and the default APK from 27.8 to 23.4 MB. R8 also renames Java members and records the new names in `mapping.txt`; keep that file and the `.pdb` files with each release, or crash reports lack line numbers.
 
-Debug also adds things. A debuggable package [gets the `INTERNET` permission automatically](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties#debugsymbols); this head's manifest declares none:
+Only debuggable packages [get the `INTERNET` permission automatically](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties#debugsymbols). This head's manifest declares none, so its Release package has no network access:
 
 ```text
 $ aapt2 dump permissions bin/Debug/net11.0-android/example.ohmline.shipping-Signed.apk
@@ -63,13 +121,13 @@ permission: example.ohmline.shipping.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
 ...
 ```
 
-Ohmline's head declares `INTERNET` (section 19.4), and its plain-HTTP exception exists only `#if DEBUG`. Test the signed Release package on your demo phone (F.4); this one was built and inspected, not run.
+Declare `INTERNET` in your manifest, and keep any plain-HTTP exception inside `#if DEBUG` (section 19.4).
 
 ## F.2 Signing an Android build
 
-Android installs only signed packages and accepts an update only if it carries the installed app's key ([*Sign your app*](https://developer.android.com/studio/publish/app-signing)). The SDK's debug key is insecure by design, and stores refuse it. The key is the app's identity.
+Android installs only signed packages, and updates only with the same key ([*Sign your app*](https://developer.android.com/studio/publish/app-signing)). Stores refuse the SDK's insecure debug key.
 
-With **Play App Signing**, required for new apps on Google Play, that identity has two keys. You sign uploads with an **upload key**; Google re-signs what it delivers with an **app signing key** it holds. A lost upload key can be reset in Play Console; a lost app signing key could not be.
+**Play App Signing**, required for new Play apps, uses two keys. You sign uploads with an **upload key**, which Google can reset if you lose it. Google then re-signs the app with an irreplaceable **app signing key** that it holds.
 
 ```mermaid
 flowchart LR
@@ -80,9 +138,7 @@ flowchart LR
     APK -->|adb install| Demo["Your demo phone"]
 ```
 
-On the sideloading path (F.4), your upload key's signature reaches the phone unchanged.
-
-Create the key once, outside the clone, and back up the file and password together:
+Create the upload key once, in a keystore file outside the clone, and back up the file and password together:
 
 ```bash
 mkdir -p ~/keys
@@ -90,9 +146,9 @@ keytool -genkeypair -v -keystore ~/keys/ohmline-upload.keystore -alias ohmline-u
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-The default PKCS12 keystore uses one password for the store and the key. Google asks for at least 25 years of validity, ending after 22 October 2033; 10,000 days is about 27 years.
+The default PKCS12 keystore uses one password for the store and the key. Google asks for at least 25 years' validity (10,000 days is about 27), ending after 22 October 2033.
 
-The project needs four values and holds none of them. `Signing.targets` reads them from environment variables, which you export in a shell and CI sets from its secret store:
+`Signing.targets` reads four environment variables, which CI sets from its secret store:
 
 ```xml
 <!-- File: learn/IntF.Shipping/IntF.Shipping.App/Signing.targets @ int-f -->
@@ -113,11 +169,11 @@ The project needs four values and holds none of them. `Signing.targets` reads th
   </PropertyGroup>
 ```
 
-MSBuild sees environment variables as properties, and `env:` hands the signing tool a variable's name instead of a password. Without `OHMLINE_UPLOAD_KEYSTORE` the build stays debug-signed, so anyone can still build Release. A target in the same file fails the build if the keystore is missing.
+Without `OHMLINE_UPLOAD_KEYSTORE` the build stays debug-signed; if the variable names a missing file, the build fails.
 
 > **Version note:** the documentation says `env:` is unsupported for `aab`. With .NET for Android 37.2.31, `aab`-only and `apk`-only builds signed this way worked and left no password in a replayed binlog; the default `aab;apk` logged `--ks-pass pass:<password>` from `bundletool build-apks`. Re-test after SDK updates.
 
-**APK or AAB.** An APK installs as it is; Play requires an App Bundle and builds per-device APKs from it. In CI, keep the keystore as a base64 secret, decode it into the runner's temporary folder, and delete it afterwards. The sample's `.gitignore` covers `*.pfx` but not `*.keystore` or `*.jks`, so `learn/IntF.Shipping/.gitignore` adds them; copy those lines into your team's repository.
+**APK or AAB.** An APK installs directly; Play requires an App Bundle and builds per-device APKs from it. In CI, decode the keystore from a base64 secret into a temporary folder, then delete it. Copy the `*.keystore` and `*.jks` lines of `learn/IntF.Shipping/.gitignore` into your repository.
 
 > **Try it**
 >
@@ -146,9 +202,9 @@ MSBuild sees environment variables as properties, and `env:` hands the signing t
 
 ## F.3 Versions a store understands
 
-Android reads two numbers from the manifest ([*Version your app*](https://developer.android.com/studio/publish/versioning)). `versionName` is a string for people. `versionCode` is a positive integer that blocks downgrades; Google Play accepts each value once, up to 2,100,000,000. MAUI's `ApplicationDisplayVersion` becomes `versionName` and `ApplicationVersion` becomes `versionCode`. The template's `1.0` and `1` are the hand-typed version that section 21.2 removed from the server.
+`versionName` (MAUI's `ApplicationDisplayVersion`) is a string for people. `versionCode` (`ApplicationVersion`) is a positive integer that blocks downgrades; Google Play accepts each value once, up to 2,100,000,000 ([*Version your app*](https://developer.android.com/studio/publish/versioning)).
 
-The release already has a version: the `vX.Y.Z` tag that release-please creates (section 21.3) and MinVer reads. The head derives both numbers from it, as `Directory.Build.targets` derives `OhmlineAppVersion`, with `versionCode = MAJOR * 1,000,000 + MINOR * 1,000 + PATCH`, which grows with every release and reads back by eye:
+Both derive from the `vX.Y.Z` release tag MinVer reads (section 21.3), with `versionCode = MAJOR * 1,000,000 + MINOR * 1,000 + PATCH`:
 
 ```xml
 <!-- File: learn/IntF.Shipping/IntF.Shipping.App/StoreVersion.targets @ int-f -->
@@ -171,9 +227,9 @@ The release already has a version: the `vX.Y.Z` tag that release-please creates 
            Text="$(MinVerVersion) is a pre-release, and only a release is signed for the store." />
 ```
 
-It is a target because MinVer's properties exist only after MinVer runs (section 21.2), and it runs early because the Android targets copy both values in `_GetAndroidPackageName`; with `AfterTargets="MinVer"` the `versionCode` came out empty. That underscore name is an SDK internal, so re-check the manifest after SDK updates. The file also sets `MinVerMinimumMajorMinor` to `1.0`: with no tag, MinVer says `0.0.0-alpha.0.N`, and a code of 0 is invalid.
+The target must run after MinVer and before the SDK-internal `_GetAndroidPackageName` copies both values (`AfterTargets="MinVer"` left `versionCode` empty); after SDK updates, re-check with `aapt2 dump badging`. The file also sets `MinVerMinimumMajorMinor` to `1.0`, because without a tag MinVer says `0.0.0-alpha.0.N`, and a code of 0 is invalid.
 
-A pre-release such as `1.0.1-alpha.0.2` shares its code with the release after it, so the `Error` refuses to sign one: every store build is a tag from a merged release PR.
+A pre-release shares its release's code (`1.0.1-alpha.0.2` gives `1000001`), so the `Error` refuses to sign it. A release version passes, and this command prints both values:
 
 ```text
 $ dotnet msbuild IntF.Shipping.App.csproj -p:TargetFramework=net11.0-android \
@@ -187,7 +243,7 @@ $ dotnet msbuild IntF.Shipping.App.csproj -p:TargetFramework=net11.0-android \
 }
 ```
 
-`2.10.0` gives `2010000`, and `1.0.1-alpha.0.2` gives `1000001`. `aapt2 dump badging` on the signed APK shows `versionCode='1004002' versionName='1.4.2'`. With no `v` tag behind the checkout, as at `int-f`, a signed publish without the override stops:
+With no `v` tag, as at `int-f`, and no override, a signed publish stops (your height, 175 here, will differ):
 
 ```text
 $ dotnet publish -f net11.0-android -c Release
@@ -195,15 +251,13 @@ $ dotnet publish -f net11.0-android -c Release
   release is signed for the store.
 ```
 
-The height, 175 here, depends on your checkout.
-
 ## F.4 Distribution: testing tracks and sideloading
 
-In this course the baseline is **sideloading**: the final demo runs your upload-signed APK on a physical Android phone. Google Play is optional.
+For the final, **sideload** your upload-signed APK: install it directly on a physical phone, without a store.
 
 ### Installing the release build on a phone
 
-Tap **Build number** seven times under **About phone** to unlock **Developer options**, turn on **USB debugging**, connect the cable and trust the computer ([MAUI device setup](https://learn.microsoft.com/en-us/dotnet/maui/android/device/setup); Linux also needs [udev rules](https://developer.android.com/studio/run/device)). Then, from `IntF.Shipping.App`:
+Tap **Build number** (**About phone**) seven times, enable **USB debugging** in **Developer options**, connect the phone and trust the computer ([MAUI device setup](https://learn.microsoft.com/en-us/dotnet/maui/android/device/setup); Linux also needs [udev rules](https://developer.android.com/studio/run/device)). From `IntF.Shipping.App`:
 
 ```bash
 adb devices -l
@@ -211,39 +265,37 @@ adb -d shell pm uninstall example.ohmline.shipping
 adb -d install -r bin/Release/net11.0-android/publish/example.ohmline.shipping-Signed.apk
 ```
 
-The phone should show as `device`. A `-d` before the command picks the hardware device when an emulator also runs; after `install` it would allow a downgrade ([adb](https://developer.android.com/tools/adb)). Uninstall a debug-signed copy first: Android refuses an update signed with another key. With no phone attached, these commands were checked, not run.
+The phone should show as `device`. `-d` before the command picks the hardware device; after `install` it allows a downgrade ([adb](https://developer.android.com/tools/adb)). Uninstall first: the APK cannot update a debug-signed copy.
 
-A phone can also open a downloaded APK once you allow **Install unknown apps** ([alternatives](https://developer.android.com/distribute/marketing-tools/alternative-distribution)), but prefer `adb`. Google's [developer verification](https://developer.android.com/developer-verification) "will be expanded globally for all apps on certified Android devices in 2027", and its [FAQ](https://developer.android.com/developer-verification/guides/faq) exempts ADB installs. Once it reaches your phone, a downloaded unregistered APK needs a one-time advanced flow with a one-day wait, or a free limited distribution account.
+Prefer `adb` to opening a downloaded APK, which needs **Install unknown apps** ([alternatives](https://developer.android.com/distribute/marketing-tools/alternative-distribution)). Google's [developer verification](https://developer.android.com/developer-verification), global in 2027, exempts ADB installs ([FAQ](https://developer.android.com/developer-verification/guides/faq)); a downloaded unregistered APK will need a one-time advanced flow with a one-day wait, or a free limited distribution account.
 
 ### What the phone tests that the emulator did not
 
-Install on the phone a week before the final and check:
+A week before the final, check:
 
-- **Architecture.** The emulator ran the `android-x64` code; a phone runs `android-arm64`.
-- **Network.** A phone cannot reach `10.0.2.2` (Interlude E), and Android blocks plain HTTP from API 28 ([network security](https://developer.android.com/privacy-and-security/security-config)): use your AKS endpoint over HTTPS, on Wi-Fi and mobile data.
-- **Location.** The real permission prompt, a denial, location off, real GPS instead of `geo fix`.
-- **Release-only failures.** F.1's missing `INTERNET`, and what trimming or R8 removed; `adb logcat` shows the crash.
-- **The room.** A cold start, battery saver, a cable, and a second phone with the APK installed.
-
-None of this was observed on a device here.
+- **Architecture.** The phone runs the `android-arm64` code, not the emulator's `android-x64`.
+- **Network.** A phone cannot reach `10.0.2.2`, and Android blocks plain HTTP from API 28 ([network security](https://developer.android.com/privacy-and-security/security-config)): use your HTTPS AKS endpoint, on Wi-Fi and mobile data.
+- **Location.** Try the permission prompt, a denial, location off and real GPS.
+- **Release-only failures.** Look for a missing `INTERNET` permission, or code that trimming or R8 removed; `adb logcat` shows the crash.
+- **The room.** Try a cold start and battery saver, and bring a cable and a second phone with the APK.
 
 ### Optional: a Play internal testing track
 
-Play needs your own developer account: a one-time $25 fee (per the verification FAQ), identity verification and, for new personal accounts, proof of a real Android device ([MAUI's Play guide](https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/publish-google-play)). An internal test reaches up to 100 testers within minutes; a new personal account needs a 14-day closed test before production ([testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334)). Nothing here was uploaded, and these policies change.
+A Play developer account needs $25 once (per the verification FAQ), identity verification and, if new and personal, proof of a real Android device ([MAUI's Play guide](https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/publish-google-play)). An internal test reaches up to 100 testers within minutes; new personal accounts need a 14-day closed test before production ([testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334)). Nothing here was uploaded; policies change.
 
-**Reviewers check more than the binary.** Every app completes a **Data safety** form and links a privacy policy ([User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)). *Find a charger* uses location (Interlude E), which is sensitive: declare it, show a prominent disclosure before the system prompt, and collect it only while the screen is open.
+Every app needs a **Data safety** form and privacy policy ([User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)). Location is sensitive: declare it, disclose it prominently before the system prompt, and collect it only while the screen is open.
 
 ## F.5 Reading the cloud bill
 
-Your team's resources run on the course's **Azure Sponsorship** subscription, which Cost Management does not cover. [*Understand Cost Management data*](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) lists *Microsoft Azure Sponsorship* (MS-AZR-0036P) among unsupported offers, and the [Cost analysis quickstart](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis) says Cost Management "isn't available for classic Cloud Solution Provider and sponsorship subscriptions". Cost analysis, budgets, exports and the cost APIs all belong to it; Learn names no exception.
+The course's **Azure Sponsorship** subscription (MS-AZR-0036P) has no Cost Management: no Cost analysis, budgets, exports or cost APIs ([*Understand Cost Management data*](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data); [Cost analysis quickstart](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/quick-acm-cost-analysis)).
 
 ### Where the numbers are
 
-The [Azure Sponsorships portal](https://www.microsoftazuresponsorships.com/) has **Check Your Balance** and **Usage Details** pages. It signs in with the account the sponsorship was issued to; if that is not yours, ask its holder for your resource groups' usage weekly. Their contents were not observed here. The [offer terms](https://azure.microsoft.com/en-us/pricing/offers/ms-azr-0036p/) say usage draws the credit at standard pay-as-you-go rates, that "Tiered pricing does not apply to sponsorship", and that at the usage cap or end date the subscription converts to pay-as-you-go.
+The sponsorship's holder sees **Check Your Balance** and **Usage Details** in the [Azure Sponsorships portal](https://www.microsoftazuresponsorships.com/); ask them for your resource groups' usage. The [offer terms](https://azure.microsoft.com/en-us/pricing/offers/ms-azr-0036p/) charge flat, untiered pay-as-you-go rates and convert the subscription to pay-as-you-go at the usage cap or end date.
 
 ### Estimating before you spend
 
-The public price list is therefore your rate card. The [pricing calculator](https://azure.microsoft.com/pricing/calculator/) builds a shareable estimate, and the [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) needs no sign-in:
+List your resources and price them yourself. The [pricing calculator](https://azure.microsoft.com/pricing/calculator/) builds a shareable estimate; the [Azure Retail Prices API](https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices) needs no sign-in:
 
 ```text
 $ curl -sG https://prices.azure.com/api/retail/prices --data-urlencode \
@@ -256,7 +308,7 @@ D2s v5 Low Priority: $0.0192 per 1 Hour
 D2s v5 Spot: $0.017798 per 1 Hour
 ```
 
-The table estimates one team's stack, each team running its own cluster, as Interlude D builds it plus a PostgreSQL Flexible Server. Prices are West US 3 retail in USD from that API on 2026-12-04, for a 730-hour month and for one where node and database run 220 hours (weekdays 08–18):
+The table estimates one team's Interlude D cluster plus a PostgreSQL Flexible Server, at West US 3 retail prices (USD, 2026-12-04), for a 730-hour month. "Weekdays" runs the node and database for 220 hours (08–18):
 
 | Line (estimate) | Unit price | Always on | Weekdays |
 |---|---|---|---|
@@ -271,47 +323,43 @@ The table estimates one team's stack, each team running its own cluster, as Inte
 | Egress under 100 GB | first 100 GB free | $0.00 | $0.00 |
 | **Total** | | **$131.21** | **$73.58** |
 
-That is about $4.31 or $2.42 a day, the rate to compare with the balance. Nodes dominate, with what they drag along: the D2s v5 has no local disk for an ephemeral OS disk, so AKS gives it a managed P10 ([AKS storage](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)), and a second node adds $88.00 a month. Logs bill $2.30 per GB after 5 GB ([Azure Monitor costs](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/cost-logs)).
+The totals are about $4.31 or $2.42 a day; compare that with the balance's daily fall. A second node adds $88.00 a month, including a managed P10 because the D2s v5 has no local disk ([AKS storage](https://learn.microsoft.com/en-us/azure/aks/concepts-storage)). Extra logs cost $2.30 per GB ([Azure Monitor costs](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/cost-logs)).
 
-Check three assumptions against your first weeks of usage. The flat-rate clause may remove the free tiers, making logs $9.20 and egress, which includes every response to a phone, $0.087 per GB. The weekday column assumes the disk, load balancer and IP bill while stopped. And an unexplained AKS meter, `FreeTierInfrastructureCost` at $0.05 an hour since 2026-10-01, would add $36.50 a month.
+Check these assumptions against real usage. Flat rates may remove the free tiers, making logs $9.20 and egress, including every response to a phone, $0.087 per GB. Disk, load balancer and IP are assumed to bill while stopped. An unexplained AKS meter, `FreeTierInfrastructureCost` at $0.05 an hour since 2026-10-01, would add $36.50 a month.
 
 ### Attributing spend and raising alerts
 
-An AKS cluster spends in two resource groups: yours, and the **node resource group**, by default `MC_<resource group>_<cluster>_<region>`, holding the scale set, disks, load balancer and IP ([AKS FAQ](https://learn.microsoft.com/en-us/azure/aks/faq)). With one resource group per team, every usage line names its team. Tags (`team`, `env`) add detail: `az aks update --tags` replaces the whole set and reaches the node resource group's load balancer and IP, while node pools take `--nodepool-tags` ([AKS tags](https://learn.microsoft.com/en-us/azure/aks/use-tags)).
+AKS spends in your resource group and the **node resource group** (default `MC_<resource group>_<cluster>_<region>`), which holds the scale set, disks, load balancer and IP ([AKS FAQ](https://learn.microsoft.com/en-us/azure/aks/faq)). One resource group per team attributes every usage line. `az aks update --tags` replaces all tags and reaches the load balancer and IP; node pools need `--nodepool-tags` ([AKS tags](https://learn.microsoft.com/en-us/azure/aks/use-tags)).
 
-No budget will email you at 80%, so name who reads the balance each week. An Azure Monitor [activity log alert](https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-create-activity-log-alert-rule) on your resource groups can report an administrative operation such as creating a disk: it watches events, not dollars, but a forgotten cluster shows up that day.
+No budget will email you, so name who reads the balance weekly. An Azure Monitor [activity log alert](https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-create-activity-log-alert-rule) reports operations such as creating a disk, not dollars.
 
 ## F.6 Cutting the bill without cutting corners
 
-Every cut trades money for something operational; name the trade in your report.
-
-**Stop what nobody uses.** `az aks stop` deallocates the control plane and nodes and keeps the cluster's state for up to 12 months ([stop and start](https://learn.microsoft.com/en-us/azure/aks/start-stop-cluster)). The price: 15–30 minutes before a restart, no guaranteed capacity, a possibly new API server IP, and deleted standalone pods. A PostgreSQL server restarts itself after seven days stopped ([stop a server](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/how-to-stop-server)).
+**Stop what nobody uses.** `az aks stop` deallocates control plane and nodes but keeps cluster state up to 12 months ([stop and start](https://learn.microsoft.com/en-us/azure/aks/start-stop-cluster)). The price is 15–30 minutes before a restart, no guaranteed capacity, perhaps a new API server IP, and lost standalone pods. Stopped PostgreSQL restarts itself after seven days ([stop a server](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/how-to-stop-server)).
 
 ```bash
 az aks stop --name "$AKS" --resource-group "$RG"
 az postgres flexible-server stop --resource-group "$RG" --name "$PG"
 ```
 
-**Right-size nodes.** B-series VMs are not supported in system node pools ([system pools](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)), but a `Standard_D2as_v5` costs $0.086 an hour against $0.096. The price is headroom: during a rolling update, old and new pods run side by side (section 21.7) and must fit within Interlude D's requests and limits.
+**Right-size nodes.** System node pools exclude B-series VMs ([system pools](https://learn.microsoft.com/en-us/azure/aks/use-system-pools)); `Standard_D2as_v5` costs $0.086 an hour against $0.096. The price is headroom: rolling updates must fit old and new pods (section 21.7).
 
-**Set autoscaler minimums deliberately.** With a minimum of one and a maximum of two, the second node exists only while pods cannot be scheduled ([cluster autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)):
+**Set autoscaler minimums deliberately.** A second node exists only while pods need it ([cluster autoscaler](https://learn.microsoft.com/en-us/azure/aks/cluster-autoscaler)):
 
 ```bash
 az aks nodepool update --resource-group "$RG" --cluster-name "$AKS" --name nodepool1 \
   --update-cluster-autoscaler --min-count 1 --max-count 2
 ```
 
-The price is minutes to add a node, and a scale-down evicts pods, which for Akka.NET means shard handoff. Raise the minimum before the final.
+The price is minutes to add a node, and shard handoff on scale-down. Raise the minimum before the final.
 
-**Ingest less, not shorter.** Retention below 31 days saves nothing, because it is included in the ingestion price ([retention](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure)). The levers are log levels, which container logs are collected, and trace sampling like section 19.8's one in ten. The price is evidence you cannot query at the final.
+**Ingest less, not shorter.** Ingestion includes 31 days' retention, so shortening saves nothing ([retention](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/data-retention-configure)). Raise log levels, collect fewer container logs, sample traces (section 19.8). The price is missing evidence.
 
-**Delete orphans.** A deleted VM or a volume with a `Retain` policy leaves a disk billing on its own ([unattached disks](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/find-unattached-disks)):
+**Delete orphans.** A deleted VM or `Retain` volume leaves a disk billing ([unattached disks](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/find-unattached-disks)); orphaned public IPs bill too. Deletion is irreversible: back up first (section 20.10). This lists unattached disks:
 
 ```bash
 az disk list --query '[?managedBy==`null`].[id]' -o tsv
 ```
-
-Public IPs left by deleted `LoadBalancer` services bill too. Deleting is irreversible, so back up first (section 20.10).
 
 > **Note:** the `az` and `adb` commands in this interlude, and F.5's statements about sponsorships and Cost Management, were checked against the linked pages on 2026-12-04. The commands were not run against a subscription or a phone, and the sample's CI does not run them; only F.5's `curl` query was run.
 
@@ -332,12 +380,3 @@ Public IPs left by deleted `LoadBalancer` services bill too. Deleting is irrever
 3. **Break it.** Remove the `AndroidPackageFormats` line from `Signing.targets`, publish a signed build with `-bl`, replay it with `dotnet msbuild <file>.binlog -v:diag`, and search for your throwaway password. Expect it on the `bundletool build-apks` line.
 4. **Break it.** Install your upload-signed APK with `adb install -r` over the debug-signed app on your demo phone or an emulator. Expect `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, and explain the refusal from F.2.
 5. **Extend.** Take a week of your own system's usage from the Sponsorships portal, or from the sponsorship's holder, and rebuild the F.5 table with real numbers. Say whether the free tiers applied, and add a missed row and one F.6 cut with its price.
-
-## Further reading
-
-- Microsoft, *Publish an Android app using the command line* (2026), https://learn.microsoft.com/en-us/dotnet/maui/android/deployment/publish-cli. Signing properties, `env:` and `file:`, and R8.
-- Android Developers, *Sign your app* (2026), https://developer.android.com/studio/publish/app-signing. Upload keys and Play App Signing.
-- Android Developers, *Run apps on a hardware device* (2026), https://developer.android.com/studio/run/device. Setting up the demo phone.
-- Android Developers, *Android developer verification FAQ* (2026), https://developer.android.com/developer-verification/guides/faq. Sideloading from 2027, and the `adb` exemption.
-- Microsoft, *Understand Cost Management data* (2026), https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data. The offers Cost Management supports, and the sponsorship it does not.
-- Microsoft, *Azure Retail Prices REST API* (2026), https://learn.microsoft.com/en-us/rest/api/cost-management/retail-prices/azure-retail-prices. The source of F.5's prices.

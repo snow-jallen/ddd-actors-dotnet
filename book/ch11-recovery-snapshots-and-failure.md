@@ -1,11 +1,5 @@
 # Chapter 11. Recovery, Snapshots, Durable State and Failure
 
-At 05:58 on a Monday the node that runs the Salt Lake City depot restarts after a patch. Two minutes later the night shift's buses start rolling in, and every one of them needs a connector. Before charge point `OHM-SLC-0042` can answer a single plug-in, it has to become again what it was at 05:57, and all it has to work with is the journal.
-
-That journal is not small. The charge point writes about 30 events a day and has been installed for two years. A driver reserved connector 2 at 05:50 for fifteen minutes, and the timer that would have expired the reservation lived in the process that stopped. And one row near the end of the journal was written by Friday's release candidate before it was rolled back; it carries a manifest that today's serializer has never seen.
-
-Chapter 10 followed one command to disk. This chapter follows the aggregate through the rest of its life: waking up, quickly and alongside hundreds of neighbours, keeping promises about time it cannot remember, failing in ways a caller can reason about, and, for one aggregate whose history nobody wants, forgetting on purpose.
-
 > **In this chapter you will:**
 >
 > - draw what happens between an actor's construction and its first command, and prove that a command sent during recovery is answered after it;
@@ -21,19 +15,111 @@ Chapter 10 followed one command to disk. This chapter follows the aggregate thro
 > git checkout ch10-s10
 > ```
 
-## 11.1 Recovery in depth
+::: story
 
-After the restart, the first `GetChargePointStatus` for `OHM-SLC-0042` arrives at a new actor with an empty state. Before its first reply, the shell must rebuild the aggregate exactly, without deciding, answering or causing anything.
+## The story: Fourteen
+
+What I have of the depot that Monday is the line Rachel sent Kevin, which that day ran to a paragraph, and one thing she told me later.
+
+At 05:50 she was in the depot office, twenty minutes into her shift. It was the first working morning of January and black outside, and the inversion had settled on the valley while we were away, so that every light in the yard had a gray ball of air round it. Beside the live board hung the comparison, which was all the depot ever saw of our new system. Its newest line said dispatch had held connector 2 of `OHM-SLC-0042` for a driver, for fifteen minutes.
+
+At 05:58 the comparison went blank. The live board next to it carried on. Rachel writes down the time of everything, and this once she added a remark: "05:58. Early, for once."
+
+Two minutes later the night buses began to roll in, every one of them wanting a connector, and the yard never noticed, because the old system still ran the yard. The third driver through the door asked her how her break had been. She had worked both weeks of it.
+
+Downtown, under Matt's desk, the one machine that ran the pilot had restarted. Before `OHM-SLC-0042` could answer anything, it had to become again what it had been at 05:57, and all it had to work with was its journal. The hold was written there. The timer that would have ended the hold at 06:05 was written nowhere, because it had lived in the process that stopped. When the comparison came back it had a row for every charge point in the yard but one.
+
+I knew none of this when I got in. I knew what I had done on Friday, and I had spent the weekend persuading myself that it was nothing, on the evidence that nothing looked different.
+
+Over the closure facilities had replaced every whiteboard on the floor. Ours was new and very white, and somebody had cut it, with care, to fit round the old top left corner: the box, the sentence, the count, DO NOT ERASE. Nobody had asked for that. They had read the sign.
+
+Kevin was standing at it with Rachel's lines from the closure on his phone. There were nine, one for each day the depot had run while we were gone, which was every weekday but Christmas, and he read all nine before he took the cap off the pen. Then he wrote 14 under the 5.
+
+I said good morning too brightly. I had practiced being ordinary all the way in.
+
+"Fourteen," he said. He was pleased, and he didn't mind my seeing it.
+
+Only then did he read what had come in that morning. Matt's, to the whole floor, said that everything at his end had been patched and restarted. Rachel's began with a time.
+
+"Fourteen." Janet was in the doorway. She had told the board the depot would switch that week. "You needed ten."
+
+"It said fourteen at 05:57." Kevin wrote 0 under it. "The pilot restarted at 05:58, and for one charger it has decided nothing since. A morning it has no answer for isn't a morning it agreed."
+
+"Who restarted it?"
+
+"I did." Matt had come up behind her with his mug. "I patch everything on the first Monday back. It was down for ninety seconds."
+
+"Two minutes before the first buses," Kevin said.
+
+"Nobody told me it had a shift."
+
+Nobody had. Linda would have asked, before the thing was a day old, whose machine it was and who said when it might stop. She had left in December and nobody had asked it since. I hadn't.
+
+"What's it doing when it comes back?" Matt asked.
+
+"Reading. Every charge point reads its journal from the first row and answers nothing until the last."
+
+"How long does that take?"
+
+"I don't know. Nothing measures it." Kevin did a sum on the new board, well clear of the box. The pilot's journal was three weeks old, a few hundred rows. But that charger wrote about 30 events a day and had stood in the yard for two years, and a journal as old as the charger would hold about twenty thousand.
+
+"Read from the top every time I patch," Matt said. "I'm going to keep patching."
+
+"You should."
+
+Janet had kept hold of one thing. "You said one charger. I'd like to know why that one before lunch." We listened to her go up the stairs.
+
+I had not spoken since the 0. I didn't know yet that the one charger was mine. My face knew. It had gone hot at the word "restarted".
+
+In Matt's corner Kevin sat down at the keyboard. `OHM-SLC-0042` had been asked for its status a dozen times and had not answered, while its neighbors answered before Matt's finger was off the key. Kevin opened its journal at the first row and started down the manifest column, the stored name beside each event.
+
+"You can stop reading from the top," I said. "It's near the end. Friday afternoon. It's mine."
+
+He stopped. He didn't turn round, so I told it to the back of his head, in the order it happened. On New Year's Day I had put a release candidate on that machine from my kitchen table. Inside the hour there was a line in the comparison that I couldn't explain, and I still can't. I took the candidate off. I told nobody.
+
+Kevin went to the end of the journal and found the first of them: a manifest he had never reviewed, on an event today's build had never seen.
+
+"It was still my patch," Matt said.
+
+"It was my row. Your patch is why we know this morning and not on the morning we switch."
+
+Matt finished his coffee. "Who's allowed to put a build on that machine?"
+
+"Nobody ever said. So I did."
+
+"It's a few dozen rows. I can have them out of there in five minutes."
+
+"Then the journal says something that didn't happen." Kevin said it to the screen. "In December you asked me who was allowed to change a row."
+
+"You said nobody."
+
+"It was a cheaper answer then."
+
+So today's build would get what it needed to read them. He asked how many kinds there were. I said the candidate had stored two that we didn't have.
+
+"Two. Then both are ours, for as long as there's a journal."
+
+He turned the chair then, and looked at me for the first time since I had started talking.
+
+"Who else knew?"
+
+"Nobody."
+
+He got up, pushed Matt's chair back under the desk, and went to his own desk by the window. He didn't ask another. I had until lunch.
+
+:::
+
+## 11.1 Recovery in depth
 
 ### Recovery is a fold
 
-Evans names this **reconstitution** and gives it a section of its own, apart from creating objects ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 6 "The Life Cycle of a Domain Object", section "Reconstituting Stored Objects"). Bringing a stored object back is not creating it, so no creation rules apply and nothing new happens in the domain. For an event-sourced aggregate, the state is the left fold of `Evolve` over the stored events, the same `Fold` Chapter 9's tests use. Akka.Persistence calls this **recovery** and [runs it whenever a persistent actor starts](https://getakka.net/articles/persistence/event-sourcing.html#recovery).
+An event-sourced aggregate's state is the left fold of `Evolve` over its stored events. Evans names rebuilding it **reconstitution** ([*Domain-Driven Design*](https://www.informit.com/store/domain-driven-design-tackling-complexity-in-the-heart-9780321125217), ch. 6 "The Life Cycle of a Domain Object", section "Reconstituting Stored Objects"); it is not creation, so no creation rules apply. Akka.Persistence calls it **recovery** and [runs it whenever a persistent actor starts](https://getakka.net/articles/persistence/event-sourcing.html#recovery).
 
-The fold is safe only because `Evolve` is what section 7.5 required: total, deterministic and silent. Total, because a replay that meets an event `Evolve` cannot handle cannot finish. Deterministic, because a fold that read a clock or a feature flag would rebuild a different state on Monday than the one decided on Friday. Silent, because recovery runs on every start: an `Evolve` that sent an email would send it again each time. Hence the rule written into this chapter's code: replay through `Evolve` only, never `Decide`, never a reply, never a side effect.
+The fold is safe only because `Evolve` is total, deterministic and silent (section 7.5): an unhandled event would stop the replay, a clock or feature flag would rebuild a different state, and a side effect would repeat on every start. So replay through `Evolve` only, never `Decide`, never a reply, never a side effect.
 
 ### The order of things
 
-The diagram shows the recovery of a charge point with 21 stored events and no snapshot, while a `ReserveConnector` arrives mid-replay. It follows tag `ch11-s01`'s test, which holds the replay at its first event:
+A charge point with 21 stored events and no snapshot receives a `ReserveConnector` during its replay:
 
 ```mermaid
 sequenceDiagram
@@ -60,15 +146,15 @@ sequenceDiagram
     ChargePointActor-->>TestActor: CommandAccepted(22), after the write
 ```
 
-The actor waits for a permit (section 11.3 says why), then asks the snapshot store for the latest snapshot. With none, no `SnapshotOffer` arrives, and the journal replays every event from sequence number 1, in order, each to a `Recover<T>` handler. After the last one, `RecoveryCompleted` arrives through `Recover` too, and only then does the actor handle commands. The `ReserveConnector` that arrived meanwhile is section 10.5's story again: Akka.Persistence [parks it in the internal stash](https://getakka.net/articles/persistence/event-sourcing.html#internal-stash) and unstashes it in arrival order once recovery is over, so it is decided against all 21 events and accepted as version 22. No command is ever decided against half a history.
+After the permit (section 11.3) and any snapshot (section 11.2), each stored event goes in order to a `Recover<T>` handler. Only after `RecoveryCompleted` does the actor handle commands; those arriving meanwhile [wait in the internal stash](https://getakka.net/articles/persistence/event-sourcing.html#internal-stash) and are handled in arrival order.
 
-Three properties expose the actor's position. `IsRecovering` is true while the replay is under way. `LastSequenceNr` is the sequence number of the last event applied, which is why the shell uses it as the aggregate's version. `SnapshotSequenceNr` needs care: Akka.NET 1.5.76 [documents it as returning `LastSequenceNr`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Eventsourced.cs#L259-L262), the number a snapshot taken now would carry, not the number of the snapshot the actor recovered from. During recovery, [`Sender` is the dead-letters reference](https://getakka.net/articles/persistence/event-sourcing.html#recovery), one more reason replay never replies.
+`IsRecovering` is true during the replay. `LastSequenceNr`, the sequence number of the last event applied, is the aggregate's version. `SnapshotSequenceNr` is a trap: Akka.NET 1.5.76 [documents it as returning `LastSequenceNr`](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/Eventsourced.cs#L259-L262), not the number of the snapshot recovered from. During recovery, [`Sender` is the dead-letters reference](https://getakka.net/articles/persistence/event-sourcing.html#recovery).
 
-Two settings, read from the running node, bound recovery. If the journal delivers nothing for `recovery-event-timeout`, 30 s, recovery fails (section 11.3). And Akka.Persistence.Sql reads events in batches of `replay-batch-size`, 1,000, so a long history costs a round trip per thousand events plus deserializing and applying each.
+Recovery fails if the journal delivers nothing for `recovery-event-timeout`, 30 s. Akka.Persistence.Sql reads events in batches of `replay-batch-size`, 1,000, so a long history costs a round trip per thousand events.
 
 ### The shell measures its own recovery
 
-Tag `ch11-s01` turns the recovery lambdas of section 10.10 into named methods and makes recovery visible:
+Tag `ch11-s01` logs each recovery:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s01
@@ -105,9 +191,9 @@ Tag `ch11-s01` turns the recovery lambdas of section 10.10 into named methods an
     }
 ```
 
-`_startedAt` is taken at construction, so the reported time includes the wait for a permit: it answers how long the charge point was unavailable, not how fast the database was. Unlike the `Apply` of a live write, `Replay` never calls `OnEventApplied`; whatever an event caused the first time, it has caused already.
+`_startedAt` is taken at construction, so the time includes the permit wait: it is how long the charge point was unavailable. Unlike a live write's `Apply`, `Replay` never calls `OnEventApplied`, because the event's consequences already happened.
 
-`RecoveryTests` records 21 events with one incarnation, stops it, and starts another with the same persistence id. One test reads the events back with `JournalProbe`, a helper that recovers a throwaway persistent actor and hands over what it replayed, and asserts that the new incarnation's status equals `ChargePoint.Fold(events).ToStatus(Charger, 21)`. Another sends a command into a held replay:
+`RecoveryTests` records 21 events, then starts a new incarnation. One test asserts that the recovered status equals the fold of the events, read back with `JournalProbe`, a helper that recovers a throwaway persistent actor. Another sends a command into a held replay:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/RecoveryTests.cs @ ch11-s01
@@ -129,7 +215,7 @@ Tag `ch11-s01` turns the recovery lambdas of section 10.10 into named methods an
     }
 ```
 
-`HeldWrite`, section 10.5's gate, is installed on `Journal.OnRecovery` this time. For 500 ms nothing comes back; then the reservation is accepted as version 22.
+`HeldWrite`, section 10.5's gate, holds the replay at its first event. Nothing is answered until the test opens it; then the reservation is accepted as version 22.
 
 > **Try it**
 >
@@ -144,19 +230,17 @@ Tag `ch11-s01` turns the recovery lambdas of section 10.10 into named methods an
 
 ## 11.2 Snapshots: a cache with a cost model
 
-The "size" row of the charge point's Aggregate Design Canvas (section 7.1) says about 10,000 events a year, for as long as the charger is on the wall. Recovery cost grows with that number without limit, and is paid on every restart, every shard rebalance and, from Chapter 12, every wake-up.
+A charge point writes about 10,000 events a year (section 7.1), and every restart, shard rebalance and wake-up replays its whole history.
 
 ### The idea: remember the fold, keep the facts
 
-A **snapshot** is the aggregate's state at one sequence number, stored so that recovery can start there. Recovery loads the latest snapshot, offers it to the actor as a `SnapshotOffer`, and replays only the **tail**, the events after it. The state is the same; only the work differs.
+A **snapshot** is the aggregate's state at one sequence number. Recovery offers the latest as a `SnapshotOffer` and replays only the **tail**, the events after it. The result is the same state, so a snapshot is a cache: ["The truth is the log. The database is a cache of a subset of the log."](https://www.cidrdb.org/cidr2015/Papers/CIDR15_Paper16.pdf) (Pat Helland, *Immutability Changes Everything*, CIDR 2015, section 2.1 "'Append-Only' Computing", p. 1). It never replaces the journal: the events stay, for projections and for when the snapshot's shape changes.
 
-That makes a snapshot a cache. Pat Helland put it in two short sentences: ["The truth is the log. The database is a cache of a subset of the log."](https://www.cidrdb.org/cidr2015/Papers/CIDR15_Paper16.pdf) (*Immutability Changes Everything*, CIDR 2015, section 2.1 "'Append-Only' Computing", p. 1). A snapshot is derived from the journal and never replaces it: the events stay, for Chapter 13's projections and for the day the snapshot's shape changes (Chapter 20).
-
-The cost model is simple. Recovery costs one snapshot load plus a tail of at most N − 1 events, however old the aggregate is; keeping snapshots costs a write every N events and one stored row. Choose N from the canvas's size estimate and the measured replay cost that section 11.1's INFO line reports. For a charge point, N = 100 means a snapshot about every three days. For the depot's `SitePowerBudget`, whose events bunch at shift change and often carry a whole allocation table, the canvas says "100, smaller at the depot"; measurement decides how much smaller.
+With a snapshot every N events, recovery costs one snapshot load plus at most N − 1 events, however old the aggregate; the price is a write every N events and one stored row. Choose N from the Aggregate Design Canvas's size estimate (section 7.1) and the replay cost in section 11.1's INFO line. For a charge point, N = 100 means a snapshot about every three days. The depot's `SitePowerBudget`, with bigger events in bursts, needs a smaller N, found by measuring.
 
 ### A snapshot is a DTO with its own manifest
 
-The tempting snapshot is `SaveSnapshot(State)`, wrong twice: `ChargePointState` is a union (section 10.2), and an in-memory model that is stored can no longer change shape without a migration. So tag `ch11-s02` adds `ChargePointSnapshot` (id, site and an array of connectors) with this hierarchy for one connector:
+`SaveSnapshot(State)` would be wrong twice: `ChargePointState` is a union (section 10.2), and a stored in-memory model cannot change shape without a migration. Tag `ch11-s02` adds `ChargePointSnapshot` (id, site and an array of connectors), with one connector stored as:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ConnectorSnapshot.cs @ ch11-s02
@@ -185,11 +269,11 @@ public closed record ConnectorSnapshot(int Number, Power MaxPower)
 }
 ```
 
-The connector's state union becomes the case of a closed record, written with a permanent `"$kind"`, each case carrying only what is true in that state. The manifest is `charging.charge-point-snapshot.v1`, next to the events in `ChargingSerializer`, with a golden file that holds one connector in each state. `ChargePointSnapshotMapping` converts in both directions with exhaustive switches; an unregistered charge point maps to `null`, meaning nothing worth keeping. `ChargingSession` and `SitePowerBudget` get the same treatment.
+The manifest is `charging.charge-point-snapshot.v1`, registered in `ChargingSerializer`, with a golden file. `ChargePointSnapshotMapping` converts both ways; an unregistered charge point maps to `null`, and nothing is saved. `ChargingSession` and `SitePowerBudget` work the same way.
 
 ### Snapshots in the shell
 
-`DeciderActor` accepts the offer first and cleans up after each save:
+`DeciderActor` accepts the offer and cleans up after each save:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s02
@@ -209,9 +293,7 @@ The connector's state union becomes the case of a closed record, written with a 
             DeleteSnapshots(new SnapshotSelectionCriteria(saved.Metadata.SequenceNr - 1)));
 ```
 
-`_snapshotSequenceNr` remembers which snapshot the actor recovered from, because `SnapshotSequenceNr` does not; the INFO line now says `snapshot at 100` or `no snapshot`. A successful save deletes every older snapshot, so one per aggregate is kept. A failed save is logged at WARNING and changes nothing else: it costs replay time on the next recovery, never a decision.
-
-When to snapshot is the subclass's choice; how is the base class's:
+A failed save is logged at WARNING and costs replay time on the next recovery, never a decision. The subclass chooses when to snapshot:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s02
@@ -236,11 +318,11 @@ When to snapshot is the subclass's choice; how is the base class's:
     }
 ```
 
-`SaveSnapshot` is asynchronous: the next command does not wait, and the result arrives later as a message. The check sits one line before the `OnEventApplied` hook rather than inside it, so a subclass that overrides the hook for timers (section 11.4) cannot switch snapshots off by forgetting `base`.
+The check sits outside `OnEventApplied`, so a subclass overriding that hook without calling `base` cannot switch snapshots off.
 
 > **Warning:** keep `snapshot-is-optional` off, [its default](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L193-L200). Turned on, recovery skips a snapshot it cannot read and replays from event 1, which is harmless only while every event still exists. Section 11.7 builds an aggregate for which that is false.
 
-`RecoveryTests` gains the test that matters: 105 events, a snapshot at 100, and a recovery that logs `: snapshot at 100, 5 events replayed` and reaches exactly the status of `ChargePoint.Fold` over all 105 events, read back by `JournalProbe`, which ignores snapshots. The journal tour of section 10.8 gains its missing row: after 200 commands on SQLite, `Given_200_events_then_one_snapshot_row_remains_and_every_event_stays` finds one row in the `snapshot` table:
+After 105 events, recovery logs `: snapshot at 100, 5 events replayed` and reaches the same status as a full fold. After 200 commands on SQLite, all 200 journal rows remain and the `snapshot` table holds one row:
 
 | Column | Value |
 |---|---|
@@ -250,8 +332,6 @@ When to snapshot is the subclass's choice; how is the base class's:
 | `manifest` | `charging.charge-point-snapshot.v1` |
 | `serializer_id` | `9101`, the events' `ChargingSerializer` |
 | `snapshot` | JSON: `{"chargePointId":"OHM-SLC-0042","siteId":"slc-depot",...` |
-
-All 200 journal rows are still there.
 
 > **Try it**
 >
@@ -264,13 +344,89 @@ All 200 journal rows are still there.
 >
 > The diff shows `27 files changed, 872 insertions(+), 12 deletions(-)`. The run reports `total: 1116`, `failed: 0`, including `Given_a_snapshot_and_a_tail_when_recovering_then_it_equals_a_full_replay`.
 
-## 11.3 Recovery at scale: throttling, storms and the poison event
+::: story
 
-Back at 05:58, the depot's Device Gateway reconnects every charger at once. Each message starts an actor, each actor starts a replay, and hundreds of aggregates want the same database at the same moment.
+## The story: Five minutes
+
+I went up to Janet's office before lunch, by the stairs, saying it over to myself in the order it happened. Russ was in the other chair. I stopped in the doorway so that Janet could send him out, and she didn't.
+
+"Good morning, Emily," Russ said. He is always polite to me. I have never found it restful.
+
+So I told it to both of them: New Year's Day, my kitchen table, the candidate on and off again inside the hour, the weekend I said nothing, Matt's patch at 05:58, the rows, Matt's offer to have them out again in five minutes. I left out my father calling in the middle of it to ask whether I was working. That one wasn't Janet's. She did not interrupt. Russ looked out of the window. I took it for manners.
+
+"Five minutes," Janet said. She will always find the cheap thing in a list. "And you turned that down."
+
+"Kevin did. Then the journal says something that didn't happen. He's right. The build learns to read them."
+
+"You did this alone. Why?"
+
+"You asked if you could tell them the first week back. I said yes. I wanted what we switched to to have met the depot first."
+
+"So it was for my date."
+
+"It was my candidate."
+
+She considered me for long enough that I began to hear the heating. Northgate's letter lay on the desk between us, with her name at the top of it. "I gave them a week. Now I take it back, and I would like to do that once." She turned her legal pad round and slid it across. "Write down what I'm going to say."
+
+I wrote four sentences, standing, with her pen. The new system stopped agreeing with the depot on Monday. The depot was never over its limit. The team lead made a change alone during the closure. The ten days begin again on the first day the two agree.
+
+She turned the pad back and read them twice. "There's no date in it. Good. They've had one from me." Then she altered the third sentence, so that it was the team that had made the change.
+
+"They don't need your name. They have mine."
+
+I had climbed the stairs with a sentence ready for being blamed. For this I had nothing, and what came out was "Thank you," in the voice of someone signing for a parcel she hadn't ordered.
+
+Russ spoke then, mildly, and to Janet. "In December I called that a date with nobody in the building behind it." He left a space after it, and nobody put anything in the space. "The price for the bigger connection is on its way."
+
+He hadn't raised his voice. He had also been right in December, before I had done anything at all, which I thought was a bit much.
+
+I went over it on the way down. Janet had put her own name in front of the board, where mine belonged, and I had said thank you.
+
+In the middle of the afternoon Janet had me back up. At the review Irene had asked to be told when something changed, and not when it was mended, and Janet had taken that as a promise of her own. So she was phoning her, on the speaker, and she wanted me standing there while she did it. She told it in less time than I had.
+
+I thought I could see Irene listening: the paper notebook open, the pencil not yet moving.
+
+"Was the depot over its limit."
+
+"No."
+
+"Then I have nothing to write down. Who may put software on that machine?"
+
+Janet looked at me. Matt had asked me the same thing that morning, and all I had been able to tell him was that nobody ever said. Now it was the grid company asking, on a speakerphone, and somebody had to have said.
+
+"As of this morning, Matt," I said. "And nobody else."
+
+There was a pause about as long as it takes to write a name.
+
+"Thank you. That's what I needed."
+
+I went down and told Matt what I had made him. "All right," he said, and that was the ceremony.
+
+The rest of the week was quiet, and I have never liked quiet. On Tuesday Kevin printed the two names, went down them in pencil, four days late, and signed the printout. He reviewed my change the same way. It came back with eleven comments, each one a whole sentence with a period at the end, and the word "fine" was not among them. The sixth began "Emily," with a comma, and asked me to confirm the spelling of a name that would now be stored for as long as there was a journal. I confirmed the spelling. At noon he unwrapped his sandwich at his desk, where I had eaten most days before Christmas, and I found that I needed to be at mine. The build went on late that day, and `OHM-SLC-0042` answered the first time it was asked.
+
+Before six on Wednesday Rachel sent a photograph of the comparison, her fingertip under one line: connector 2, reserved since 05:50 on Monday. That hold had run out at 06:05. The timer that should have ended it had been in the process Matt stopped, and it was in no row. Kevin asked her whether a hold two days stale spoiled the day. Nobody had asked for connector 2, she wrote back, so the day counted.
+
+Matt had a question of his own, and he had plainly been carrying it since Monday. That had been one depot. What was it when it was every site, thousands of chargers, most of them idle, all in memory, all reading at once the next time he patched? Kevin looked at the sum he had left on the whiteboard. For the second time that week he had no number.
+
+On Friday the last number in the box was 3, under a 0 and a 14 that stayed where they were. The board had been told there was no date. Matt came by the Sessions room with his mug and stood in front of the box for a while.
+
+"Three. I haven't patched anything."
+
+"Thank you," Kevin said.
+
+Matt went on looking at the 3. "I'll have to, some time."
+
+"I know."
+
+At five Kevin put his coat on, pushed his chair in, and said good night to Matt.
+
+:::
+
+## 11.3 Recovery at scale: throttling, storms and the poison event
 
 ### Throttling and estimating the storm
 
-Akka.Persistence guards the journal with a **recovery permitter**: a persistent actor may not begin its replay until it holds one of a fixed number of permits, [`akka.persistence.max-concurrent-recoveries`, 50 by default](https://getakka.net/articles/persistence/event-sourcing.html#recovery). The 51st charge point waits, its messages stashed, until one of the first 50 finishes. Tag `ch11-s03` writes the default down in the composition root, so that it is a decision rather than an accident:
+Akka.Persistence guards the journal with a **recovery permitter**: a persistent actor may not begin its replay until it holds one of a fixed number of permits, [`akka.persistence.max-concurrent-recoveries`, 50 by default](https://getakka.net/articles/persistence/event-sourcing.html#recovery). The 51st actor waits, its messages stashed, until one finishes. Tag `ch11-s03` writes the default down:
 
 ```csharp
 // File: src/Ohmline.Node/Program.cs @ ch11-s03
@@ -282,15 +438,15 @@ builder.Services.AddAkka("ohmline", akka => akka
     .AddHocon("akka.persistence.max-concurrent-recoveries = 50", HoconAddMode.Prepend)
 ```
 
-A **recovery storm** is the burst of replays after a restart, a failover or a shard rebalance. Estimate it before it happens: entities × events per entity ÷ replay rate. Only measurement gives the replay rate, and section 11.1's INFO lines are that measurement. The other two terms are where design helps. Suppose a node hosts 1,000 charge points of the depot's age, 20,000 events each. Without snapshots, a storm replays 20 million events. With a snapshot every 100 events, it loads 1,000 snapshots and replays fewer than 100,000 events, two hundred times less work for the same states. Passivation (section 11.5) shrinks the first term, and Vernon's second rule, small aggregates ([*Implementing Domain-Driven Design*](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=3), ch. 10 "Aggregates", "Rule: Design Small Aggregates"), keeps the second one modest.
+A **recovery storm** is the burst of replays after a restart, a failover or a shard rebalance. Estimate its length as entities × events per entity ÷ replay rate; section 11.1's INFO lines measure the rate. For 1,000 charge points with 20,000 events each, a storm replays 20 million events; with a snapshot every 100, it loads 1,000 snapshots and replays fewer than 100,000. Passivation (section 11.5) shrinks the first term, and Vernon's second rule, small aggregates ([*Implementing Domain-Driven Design*](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=3), ch. 10 "Aggregates", "Rule: Design Small Aggregates"), keeps the second small.
 
 ### When the journal itself is sick
 
-A database that is down does not fail fast on its own: each call waits for its timeout while stashes grow. Akka.Persistence [wraps each journal and snapshot store in a **circuit breaker**](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L136-L140), Michael Nygard's stability pattern from [*Release It!*](https://pragprog.com/titles/mnee2/release-it-second-edition/) (2nd ed., ch. 5 "Stability Patterns", "Circuit Breaker"): after a run of failures or timeouts it opens and fails calls at once, and after a pause it lets one call through to test the water. The defaults read from the node are `max-failures = 10`, `call-timeout = 10s` and `reset-timeout = 30s` for the journal (Akka.Persistence.Sql sets no breaker of its own, so these fallbacks apply), and 5, 20 s and 60 s for the snapshot store. An open breaker turns an outage into fast, uniform failures of recoveries and writes.
+When a database is down, each call waits for its timeout while stashes grow. So Akka.Persistence [wraps each journal and snapshot store in a **circuit breaker**](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/core/Akka.Persistence/persistence.conf#L136-L140), Michael Nygard's stability pattern from [*Release It!*](https://pragprog.com/titles/mnee2/release-it-second-edition/) (2nd ed., ch. 5 "Stability Patterns", "Circuit Breaker"): after a run of failures or timeouts it opens and fails calls at once, and after a pause it lets one call through as a test. The defaults are `max-failures = 10`, `call-timeout = 10s` and `reset-timeout = 30s` for the journal, and 5, 20 s and 60 s for the snapshot store; Akka.Persistence.Sql sets no breaker of its own, so these apply.
 
 ### When recovery fails
 
-A replay fails when the journal cannot be read (an outage, or 30 s of silence), when an event cannot be deserialized, or when `Evolve` throws. Akka.Persistence then [calls `OnRecoveryFailure` and stops the actor](https://getakka.net/articles/persistence/event-sourcing.html#failures), the only safe choice for an actor that could not rebuild its state. The messages that waited for the replay become dead letters. `DeciderActor` overrides the callback to write one ERROR line an operator can act on:
+A replay fails when the journal cannot be read, when an event cannot be deserialized, or when `Evolve` throws. Akka.Persistence then [calls `OnRecoveryFailure` and stops the actor](https://getakka.net/articles/persistence/event-sourcing.html#failures), and the messages that waited for the replay become dead letters. `DeciderActor` overrides the callback to log one ERROR line an operator can act on:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s03
@@ -308,21 +464,21 @@ A replay fails when the journal cannot be read (an outage, or 30 s of silence), 
     }
 ```
 
-The line names the persistence id, the last sequence number recovered and, when known, the event type `Evolve` choked on or the manifest the serializer refused, which a new `UnknownManifestException` carries out of `ManifestJsonSerializer.FromBinary`.
+The serializer throws `UnknownManifestException` with the manifest it refused.
 
 ### The poison event
 
-Now replay Friday's mistake. Every time `OHM-SLC-0042` starts, its replay reaches the release candidate's row and fails. The next message starts it again, and it fails again, identically: its neighbours are fine, and this charge point times out on every request, forever. That row is a **poison event**.
+A **poison event** is a row that fails its aggregate's recovery on every start, such as one with a manifest the serializer has never seen.
 
-`PoisonEventTests` builds exactly this on SQLite: it registers the charge point through a real node, stops the node, inserts a journal row by hand with sequence number 2, identifier 9101 and the manifest `charging.connector-teleported.v1`, restarts, and asks twice. Nobody gets an answer, and both attempts log the line the test asserts verbatim: `Recovery of charge-point-OHM-SLC-0042 failed after sequence number 0, on an event with the unknown manifest 'charging.connector-teleported.v1'. The actor stops; see docs/runbooks/poison-event.md`.
+`PoisonEventTests` registers a charge point, inserts such a row by hand as event 2, and restarts. Every request goes unanswered and logs: `Recovery of charge-point-OHM-SLC-0042 failed after sequence number 0, on an event with the unknown manifest 'charging.connector-teleported.v1'. The actor stops; see docs/runbooks/poison-event.md`.
 
-Read the sequence number with care. Event 1 is a valid registration, yet the line says 0: Akka.Persistence.Sql deserializes up to `replay-batch-size` rows before the actor sees any, so one bad row fails its whole batch. The number is a lower bound. `RecoveryFailureTests` covers the outage case with `WithJournalRecovery(recovery => recovery.Fail())`: the actor stops, a watching probe sees `Terminated`, and the status request that waited is never answered.
+The sequence number is a lower bound. Event 1 is valid, yet the line says 0: Akka.Persistence.Sql deserializes up to `replay-batch-size` rows before the actor sees any, so one bad row fails its whole batch.
 
-The new runbook, `docs/runbooks/poison-event.md`, says how to recognize the poison, find the row with one `SELECT`, and fix it, in order of preference: roll forward to a version whose serializer knows the manifest; teach the serializer the old shape, with the manifest registered again or an upcaster (Chapter 20) and a golden file; or make `Evolve` total if it threw.
+The runbook, `docs/runbooks/poison-event.md`, finds the row with one `SELECT` and lists the fixes in order of preference: roll forward to a version whose serializer knows the manifest; teach the serializer the old shape, by registering the manifest again or with an **upcaster**, code that converts an old stored shape to the current one on reading (Chapter 20), plus a golden file; or make `Evolve` total if it threw.
 
 > **Anti-pattern: editing journal rows to fix a poison event.** It looks like a five-minute fix. But projections have read that row and their offsets point past it, a deleted row leaves a gap nothing explains, and an edit changes history without an event to say so. If the domain needs a correction, a command makes it, through the decider, once the aggregate recovers.
 
-The one row you may delete is an unreadable *snapshot*: it is a cache, and the aggregate recovers from its events. Section 11.7 meets the aggregate for which even that is false.
+The one row you may delete is an unreadable *snapshot*, because it is a cache; section 11.7 has the exception.
 
 > **Try it**
 >
@@ -337,17 +493,17 @@ The one row you may delete is an unreadable *snapshot*: it is a cache, and the a
 
 ## 11.4 Timers derived from state: reservation expiry
 
-A driver reserves connector 2 at 07:40 for fifteen minutes, and if nobody else asks about connector 2, nothing notices 07:55 pass. Since section 7.4 the decider lets another driver take a lapsed reservation, but until someone tries, the status, Chapter 13's live board and every app still say "reserved", and no `ReservationExpired` fact exists. Some events happen because time passed, not because someone asked; Chapter 4's EventStorming board marks them with a lilac sticky and a clock.
+The decider lets another driver take a lapsed reservation (section 7.4), but until someone tries, the status still says "reserved" and no `ReservationExpired` fact exists.
 
 ### Time asks, the decider decides
 
-The decider cannot act on time: it reads time only from the `DecisionContext` it is given. So the shell turns the passing of time into a command. When a reservation is made, the actor starts a timer due at `ExpiresAt`; when it fires, the actor sends itself `ExpireReservation`, which goes through `Decide` like any other command. The timer expires nothing. It asks, and the decider answers with its own rule, `held.HasExpiredAt(context.Now)`; a timer that fires early, or after the driver has plugged in, writes nothing.
+A reservation starts a timer due at `ExpiresAt`; when it fires, `ExpireReservation` goes through `Decide`, which applies its own rule, `held.HasExpiredAt(context.Now)`. A timer that fires early, or after the driver has plugged in, writes nothing.
 
-Timers live in the actor's memory and die with it; nothing about them is in the journal. A new incarnation has no timers, but it has the state, which says which connectors are reserved and until when. So timers are not persisted; they are **derived from state**, armed after every event that changes a connector and re-armed after every recovery.
+Timers die with the actor, but its recovered state says which connectors are reserved and until when. So timers are never persisted but **derived from state**: armed after every event that changes a connector and re-armed after every recovery.
 
 ### The code
 
-Tag `ch11-s04` makes `ChargePointActor` implement `IWithTimers`; Akka.NET sets its `Timers` property before the actor starts and cancels every timer when it stops. The constructor maps the timer's private message to a command:
+Tag `ch11-s04` makes `ChargePointActor` implement `IWithTimers`; Akka.NET cancels its `Timers` when it stops. The timer's message becomes a command:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ChargePointActor.cs @ ch11-s04
@@ -357,7 +513,7 @@ Tag `ch11-s04` makes `ChargePointActor` implement `IWithTimers`; Akka.NET sets i
             ActorRefs.Nobody));
 ```
 
-For that, the base class's private `Handle(TCommand)` became `protected void Handle(TCommand command, IActorRef replyTo)`; a timer passes `ActorRefs.Nobody`, because nobody waits for its answer. The two hooks of section 10.10 do the arming:
+`Handle` now takes a `replyTo`; nobody waits for a timer's answer. The two hooks of section 10.10 arm the timers:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ChargePointActor.cs @ ch11-s04
@@ -386,7 +542,7 @@ For that, the base class's private `Handle(TCommand)` became `protected void Han
     }
 ```
 
-`FollowReservation` is the one place that relates a timer to state:
+`FollowReservation` makes the timer agree with the state:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Actors/ChargePoints/ChargePointActor.cs @ ch11-s04
@@ -417,11 +573,9 @@ For that, the base class's private `Handle(TCommand)` became `protected void Han
         : INoSerializationVerificationNeeded;
 ```
 
-Timers are keyed `reservation-{n}`, and starting one under an existing key replaces it. Any connector event makes its timer agree with the connector's new state: started if reserved, cancelled otherwise. The delay comes from the injected `TimeProvider`, and a reservation that lapsed while no actor existed gets a zero delay. `ReservationTimeUp` never leaves the actor, so it implements `INoSerializationVerificationNeeded`.
-
 ### Testing time on two clocks
 
-The decider's clock is a `FakeTimeProvider`, but Akka's timers run on Akka's scheduler, which has its own clock. `ReservationExpiryTests` therefore runs on `ActorTestConfig.VirtualTime`, which swaps in Akka.TestKit's `TestScheduler`, and a helper advances both clocks together. Short real intervals would not do: the hold is a fixed 15 minutes in the decider, and no test should wait for it, or race it. The test that matters most lets the reservation lapse while no actor exists:
+The decider's clock is a `FakeTimeProvider`, but Akka's timers run on its scheduler's own clock. `ReservationExpiryTests` therefore uses `ActorTestConfig.VirtualTime`, which swaps in Akka.TestKit's `TestScheduler`, and a helper advances both clocks together. Here the reservation lapses while no actor exists:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/ChargePoints/ReservationExpiryTests.cs @ ch11-s04
@@ -441,8 +595,6 @@ The decider's clock is a `FakeTimeProvider`, but Akka's timers run on Akka's sch
     }
 ```
 
-The new incarnation recovers version 2, re-arms the timer with a zero delay, and the timer fires as soon as the scheduler moves, even by zero; the decider then writes `ReservationExpired` as version 3. Four more tests cover expiry on time, no expiry a second early, none after a cancellation, and expiry after a restart with time left.
-
 > **Note:** re-arming timers on recovery made an older test racy. `TwoIncarnationsTests` (section 10.9) recovered its second incarnation with a clock 16 minutes after the reservation, so the recovered timer wrote at once and raced the first incarnation for sequence number 3. It was fixed forward in `ch11-s04` and recorded in the errata. Recovered timers are behaviour, and behaviour shows up in tests that never mentioned it.
 
 > **Try it**
@@ -458,7 +610,7 @@ The new incarnation recovers version 2, re-arms the timer with a zero delay, and
 
 ## 11.5 Passivation and rehydration: an entity's life
 
-Ohmline has thousands of charge points, most of them idle most of the day, and keeping each in memory forever would make a node grow with the business instead of its activity. Since an actor can be rebuilt at any moment from its snapshot and tail, and re-arms its own timers when it is, an idle one can be put away and brought back on demand. Chapter 12's cluster sharding automates this lifecycle; here is a preview:
+Because an actor can be rebuilt from its snapshot and tail, an idle one can leave memory and return on demand, which Chapter 12's cluster sharding automates:
 
 ```mermaid
 stateDiagram-v2
@@ -474,21 +626,21 @@ stateDiagram-v2
     Absent --> Recovering: next message, snapshot plus tail
 ```
 
-An entity is **created by its first message**: nobody constructs charge point `OHM-SLC-0042`; a message addressed to it makes the shard start it. It **recovers**, then **serves**. When no message has arrived for a while ([120 s by default](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf#L31-L34) in Akka.NET's sharding), it is **idle**, and the shard **passivates** it: it buffers new messages for the entity and asks it to stop with its **hand-off stop message**. [Akka.NET's default for that message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#shard-re-balancing); section 12.4 replaces it with an ordinary message that queues behind anything in the mailbox or the internal stash, so a write in flight finishes and its sender is answered first. Then the entity is **absent**: nothing of it in memory, all of it in the journal. The next message **rehydrates** it from its snapshot plus the tail. A failed write or recovery reaches the same absent state by a ruder path (section 11.6).
+An entity, sharding's word for such an actor, is **created by its first message**, **recovers**, then **serves**. After [120 s by default](https://github.com/akkadotnet/akka.net/blob/1.5.76/src/contrib/cluster/Akka.Cluster.Sharding/reference.conf#L31-L34) without a message it is **idle**, and its shard, the group of entities it belongs to, **passivates** it: it buffers new messages and sends the entity a **hand-off stop message**. [Akka.NET's default for that message is `PoisonPill`](https://getakka.net/articles/clustering/cluster-sharding.html#shard-re-balancing); section 12.4 replaces it with an ordinary message that queues behind the mailbox and the internal stash, so a write in flight finishes and its sender is answered first. The entity is then **absent**, all of it in the journal, until the next message **rehydrates** it.
 
-Three consequences follow. **Memory** holds only active entities, so a node's footprint follows traffic, not the catalog. **Timers** survive passivation although the actor does not: when any message rehydrates a charge point after 07:55, section 11.4's `OnRecovered` finds the lapsed reservation and expires it at once, which is the test `Given_a_reservation_that_lapsed_while_stopped_when_recovered_then_it_expires` with a plain stop standing in for passivation. Only a message wakes it, though; a process that must act on time with nobody asking needs to stay alive, which is why Chapter 15's journey actor uses remember-entities. And **recovery storms** (section 11.3) shrink, because a restart rehydrates the entities that receive messages, not all of them.
+**Memory** therefore follows traffic, not the number of chargers. **Timers** are re-armed by rehydration, but only a message wakes the entity, so a process that must act on time unasked must stay alive, as Chapter 15's journey actor does with sharding's remember-entities setting. **Recovery storms** shrink, because only entities receiving messages are rehydrated.
 
 > **Anti-pattern: `Context.Stop(Self)` or PoisonPill in sharded or persistent actors.** [`PoisonPill` is handled by the actor cell itself](https://getakka.net/articles/persistence/event-sourcing.html#safely-shutting-down-persistent-actors), so it does not wait in the internal stash behind a write in flight: the actor can stop between `PersistAll` and its callbacks, and the commands stashed behind the write are lost. [`Context.Stop(Self)`](https://getakka.net/articles/clustering/cluster-sharding.html#passivation) leaves the shard believing the entity is alive, so messages sent meanwhile go to a dead actor. Section 12.4 replaces both with passivation through a custom stop message, and its branch `wrong/ch12-s04-context-stop` shows what is lost.
 
-The practical rule: recovery must be cheap, because passivation makes it routine, and complete, because everything the actor needs after rehydration, including its promises about time, must follow from the journal.
+Recovery must be cheap, because passivation makes it routine, and complete: everything needed, timers included, must follow from the journal.
 
 ## 11.6 Failure semantics: errors versus failures
 
-One driver asks for a connector another driver holds, and the decider says `reserved-for-another-token`. At the same moment another reservation meets a journal that has lost its database. The first is the domain working as designed; the second is the system unable to keep a promise. Treating them alike would be wrong both ways.
+One driver asks for a connector another driver holds, and the decider says `reserved-for-another-token`. At the same moment another reservation meets a journal that has lost its database. The first is the domain working as designed; the second is the system unable to keep a promise.
 
 ### Three things that go wrong
 
-Scott Wlaschin separates **domain errors**, outcomes the business expects and names, from infrastructure errors and panics ([*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), ch. 10 "Implementation: Working with Errors", section "Working with Domain Errors"). His post ["Against Railway-Oriented Programming"](https://fsharpforfunandprofit.com/posts/against-railway-oriented-programming/#when-should-you-use-result) restates the split and says infrastructure errors "are not part of any business process" (section "When should you use Result?"). [Akka.Persistence splits](https://getakka.net/articles/persistence/event-sourcing.html#failures) the second kind once more:
+Scott Wlaschin separates **domain errors**, outcomes the business expects and names, from infrastructure errors and panics ([*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/), ch. 10 "Implementation: Working with Errors", section "Working with Domain Errors"). Infrastructure errors "are not part of any business process" (["Against Railway-Oriented Programming"](https://fsharpforfunandprofit.com/posts/against-railway-oriented-programming/#when-should-you-use-result), section "When should you use Result?"). [Akka.Persistence splits](https://getakka.net/articles/persistence/event-sourcing.html#failures) those once more:
 
 | What happened | Example | Akka.NET's response | The caller sees |
 |---|---|---|---|
@@ -496,11 +648,11 @@ Scott Wlaschin separates **domain errors**, outcomes the business expects and na
 | Persist failure | Database down or timed out; a second writer (section 10.9) | `OnPersistFailure`, then the actor stops | No reply at all |
 | Persist rejection | The journal refused the events before writing, such as a serialization error | `OnPersistRejected`; the actor lives on | `CommandRejected` with `persistence-rejected` |
 
-The asymmetry is deliberate. After a **persist failure** the actor cannot know whether the write reached the database; the request may have timed out after the commit. Its memory may or may not match the journal, so it stops, and only a new incarnation that recovers what was actually stored can be trusted. A **rejection** happens before anything is written, so the actor knows where it stands: nothing stored, no event handler run.
+After a **persist failure** the actor cannot know whether the write reached the database, because a request can time out after the commit, so its memory may not match the journal; only a new incarnation, recovered from what was stored, can be trusted. A **rejection** stores nothing.
 
 ### A failed write
 
-The diagram combines two cases of `PersistenceFailureTests`: a command arrives behind the failing write, and, in a separate test, a backoff supervisor starts the actor again:
+A second command waits behind this failing write; a backoff supervisor restarts the actor:
 
 ```mermaid
 sequenceDiagram
@@ -520,11 +672,11 @@ sequenceDiagram
     ChargePointActor->>Journal: recover: version 1, connector available
 ```
 
-Nobody is told anything, and the stashed commands become dead letters. Every caller must cope with no reply anyway, because a node can die mid-request, and the cure is the same: retry with the same command id, which section 12.6 teaches the shell to recognize, Vernon's Idempotent Receiver from [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (ch. 9 "Message Endpoints", "Idempotent Receiver", p. 382).
+Every caller must cope with no reply, because a node can die mid-request. Retry with the same command id, which section 12.6 teaches the shell to recognize: Vernon's Idempotent Receiver from [*Reactive Messaging Patterns with the Actor Model*](https://www.informit.com/store/reactive-messaging-patterns-with-the-actor-model-applications-9780133846836) (ch. 9 "Message Endpoints", "Idempotent Receiver", p. 382).
 
 ### A rejected write
 
-A rejection keeps the actor alive. Akka.NET calls `OnPersistRejected` once per rejected event, runs no event handler, and, on 1.5.76, which the sample pins, does not run `PersistAll`'s completion callback either:
+On a rejection, Akka.NET calls `OnPersistRejected` once per rejected event and runs no event handler. On 1.5.76, the sample's version, it skips `PersistAll`'s completion callback too:
 
 ```mermaid
 sequenceDiagram
@@ -543,11 +695,11 @@ sequenceDiagram
     ChargePointActor-->>TestActor: CommandAccepted(3)
 ```
 
-So the shell must answer a rejection itself. Chapter 10's shell replied only from the completion callback, and on 1.5.76 it leaves the caller waiting for a reply that never comes. On Akka.NET 1.5.57 to 1.5.74 it was worse: those versions still ran the completion callback after a rejection, a defect [fixed in 1.5.75](https://github.com/akkadotnet/akka.net/pull/8950), so Chapter 10's shell answered `CommandAccepted` for a write that was never stored. This section's tests exposed that while the sample was on 1.5.73. And the rejected event used up its sequence number: the journal holds one event, `LastSequenceNr` is 2, and the next accepted command is version 3. Versions are monotonic, not contiguous; callers compare them and never count them.
+Chapter 10's shell replies only from that callback, so its caller never gets a reply; the shell must answer a rejection itself. Akka.NET 1.5.57 to 1.5.74 still ran that callback after a rejection, a defect [fixed in 1.5.75](https://github.com/akkadotnet/akka.net/pull/8950), so there the shell answered `CommandAccepted` for an unstored write. The rejected event also uses up its sequence number, so versions are monotonic, not contiguous; callers compare them, never count them.
 
 ### The code
 
-Tag `ch11-s06` remembers who waits for the write and answers once, from whichever callback comes first. On 1.5.76 a stored write reaches only the completion callback and a rejected one only `OnPersistRejected`, but answering once still matters, because `OnPersistRejected` runs once per event of the batch. The same rule kept the shell right on the versions with the defect, where the completion callback found nobody left to tell:
+Tag `ch11-s06` remembers who waits for the write. The first callback answers; later ones, such as `OnPersistRejected` for the batch's other events, find nobody to tell:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s06
@@ -577,7 +729,7 @@ Tag `ch11-s06` remembers who waits for the write and answers once, from whicheve
     }
 ```
 
-A rejection is logged at ERROR, because it is a bug in the code or the serializer, not a domain outcome, and becomes a reply with the new `ShellRejectionCodes.PersistenceRejected`, through an abstract `Rejected(string code, string message)` each actor maps to its context's reply type:
+A rejection is logged at ERROR: it is a bug in the code or serializer, not a domain outcome. Each actor implements `Rejected(string code, string message)` to build its context's reply type:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/DeciderActor.cs @ ch11-s06
@@ -597,7 +749,7 @@ A rejection is logged at ERROR, because it is a bug in the code or the serialize
     }
 ```
 
-`OnPersistFailure` only logs; Akka.NET stops the actor when it returns. Something must start the actor again. Until Chapter 12, the only place the node creates charge points is `ChargePointDirectory`, so each charge point now runs under a `BackoffSupervisor` built with `Backoff.OnStop`, restarting after 1 s, then 2, 4 and so on up to 30 s, with a jitter of 0.2 and no retry limit. It is `OnStop` rather than `OnFailure` because a persistent actor that fails a write stops; it does not throw. The jitter keeps a thousand charge points that failed together from retrying together. The supervisor does not ask why its child stopped, so a charge point with a poison event (section 11.3) is restarted too, and its ERROR line repeats, soon about every 30 s, until the row is dealt with. From Chapter 12, the shard region does this job instead. ADR 0008, `docs/adr/0008-errors-versus-failures.md`, records the table above, its consequences, and the rule that no persistent actor is ever stopped with `PoisonPill`.
+`OnPersistFailure` only logs; Akka.NET then stops the actor. Until Chapter 12's shard region takes over, `ChargePointDirectory` runs each charge point under a `BackoffSupervisor` that restarts it after 1 s, doubling up to 30 s, without limit and with a jitter of 0.2, so that actors failing together do not retry together. It uses `Backoff.OnStop`, not `OnFailure`, because a failed write stops a persistent actor without throwing. An actor with a poison event is restarted too, repeating its ERROR line about every 30 s. ADR 0008, `docs/adr/0008-errors-versus-failures.md`, records these choices and forbids stopping any persistent actor with `PoisonPill`.
 
 > **Note:** with `serialize-messages` on, the first versions of these tests hung. Akka.Persistence passes the journal's exception between its own internal actors, Akka's Newtonsoft copy cannot serialize an exception, and the message was dropped while the actor waited in its stash. `LocalExceptionJsonConverter` in `tests/Ohmline.Testing` lets the test copy keep the exception by reference; these messages never leave the process in production either.
 
@@ -614,13 +766,13 @@ A rejection is logged at ERROR, because it is a bug in the code or the serialize
 
 ## 11.7 Durable State: the non-event-sourced alternative
 
-Drivers arriving at the depot need a name they recognize, how to find the chargers (`Level -2, bays 14-19`), and the opening hours. Operators write this **charge point listing** and correct it when bays are renumbered, and nobody will ever ask how it read last March. Event sourcing it would keep every typo, and an upcaster for every old shape, forever, for a history with no reader.
+The **charge point listing** holds a charger's display name, how to find it (`Level -2, bays 14-19`) and the opening hours. Event sourcing it would keep every typo, and an upcaster for every old shape, forever.
 
 ### Choosing by the question, not the tool
 
-Vlad Khononov's catalog of business-logic patterns runs from transaction script and active record to the event-sourced domain model, which persists the domain events describing each change, rather than the state, as the source of truth ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/), ch. 5 "Implementing Simple Business Logic" to ch. 7 "Modeling the Dimension of Time"). That pattern earns its cost where history is part of the business. So the question for each aggregate is not whether event sourcing is convenient but **whether anyone will ever ask what happened**. A charging session's events are its invoice, its dispute record and every read model's input: yes. The listing: no.
+Vlad Khononov's catalog of business-logic patterns runs from transaction script and active record to the event-sourced domain model, whose source of truth is the events, not the state ([*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/), ch. 5 "Implementing Simple Business Logic" to ch. 7 "Modeling the Dimension of Time"). The question for each aggregate is **whether anyone will ever ask what happened**. For a charging session, whose events are its invoice and dispute record, yes; for the listing, no.
 
-JVM Akka has a feature for the second answer. [**Durable State**](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) is a persistent actor that keeps only its latest state: each write replaces the stored state, tagged with a revision number, in a durable state store. **Akka.NET 1.5.76 has no Durable State store, and neither has 1.6.0-beta5.** NuGet lists no such plugin, and a search of the `Akka.Persistence`, `Akka.Persistence.Query` and `Akka.Persistence.Sql` assemblies finds no `DurableState` type (1.5.73 and 1.6.0-beta5 on 2026-11-04, repeated 2026-11-05; 1.5.76 on 2026-12-03). What follows is the closest honest equivalent, built from parts Ohmline already has, and not an Akka.NET feature. `docs/persistence-choices.md` compares the four options:
+JVM Akka's [**Durable State**](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) is a persistent actor that keeps only its latest state: each write replaces the stored state, tagged with a revision number, in a durable state store. **Akka.NET 1.5.76 has no Durable State store, and neither has 1.6.0-beta5.** What follows is the closest equivalent, not an Akka.NET feature. `docs/persistence-choices.md` compares four options:
 
 | | Event sourcing | State sourcing on the journal | State-stored repository behind an actor | No actor at all |
 |---|---|---|---|---|
@@ -631,11 +783,11 @@ JVM Akka has a feature for the second answer. [**Durable State**](https://doc.ak
 | Concurrency | One writer, sequence numbers | One writer, sequence numbers | Revision column, optimistic | Database transactions |
 | In Ohmline | Core aggregates | `ChargePointListing` | Nothing | Billing (section 16.3) |
 
-A state-stored repository behind an actor, one row written with `UPDATE ... WHERE revision = @expected`, is the closest match to JVM Durable State, but it needs a table, a migration and data-access code. **State sourcing on the journal** gets the same result with the parts already in place: persist each change as one event carrying the whole new state, snapshot after every write, and delete what came before.
+A state-stored repository behind an actor, one row written with `UPDATE ... WHERE revision = @expected`, is the closest match to JVM Durable State, but it needs a table, a migration and data-access code. **State sourcing on the journal** gets the same result without them: persist each change as one event carrying the whole new state, snapshot after every write, and delete what came before.
 
 ### The listing decider
 
-The listing is still a decider, and it still decides. Tag `ch11-s07` adds `Ohmline.Charging.Domain/Listings`: a union `ListingState(Unlisted, Listed)`, and one event, `ChargePointListingRevised`, that carries the display name, access instructions, opening hours and a `Revision`. `Decide` checks the text, records nothing when nothing changed, and numbers each revision; `Evolve` replaces the state, whatever it was:
+Tag `ch11-s07` adds a union `ListingState(Unlisted, Listed)` and one event, `ChargePointListingRevised`, that carries the whole listing and a `Revision`:
 
 ```csharp
 // File: src/Charging/Ohmline.Charging.Domain/Listings/ChargePointListing.cs @ ch11-s07
@@ -665,11 +817,11 @@ The listing is still a decider, and it still decides. Tag `ch11-s07` adds `Ohmli
         };
 ```
 
-A replacing `Evolve` is what makes state sourcing possible: the latest event alone is the state, so the ones before it can go. `Revision` is the listing's own counter, shown in `ChargePointListingView`; the journal's sequence number is still the `Version` in `CommandAccepted`. Seven domain tests on the Chapter 9 harness cover every arm.
+A replacing `Evolve` is what makes state sourcing possible: the latest event alone is the state, so the ones before it can go. `Revision` is the listing's own counter; the `Version` in `CommandAccepted` is still the journal's sequence number.
 
 ### The state-sourced shell
 
-`DeciderActor` gains a `protected virtual void OnSnapshotSaved(SnapshotMetadata saved)`, called on `SaveSnapshotSuccess`, whose default deletes older snapshots as before. The state-sourced variant changes two decisions, when to snapshot and what to delete afterwards:
+`DeciderActor` gains a virtual `OnSnapshotSaved`, called on `SaveSnapshotSuccess`, whose default deletes older snapshots. The state-sourced variant changes when to snapshot and what to delete:
 
 ```csharp
 // File: src/Ohmline.ActorShell/Deciders/StateSourcedDeciderActor.cs @ ch11-s07
@@ -708,17 +860,17 @@ public abstract class StateSourcedDeciderActor<TDecider, TState, TCommand, TEven
 }
 ```
 
-Order is the safety argument. The event is persisted, and the command answered, as for any aggregate. The snapshot is saved after it, and only when the store confirms the save are the events up to it deleted. If the actor stops between any two steps, recovery finds the event or the snapshot. `ChargePointListingActor` adds a query handler and the usual overrides, with persistence id `charge-point-listing-OHM-SLC-0042` and five new manifests with golden files, among them `charging.charge-point-listing-revised.v1` and `charging.charge-point-listing-snapshot.v1`. Chapter 12 wires it into the node as the `charge-point-listing` shard.
+The order makes this safe: the event is persisted and the command answered, then the snapshot is saved, and only when the store confirms the save are the events up to it deleted. If the actor stops between any two steps, recovery finds the event or the snapshot.
 
 ### What the journal really keeps
 
-Section 10.8 called the journal's `deleted` column a soft-delete flag, which raises a fair question: does Akka.Persistence.Sql delete rows physically, or only mark them? `StateSourcingTourTests` revises the listing three times on SQLite and reads the tables once the background deletes settle. The answer is both. Rows 1 and 2 are physically gone. Row 3 stays, marked `deleted = True` with its JSON payload intact, beside one snapshot row at sequence number 3. The auto-initialized SQLite schema has no `journal_metadata` table, so that kept row is how the journal still knows the highest sequence number: after a node restart the listing logs `snapshot at 3, 0 events replayed`, and the next revision is accepted as version 4.
+`StateSourcingTourTests` revises the listing three times on SQLite. Rows 1 and 2 are physically gone; row 3 stays, marked `deleted = True` with its JSON payload intact, beside one snapshot row at sequence number 3. The auto-initialized SQLite schema has no `journal_metadata` table, so that kept row is how the journal knows the highest sequence number: after a restart the listing logs `snapshot at 3, 0 events replayed`, and the next revision is version 4.
 
 > **Version note:** this is Akka.Persistence.Sql 1.5.73 on SQLite with `delete-compatibility-mode = false`, the default, as observed by a test that runs on every build. Other providers and settings may behave differently.
 
-Three consequences follow. "Deleted" does not mean erased: the last payload is still readable, which matters for the privacy questions of section 20.10. No projection can rely on the listing's events, because a projection that falls behind finds the ones it missed deleted; a read model that needs a display name, such as the driver app's in section 14.6, must take it from the listing's current view, not from its events. And the snapshot is now the only copy of the state, so its DTO is as permanent as any event, `snapshot-is-optional` must stay off, and an unreadable listing snapshot is the one row the poison-event runbook forbids deleting.
+"Deleted" does not mean erased: the last payload is still readable, which matters for privacy (section 20.10). No projection can rely on the listing's events, because one that falls behind finds them deleted; a read model must use the listing's current view. And the snapshot is now the only copy of the state, so its DTO is as permanent as any event, `snapshot-is-optional` must stay off, and an unreadable listing snapshot must never be deleted.
 
-If someone does ask one day who changed the access instructions, that question is the signal to move the listing to event sourcing. The move is small: the decider stays, and the actor's base class becomes `DeciderActor`.
+If history ever matters, move the listing to event sourcing: the decider stays, and the actor's base class becomes `DeciderActor`.
 
 > **Try it**
 >
@@ -733,17 +885,15 @@ If someone does ask one day who changed the access instructions, that question i
 
 ## 11.8 Testing the shell with Akka.Persistence.TestKit
 
-Chapter 10's actor tests built their history by sending commands and advancing clocks, and never looked at what reached the journal. This chapter's failures need a journal that misbehaves on cue, and three test classes were about to grow the same plumbing.
-
 ### A scriptable journal and snapshot store
 
-Akka.Persistence.TestKit replaces the journal and snapshot store with in-memory versions whose behaviour a test scripts for the duration of a block ([built-in journal behaviors](https://getakka.net/articles/persistence/persistence-testing.html#built-in-journal-behaviors)). `WithJournalWrite` offers `Pass`, `Fail` and `Reject`, the last two also with a delay, a predicate or an event type, plus `SetInterceptorAsync` for anything else, such as section 10.5's held write. `WithJournalRecovery` has the `Pass` and `Fail` families and an interceptor, but no `Reject`. `WithSnapshotSave`, `WithSnapshotLoad` and `WithSnapshotDelete` do the same for snapshots. For xUnit v3 the packages are `Akka.TestKit.Xunit` and `Akka.Persistence.TestKit.Xunit`, both 1.5.76; the [Akka.NET documentation page on persistence testing](https://getakka.net/articles/persistence/persistence-testing.html) still names the legacy `Akka.Persistence.TestKit.Xunit2`.
+Akka.Persistence.TestKit replaces the journal and snapshot store with in-memory versions that a test scripts for one block ([built-in journal behaviors](https://getakka.net/articles/persistence/persistence-testing.html#built-in-journal-behaviors)). `WithJournalWrite` offers `Pass`, `Fail` and `Reject`, the last two also with a delay, a predicate or an event type, plus `SetInterceptorAsync` for anything else. `WithJournalRecovery` has no `Reject`. `WithSnapshotSave`, `WithSnapshotLoad` and `WithSnapshotDelete` script snapshots. For xUnit v3, use `Akka.TestKit.Xunit` and `Akka.Persistence.TestKit.Xunit`, both 1.5.76; the [Akka.NET documentation page on persistence testing](https://getakka.net/articles/persistence/persistence-testing.html) still names the legacy `Akka.Persistence.TestKit.Xunit2`.
 
 > **Anti-pattern: using the in-memory journal, which hides serialization bugs.** The test journal stores objects, not bytes. An event the serializer cannot write passes every in-memory test and fails on the first real write. Every actor test in this book therefore runs with `akka.actor.serialize-messages = on` through `ActorTestConfig` (section 10.4), and `ChargePointActorTests` opens with a test asserting it; the SQLite tests of sections 11.2 and 11.7 add real rows.
 
 ### A Given-When-Then spec for the shell
 
-Chapter 9's `DeciderSpec` states a decider's behaviour as given events, when a command, then events or an error. Tag `ch11-s08` adds its twin one layer out, `tests/Ohmline.Testing/PersistenceShellSpec`: given the events already in the journal, when the actor gets a message, then it replies this and persists exactly these events. It is an abstract base class deriving from `PersistenceTestKit`. A private seeding actor `PersistAll`s the given history under the persistence id and stops, so the actor under test recovers it exactly as in production. The assertion then runs the message under whatever journal and snapshot behaviour the test chose:
+Tag `ch11-s08` adds the shell's counterpart of Chapter 9's `DeciderSpec`, the abstract `PersistenceShellSpec`: given the events already in the journal, when the actor gets a message, then it replies this and persists exactly these events. A seeding actor persists the history under the persistence id and stops, so the actor under test recovers it as in production:
 
 ```csharp
 // File: tests/Ohmline.Testing/PersistenceShellSpec.cs @ ch11-s08
@@ -770,11 +920,11 @@ Chapter 9's `DeciderSpec` states a decider's behaviour as given events, when a c
         }
 ```
 
-Reading back is `JournalProbe` again, skipping the given events. A direct query of the test journal would be neater, but reflection over `Akka.Persistence.TestKit` 1.5.73, whose test journal 1.5.76 leaves unchanged, shows that it exposes write, recovery and connect behaviours and no query of its contents, so recovering a probe is the portable way, and it works on SQLite too. Scripted behaviours apply only while the message is handled, never to seeding or reading back.
+Events are read back with `JournalProbe`, because the test journal cannot be queried. Scripted behaviours apply only while the message is handled, never to seeding or reading back.
 
 ### Tests that read like the decision they check
 
-The Chapter 10 test that sent two commands and advanced the clock 16 minutes now states its history directly:
+Chapter 10's tests now state their history directly:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/ChargePoints/ChargePointActorTests.cs @ ch11-s08
@@ -801,7 +951,7 @@ The Chapter 10 test that sent two commands and advanced the clock 16 minutes now
                 rejected => rejected.Code.ShouldBe("reserved-for-another-token"));
 ```
 
-The first test shows what Chapter 10 could only imply: the expiry and the new reservation are two events of one decision, and the version counts both. The second lists no events, so it asserts that a rejection persists nothing. The session and site-budget tests were rewritten the same way. Section 11.6's failure cases become one scenario each:
+The second test names no events, which asserts that nothing is persisted. Section 11.6's failure cases become one scenario each:
 
 ```csharp
 // File: tests/Ohmline.Charging.Actors.Tests/PersistenceFailureTests.cs @ ch11-s08
@@ -813,11 +963,11 @@ The first test shows what Chapter 10 could only imply: the expiry and the new re
             .ThenStopsAsync();
 ```
 
-`ThenStopsAsync` asserts what a failed write does: the actor terminates, nobody hears back, and the journal gains nothing. The rejection scenario checks the ERROR line, the `persistence-rejected` reply and the skipped sequence number. `SnapshotFailureTests` gives 99 events, lets the 100th trigger a snapshot under `WithSnapshotSave(save => save.Fail())`, and asserts the WARNING, the unchanged `CommandAccepted(100)` and the persisted event; its second test checks that a state-sourced listing whose snapshot fails keeps its event.
+`ThenStopsAsync` asserts that the actor terminates, nobody hears back, and the journal gains nothing. `SnapshotFailureTests` shows that a failed snapshot changes neither the reply nor the persisted event, and that a state-sourced listing then keeps its event.
 
 ### What not to test here
 
-The spec is not a second home for business rules. Whether a lapsed reservation can be taken over, or how the allocator shares 120 kW, is a decider question, answered by the fast, synchronous tests of Chapter 9. A shell test asks what only the shell can get wrong: recovery, the mapping from decisions to replies, what reaches the journal, and what happens when the journal or snapshot store misbehaves. One rejection per error mapping is enough here. Tests that drive several incarnations, a held replay or virtual time step by step, such as `RecoveryTests` and `ReservationExpiryTests`, stay on the plain `PersistenceTestKit`, where each step is visible; section 10.5's in-flight test moved only its setup onto the spec.
+Business rules, such as whether a lapsed reservation can be taken over, belong in Chapter 9's fast, synchronous decider tests. A shell test covers what only the shell can get wrong: recovery, mapping decisions to replies, what reaches the journal, and a misbehaving journal or snapshot store. One rejection per error mapping is enough. Tests that drive several incarnations, a held replay or virtual time stay on the plain `PersistenceTestKit`.
 
 > **Try it**
 >
@@ -853,14 +1003,3 @@ Event Sourcing (snapshots, upcasting); Business-logic pattern choice ([Khononov]
 4. **Extend.** Starting from `ch11-s02`, override `SnapshotEvery` in `SitePowerBudgetActor` to return 10, and write a recovery test in `Ohmline.SiteEnergy.Actors.Tests` modeled on `Given_a_snapshot_and_a_tail_when_recovering_then_it_equals_a_full_replay`. It works when the INFO line says `snapshot at 10` and the recovered budget equals the fold of all its events.
 5. **Break it.** At `ch11-s04`, delete the `OnRecovered` override in `ChargePointActor` and run `ReservationExpiryTests`. Expect the three tests without a restart to pass and the two restart tests to fail with the version still 2: the reservation now outlives its fifteen minutes until another driver happens to try the connector.
 6. **Break it.** At `ch11-s06`, make `Handle` reply from the completion callback again, `() => replyTo.Tell(Accepted(LastSequenceNr))`, and remove `_writeFor = replyTo;`. Run `PersistenceFailureTests`. Expect the rejected-write test to fail while it waits for `CommandRejected`: on Akka.NET 1.5.76 no reply arrives at all, so `ExpectMsgAsync` times out. Explain from section 11.6 why, and what the same change answered on 1.5.73.
-
-## Further reading
-
-- Akka.NET, [*Event Sourcing*](https://getakka.net/articles/persistence/event-sourcing.html) (2026). Recovery, the internal stash, persist failure versus rejection, and why a persistent actor is never stopped with `PoisonPill`.
-- Akka.NET, [*Snapshots*](https://getakka.net/articles/persistence/snapshots.html) (2026). `SaveSnapshot`, `SnapshotOffer`, selection criteria and deletion.
-- Akka.NET, [*Persistence Testing*](https://getakka.net/articles/persistence/persistence-testing.html) (2026). The scriptable journal and snapshot store; use the `.Xunit` packages, not the `.Xunit2` ones it names.
-- Akka, [*Durable State*](https://doc.akka.io/libraries/akka-core/current/typed/durable-state/persistence.html) (2026). The JVM feature section 11.7 compares against.
-- Pat Helland, [*Immutability Changes Everything*](https://www.cidrdb.org/cidr2015/Papers/CIDR15_Paper16.pdf) (CIDR 2015), section 2.1 "'Append-Only' Computing". Why the log is the truth and everything derived from it, snapshots included, is a cache.
-- Vlad Khononov, [*Learning Domain-Driven Design*](https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/) (O'Reilly, 2021), chs. 5-7 and ch. 10 "Design Heuristics". Business-logic patterns from active record to the event-sourced domain model, and how a subdomain chooses.
-- Michael T. Nygard, [*Release It!*, 2nd ed.](https://pragprog.com/titles/mnee2/release-it-second-edition/) (Pragmatic Bookshelf, 2018), ch. 5 "Stability Patterns". Circuit breakers, timeouts and the stability patterns behind the journal's breaker and the backoff supervisor.
-- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/) (Pragmatic Bookshelf, 2018), ch. 10 "Implementation: Working with Errors". Domain errors versus infrastructure errors and panics, the distinction section 11.6 builds on.
